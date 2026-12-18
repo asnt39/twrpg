@@ -1,0 +1,467 @@
+import { PALETTE } from './palette.js';
+import { ITEMS, EQUIP_SLOTS, getExportableGameState } from './state.js';
+import { assets } from './assets.js';
+import { VIEW_W, VIEW_H } from './game.js';
+
+const FONT_STACK = "'Galmuri9', 'DungGeunMoFallback', 'Courier New', monospace";
+
+export function drawPixelBox(ctx, x, y, w, h, bg = PALETTE.NAVY, borderOuter = PALETTE.VOID, borderInner = PALETTE.SILVER) {
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const rw = Math.round(w);
+  const rh = Math.round(h);
+
+  // Outer 1px void border
+  ctx.fillStyle = borderOuter;
+  ctx.fillRect(rx, ry, rw, rh);
+  // Inner 1px pixel bevel border
+  ctx.fillStyle = borderInner;
+  ctx.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  // Fill body
+  ctx.fillStyle = bg;
+  ctx.fillRect(rx + 2, ry + 2, rw - 4, rh - 4);
+  // Subtle top highlight pixels inside corners
+  ctx.fillStyle = PALETTE.DARK_SLATE;
+  ctx.fillRect(rx + 2, ry + rh - 3, rw - 4, 1);
+}
+
+export function drawPixelText(ctx, text, x, y, color = PALETTE.WHITE, align = 'left', size = 9, shadow = true) {
+  ctx.font = `${size}px ${FONT_STACK}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  if (shadow) {
+    ctx.fillStyle = PALETTE.VOID;
+    ctx.fillText(text, rx + 1, ry + 1);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(text, rx, ry);
+}
+
+function wrapPixelText(ctx, text, maxWidth, size = 9) {
+  ctx.font = `${size}px ${FONT_STACK}`;
+  const lines = [];
+  let current = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n') {
+      lines.push(current);
+      current = '';
+      continue;
+    }
+    const test = current + ch;
+    if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+      lines.push(current);
+      current = ch === ' ' ? '' : ch;
+    } else {
+      current = test;
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}
+
+export const UI_LAYOUT = {
+  titleStartBtn: { x: 86, y: 122, w: 148, h: 22 },
+  hudBagBtn: { x: 266, y: 4, w: 50, h: 16 },
+  invCloseBtn: { x: 288, y: 17, w: 15, h: 13 },
+  invRects: [
+    { x: 22, y: 50, w: 124, h: 24 },
+    { x: 22, y: 78, w: 124, h: 24 },
+    { x: 22, y: 106, w: 124, h: 24 },
+  ],
+  slotRects: [
+    { x: 162, y: 50, w: 136, h: 24 },
+    { x: 162, y: 78, w: 136, h: 24 },
+    { x: 162, y: 106, w: 136, h: 24 },
+  ],
+  endingReplayBtn: { x: 100, y: 150, w: 120, h: 20 },
+};
+
+export function renderTitleScreen(ctx, state) {
+  // Deep night sky backdrop
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // Subtle pixel starfield & pixel ground strip
+  for (let i = 0; i < 24; i++) {
+    const sx = (i * 53 + 17) % VIEW_W;
+    const sy = (i * 29 + 9) % 108;
+    const twinkle = Math.floor(state.elapsed * 3 + i) % 4 === 0;
+    ctx.fillStyle = twinkle ? PALETTE.GOLD : i % 2 === 0 ? PALETTE.SLATE : PALETTE.DARK_SLATE;
+    ctx.fillRect(sx, sy, 1, 1);
+  }
+
+  // Pixel village horizon strip
+  ctx.fillStyle = PALETTE.TEAL;
+  ctx.fillRect(0, 148, VIEW_W, 32);
+  ctx.fillStyle = PALETTE.GREEN;
+  ctx.fillRect(0, 150, VIEW_W, 30);
+  ctx.fillStyle = PALETTE.DARK_SLATE;
+  ctx.fillRect(0, 147, VIEW_W, 1);
+
+  // Title banner frame
+  drawPixelBox(ctx, 26, 16, 268, 56, PALETTE.NAVY, PALETTE.VOID, PALETTE.GOLD);
+  drawPixelText(ctx, '평범한 용사의 16비트 RPG', VIEW_W / 2, 26, PALETTE.GOLD, 'center', 12);
+  drawPixelText(ctx, 'ACT 1 : 시작 마을 (장비 규칙 이상 감지)', VIEW_W / 2, 46, PALETTE.CYAN, 'center', 9);
+
+  // Animated sprite showcase (Hero with Sword-Boots + Pig on Head!)
+  const bob = Math.floor(state.elapsed * 5) % 2;
+  const cx = VIEW_W / 2;
+  const sy = 88;
+  // Pedestal-like stage box
+  drawPixelBox(ctx, cx - 54, sy - 10, 108, 36, PALETTE.DARK_SLATE, PALETTE.VOID, PALETTE.SLATE);
+  assets.drawSprite(ctx, 'elder', `elder_${bob}`, cx - 42, sy, 16, 16);
+  assets.drawSprite(ctx, 'player', `player_down_${bob}`, cx - 8, sy, 16, 16);
+  assets.drawSprite(ctx, 'pig', `pig_right_${bob}`, cx - 7, sy - 9 + bob, 14, 12);
+  assets.drawSprite(ctx, 'iron_sword', 'iron_sword', cx + 24, sy - bob, 16, 16);
+
+  // Start button (pixel style, blinks border)
+  const btn = UI_LAYOUT.titleStartBtn;
+  const pulse = Math.floor(state.elapsed * 3.5) % 2 === 0;
+  drawPixelBox(
+    ctx,
+    btn.x,
+    btn.y,
+    btn.w,
+    btn.h,
+    pulse ? PALETTE.BLUE : PALETTE.NAVY,
+    PALETTE.VOID,
+    pulse ? PALETTE.GOLD : PALETTE.SILVER
+  );
+  drawPixelText(ctx, '▶ 게임 시작 (Z / TAP)', VIEW_W / 2, btn.y + 6, PALETTE.WHITE, 'center', 9);
+
+  // Footer controls hint
+  drawPixelText(ctx, '이동: 방향키/WASD   행동: Z/Space   가방: I/Tab', VIEW_W / 2, 160, PALETTE.VOID, 'center', 9, false);
+  drawPixelText(ctx, '이동: 방향키/WASD   행동: Z/Space   가방: I/Tab', VIEW_W / 2, 159, PALETTE.WHITE, 'center', 9, false);
+}
+
+export function renderHud(ctx, state) {
+  // Compact top-left equipment mini-strip
+  const eq = state.equipment;
+  const startX = 4;
+  const startY = 4;
+
+  for (let i = 0; i < EQUIP_SLOTS.length; i++) {
+    const slot = EQUIP_SLOTS[i];
+    const x = startX + i * 38;
+    const itemId = eq[slot.id];
+    drawPixelBox(
+      ctx,
+      x,
+      startY,
+      36,
+      16,
+      PALETTE.NAVY,
+      PALETTE.VOID,
+      itemId ? PALETTE.GOLD : PALETTE.SLATE
+    );
+    drawPixelText(ctx, slot.label[0], x + 4, startY + 4, itemId ? PALETTE.GOLD : PALETTE.SILVER, 'left', 9);
+    if (itemId) {
+      const item = ITEMS[itemId];
+      const fb = item.spriteKey === 'pig' ? 'pig_right_0' : item.spriteKey;
+      assets.drawSprite(ctx, item.spriteKey, fb, x + 17, startY + 2, 12, 12);
+    } else {
+      ctx.fillStyle = PALETTE.DARK_SLATE;
+      ctx.fillRect(x + 19, startY + 7, 9, 2);
+    }
+  }
+
+  // Top-right clickable [I 가방] pixel button
+  const bagBtn = UI_LAYOUT.hudBagBtn;
+  const hasUnreadItems = state.inventory.length > 0 && !state.inventoryOpen;
+  drawPixelBox(
+    ctx,
+    bagBtn.x,
+    bagBtn.y,
+    bagBtn.w,
+    bagBtn.h,
+    state.inventoryOpen ? PALETTE.BLUE : PALETTE.NAVY,
+    PALETTE.VOID,
+    hasUnreadItems ? PALETTE.GOLD : PALETTE.SILVER
+  );
+  drawPixelText(
+    ctx,
+    `가방(${state.inventory.length})`,
+    bagBtn.x + bagBtn.w / 2,
+    bagBtn.y + 4,
+    hasUnreadItems ? PALETTE.GOLD : PALETTE.WHITE,
+    'center',
+    9
+  );
+
+  // Toast banner (top-center below HUD)
+  if (state.toast && !state.dialogue && !state.inventoryOpen) {
+    ctx.font = `9px ${FONT_STACK}`;
+    const textW = Math.min(VIEW_W - 24, Math.ceil(ctx.measureText(state.toast.text).width) + 16);
+    const tx = Math.round((VIEW_W - textW) / 2);
+    const ty = 24;
+    drawPixelBox(ctx, tx, ty, textW, 16, PALETTE.VOID, PALETTE.VOID, state.toast.color);
+    drawPixelText(ctx, state.toast.text, VIEW_W / 2, ty + 4, state.toast.color, 'center', 9, false);
+  }
+}
+
+export function renderDialogue(ctx, state) {
+  const dlg = state.dialogue;
+  if (!dlg) return;
+
+  const boxX = 8;
+  const boxY = 124;
+  const boxW = VIEW_W - 16;
+  const boxH = 50;
+
+  // Speaker nameplate tab
+  ctx.font = `9px ${FONT_STACK}`;
+  const spW = Math.max(46, Math.ceil(ctx.measureText(dlg.speaker).width) + 16);
+  drawPixelBox(ctx, boxX + 4, boxY - 13, spW, 15, PALETTE.BLUE, PALETTE.VOID, PALETTE.GOLD);
+  drawPixelText(ctx, dlg.speaker, boxX + 4 + spW / 2, boxY - 10, PALETTE.GOLD, 'center', 9);
+
+  // Main dialogue box
+  drawPixelBox(ctx, boxX, boxY, boxW, boxH, PALETTE.NAVY, PALETTE.VOID, PALETTE.WHITE);
+
+  const fullText = dlg.pages[dlg.pageIndex];
+  const visibleText = fullText.slice(0, dlg.charCount);
+  const lines = wrapPixelText(ctx, visibleText, boxW - 20, 9);
+  for (let i = 0; i < Math.min(3, lines.length); i++) {
+    drawPixelText(ctx, lines[i], boxX + 10, boxY + 8 + i * 12, PALETTE.WHITE, 'left', 9);
+  }
+
+  // Blinking next indicator when page finished typing
+  if (dlg.charCount >= fullText.length) {
+    const blink = Math.floor(state.elapsed * 5) % 2 === 0;
+    if (blink) {
+      drawPixelText(ctx, '▼', boxX + boxW - 14, boxY + boxH - 14, PALETTE.GOLD, 'left', 9);
+    }
+  }
+}
+
+export function renderInventory(ctx, state) {
+  if (!state.inventoryOpen) return;
+
+  // Checkerboard pixel dim overlay (pure Sweetie 16, no CSS opacity blur)
+  ctx.fillStyle = PALETTE.VOID;
+  for (let y = 0; y < VIEW_H; y += 2) {
+    for (let x = (y % 4 === 0 ? 0 : 1); x < VIEW_W; x += 2) {
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+
+  // Outer modal frame
+  drawPixelBox(ctx, 12, 12, 296, 156, PALETTE.NAVY, PALETTE.VOID, PALETTE.WHITE);
+
+  // Title bar
+  ctx.fillStyle = PALETTE.BLUE;
+  ctx.fillRect(14, 14, 292, 18);
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(14, 32, 292, 1);
+  drawPixelText(ctx, '인벤토리 & 장비  [슬롯 제한 없음]', 20, 19, PALETTE.GOLD, 'left', 9);
+
+  // Close [X] button
+  const cbtn = UI_LAYOUT.invCloseBtn;
+  drawPixelBox(ctx, cbtn.x, cbtn.y, cbtn.w, cbtn.h, PALETTE.CRIMSON, PALETTE.VOID, PALETTE.WHITE);
+  drawPixelText(ctx, 'X', cbtn.x + cbtn.w / 2, cbtn.y + 2, PALETTE.WHITE, 'center', 9);
+
+  // Column labels
+  drawPixelText(ctx, '가방 (탭/선택)', 24, 37, PALETTE.CYAN, 'left', 9);
+  drawPixelText(ctx, '장비 슬롯 (어디든 장착!)', 164, 37, PALETTE.GOLD, 'left', 9);
+
+  const ui = state.ui;
+
+  // Left: Inventory items
+  for (let i = 0; i < UI_LAYOUT.invRects.length; i++) {
+    const r = UI_LAYOUT.invRects[i];
+    const itemId = state.inventory[i];
+    const isFocused = ui.focusArea === 'inventory' && ui.invIndex === i;
+    const isSelected = itemId && ui.selectedItemId === itemId;
+
+    drawPixelBox(
+      ctx,
+      r.x,
+      r.y,
+      r.w,
+      r.h,
+      isSelected ? PALETTE.PURPLE : PALETTE.DARK_SLATE,
+      PALETTE.VOID,
+      isSelected ? PALETTE.GOLD : isFocused ? PALETTE.CYAN : PALETTE.SLATE
+    );
+
+    if (itemId) {
+      const item = ITEMS[itemId];
+      const fb = item.spriteKey === 'pig' ? 'pig_right_0' : item.spriteKey;
+      assets.drawSprite(ctx, item.spriteKey, fb, r.x + 6, r.y + 4, 16, 16);
+      drawPixelText(ctx, item.name, r.x + 26, r.y + 7, isSelected ? PALETTE.GOLD : PALETTE.WHITE, 'left', 9);
+      if (isSelected) {
+        drawPixelText(ctx, '▶', r.x + r.w - 13, r.y + 7, PALETTE.GOLD, 'left', 9);
+      }
+    } else if (i === 0 && state.inventory.length === 0) {
+      drawPixelText(ctx, '(비어있음)', r.x + r.w / 2, r.y + 7, PALETTE.SLATE, 'center', 9);
+    }
+  }
+
+  // Right: Equipment slots [머리 / 무기 / 신발]
+  for (let i = 0; i < EQUIP_SLOTS.length; i++) {
+    const slot = EQUIP_SLOTS[i];
+    const r = UI_LAYOUT.slotRects[i];
+    const itemId = state.equipment[slot.id];
+    const isFocused = ui.focusArea === 'slots' && ui.slotIndex === i;
+    const waitingDrop = !!ui.selectedItemId;
+
+    drawPixelBox(
+      ctx,
+      r.x,
+      r.y,
+      r.w,
+      r.h,
+      itemId ? PALETTE.NAVY : PALETTE.DARK_SLATE,
+      PALETTE.VOID,
+      isFocused ? PALETTE.GOLD : waitingDrop ? PALETTE.LIME : PALETTE.SILVER
+    );
+
+    // Slot label tag
+    ctx.fillStyle = PALETTE.VOID;
+    ctx.fillRect(r.x + 4, r.y + 4, 28, 16);
+    ctx.fillStyle = isFocused ? PALETTE.GOLD : PALETTE.BLUE;
+    ctx.fillRect(r.x + 5, r.y + 5, 26, 14);
+    drawPixelText(ctx, slot.label, r.x + 18, r.y + 7, isFocused ? PALETTE.VOID : PALETTE.WHITE, 'center', 9, !isFocused);
+
+    if (itemId) {
+      const item = ITEMS[itemId];
+      const fb = item.spriteKey === 'pig' ? 'pig_right_0' : item.spriteKey;
+      assets.drawSprite(ctx, item.spriteKey, fb, r.x + 36, r.y + 4, 16, 16);
+      drawPixelText(ctx, item.name, r.x + 56, r.y + 7, PALETTE.GOLD, 'left', 9);
+    } else {
+      drawPixelText(
+        ctx,
+        waitingDrop ? '여기에 장착!' : '(비어있음)',
+        r.x + 40,
+        r.y + 7,
+        waitingDrop ? PALETTE.LIME : PALETTE.SILVER,
+        'left',
+        9
+      );
+    }
+  }
+
+  // Bottom status / hint bar
+  drawPixelBox(ctx, 20, 136, 280, 26, PALETTE.VOID, PALETTE.VOID, PALETTE.SLATE);
+  let msg = ui.statusTimer > 0 && ui.statusMsg ? ui.statusMsg : '';
+  if (!msg) {
+    if (ui.selectedItemId) {
+      msg = `[${ITEMS[ui.selectedItemId].name}] 장착할 슬롯(머리/무기/신발)을 선택하세요!`;
+    } else if (state.inventory.length > 0) {
+      msg = '아이템을 선택한 뒤 원하는 장비 슬롯(머리/무기/신발)에 장착!';
+    } else {
+      msg = '장착된 슬롯을 다시 누르면 해제됩니다. (I / B 닫기)';
+    }
+  }
+  const lines = wrapPixelText(ctx, msg, 268, 9);
+  for (let i = 0; i < Math.min(2, lines.length); i++) {
+    drawPixelText(ctx, lines[i], 26, 140 + i * 10, PALETTE.LIME, 'left', 9, false);
+  }
+}
+
+export function renderGlitchTransition(ctx, worldCanvas, state) {
+  const progress = Math.min(1, state.glitchTimer / state.glitchDuration);
+
+  // Copy frozen world frame sliced with chaotic horizontal shifts
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  const sliceH = 6;
+  for (let y = 0; y < VIEW_H; y += sliceH) {
+    const jitter = Math.round((Math.random() * 2 - 1) * (10 + progress * 48));
+    if (Math.random() > progress * 0.55) {
+      ctx.drawImage(worldCanvas, 0, y, VIEW_W, sliceH, jitter, y, VIEW_W, sliceH);
+    }
+    if (Math.random() < 0.25 + progress * 0.35) {
+      const glitchColors = [PALETTE.CYAN, PALETTE.LIME, PALETTE.CRIMSON, PALETTE.GOLD, PALETTE.PURPLE];
+      ctx.fillStyle = glitchColors[Math.floor(Math.random() * glitchColors.length)];
+      const bx = Math.floor(Math.random() * VIEW_W);
+      const bw = 12 + Math.floor(Math.random() * 72);
+      ctx.fillRect(bx, y, bw, Math.random() < 0.5 ? 2 : sliceH);
+    }
+  }
+
+  // CRT scanlines
+  ctx.fillStyle = PALETTE.VOID;
+  for (let y = 0; y < VIEW_H; y += 3) {
+    ctx.fillRect(0, y, VIEW_W, 1);
+  }
+
+  // Flashing override banner
+  drawPixelBox(ctx, 44, 72, 232, 34, PALETTE.VOID, PALETTE.CYAN, PALETTE.LIME);
+  drawPixelText(ctx, 'ACT 2 LOADING...', VIEW_W / 2, 79, PALETTE.LIME, 'center', 10);
+  drawPixelText(ctx, '장비 데이터 보존 중... (ERR_SLOT_RULES)', VIEW_W / 2, 93, PALETTE.CYAN, 'center', 9);
+}
+
+export function renderEndingTerminal(ctx, state) {
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // Retro CRT terminal border
+  drawPixelBox(ctx, 6, 6, VIEW_W - 12, VIEW_H - 12, PALETTE.VOID, PALETTE.DARK_SLATE, PALETTE.GREEN);
+
+  // Subtle scanlines
+  ctx.fillStyle = PALETTE.DARK_SLATE;
+  for (let y = 10; y < VIEW_H - 10; y += 4) {
+    ctx.fillRect(9, y, VIEW_W - 18, 1);
+  }
+
+  // Terminal header
+  ctx.fillStyle = PALETTE.GREEN;
+  ctx.fillRect(10, 10, VIEW_W - 20, 14);
+  drawPixelText(ctx, 'ACT 2 LOADING... (장비 데이터 유지됨)', 14, 13, PALETTE.VOID, 'left', 9, false);
+
+  // Build formatted GameState JSON snapshot
+  const exported = getExportableGameState(state);
+  const eq = exported.equipment;
+  const f = exported.flags;
+
+  const jsonLines = [
+    { text: '> GameState.serialize()', color: PALETTE.CYAN },
+    { text: '{', color: PALETTE.SILVER },
+    { text: `  "head":   ${JSON.stringify(eq.head)},`, color: eq.head === 'village_pig' ? PALETTE.ORANGE : PALETTE.GOLD },
+    { text: `  "weapon": ${JSON.stringify(eq.weapon)},`, color: eq.weapon === 'village_pig' ? PALETTE.ORANGE : PALETTE.GOLD },
+    { text: `  "boots":  ${JSON.stringify(eq.boots)},`, color: eq.boots === 'iron_sword' ? PALETTE.CYAN : PALETTE.GOLD },
+    { text: `  "inventory": ${JSON.stringify(exported.inventory)},`, color: PALETTE.WHITE },
+    { text: `  "flags": {`, color: PALETTE.SILVER },
+    { text: `    "gateDestroyed": ${f.gateDestroyed}, "pigCaptured": ${f.pigCaptured},`, color: PALETTE.LIME },
+    { text: `    "swordBootsUsed": ${f.swordBootsUsed}, "pigHatWorn": ${f.pigHatWorn},`, color: PALETTE.LIME },
+    { text: `    "bushesCut": ${f.bushesCut}`, color: PALETTE.LIME },
+    { text: `  }`, color: PALETTE.SILVER },
+    { text: '}', color: PALETTE.SILVER },
+  ];
+
+  for (let i = 0; i < jsonLines.length; i++) {
+    drawPixelText(ctx, jsonLines[i].text, 14, 28 + i * 9, jsonLines[i].color, 'left', 8, false);
+  }
+
+  // Witty ending comment based on loadout carried to Act 2
+  let comment = '평범(?)한 상태로 2막에 진입했습니다.';
+  if (eq.head === 'village_pig' && eq.boots === 'iron_sword') {
+    comment = '경고: 돼지 모자 + 철검 신발 차림으로 2막 진입!';
+  } else if (eq.weapon === 'village_pig') {
+    comment = '경고: 마왕성에 마을 돼지를 무기로 들고 진입!';
+  } else if (eq.boots === 'iron_sword') {
+    comment = '경고: 발에 철검을 묶은 채로 2막 바닥을 긁는 중...';
+  } else if (eq.head === 'village_pig') {
+    comment = '참고: 머리 위 돼지가 2막에서도 함께합니다.';
+  }
+  drawPixelText(ctx, comment, VIEW_W / 2, 138, PALETTE.GOLD, 'center', 9, false);
+
+  // Replay button
+  const btn = UI_LAYOUT.endingReplayBtn;
+  const blink = Math.floor(state.elapsed * 3.5) % 2 === 0;
+  drawPixelBox(
+    ctx,
+    btn.x,
+    btn.y,
+    btn.w,
+    btn.h,
+    blink ? PALETTE.TEAL : PALETTE.NAVY,
+    PALETTE.VOID,
+    PALETTE.LIME
+  );
+  drawPixelText(ctx, '↻ 다시하기 (Z / TAP)', VIEW_W / 2, btn.y + 6, PALETTE.WHITE, 'center', 9);
+}

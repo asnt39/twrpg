@@ -1,0 +1,821 @@
+import { PALETTE, PIXEL_KEY } from './palette.js';
+
+// Path mapping table for drop-in PNG sprite replacement.
+// Place matching PNG files into /assets/ to override any fallback pixel sprite.
+export const ASSET_MANIFEST = Object.freeze({
+  player: './assets/player.png',
+  elder: './assets/elder.png',
+  iron_sword: './assets/iron_sword.png',
+  pig: './assets/pig.png',
+  gate: './assets/gate.png',
+  portal: './assets/portal.png',
+  tiles: './assets/tiles.png',
+  pedestal: './assets/pedestal.png',
+  house: './assets/house.png',
+});
+
+// Tile index mapping if assets/tiles.png spritesheet (16x16 per tile, horizontal strip) is provided
+export const TILESHEET_INDEX = Object.freeze({
+  grass_0: 0,
+  path: 1,
+  bush: 2,
+  bush_cut: 3,
+  fence_h: 4,
+  grass_scratched: 5,
+  tree: 6,
+  flower_0: 7,
+});
+
+function createCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  return { canvas: c, ctx };
+}
+
+function matrixToCanvas(rows) {
+  const h = rows.length;
+  const w = rows[0].length;
+  const { canvas, ctx } = createCanvas(w, h);
+  for (let y = 0; y < h; y++) {
+    const row = rows[y];
+    for (let x = 0; x < w; x++) {
+      const ch = row[x];
+      const color = PIXEL_KEY[ch];
+      if (color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  return canvas;
+}
+
+function flipCanvasH(src) {
+  const { canvas, ctx } = createCanvas(src.width, src.height);
+  ctx.translate(src.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(src, 0, 0);
+  return canvas;
+}
+
+function rotateCanvas90(src, steps) {
+  const { canvas, ctx } = createCanvas(src.width, src.height);
+  ctx.translate(src.width / 2, src.height / 2);
+  ctx.rotate((Math.PI / 2) * steps);
+  ctx.drawImage(src, -src.width / 2, -src.height / 2);
+  return canvas;
+}
+
+// --- 16x16 PIXEL MATRICES (Sweetie 16 ONLY) ---
+// Legend:
+// 0:#1a1c2c 1:#5d275d 2:#b13e53 3:#ef7d57 4:#ffcd75 5:#a7f070 6:#38b764 7:#257179
+// 8:#29366f 9:#3b5dc9 a:#41a6f6 b:#73eff7 c:#f4f4f4 d:#94b0c2 e:#566c86 f:#333c57
+
+const MATRICES = {
+  player_down_0: [
+    '....00000000....',
+    '...0000000000...',
+    '..002222222200..',
+    '..000444444000..',
+    '..044044440440..',
+    '..044044440440..',
+    '...0443443440...',
+    '...0099999900...',
+    '..0999a99a9990..',
+    '..049994499940..',
+    '..040999999040..',
+    '...0088888800...',
+    '...0088008800...',
+    '...00ff00ff00...',
+    '...0000..0000...',
+    '................',
+  ],
+  player_down_1: [
+    '................',
+    '....00000000....',
+    '...0000000000...',
+    '..002222222200..',
+    '..000444444000..',
+    '..044044440440..',
+    '..044044440440..',
+    '...0443443440...',
+    '..000999999000..',
+    '..0499a99a9940..',
+    '...0099449900...',
+    '...0088888800...',
+    '..00880..08800..',
+    '..00ff0..0ff00..',
+    '..0000....0000..',
+    '................',
+  ],
+  player_up_0: [
+    '....00000000....',
+    '...0000000000...',
+    '..002222222200..',
+    '..000000000000..',
+    '..000000000000..',
+    '..000000000000..',
+    '...0000000000...',
+    '...0099999900...',
+    '..099999999990..',
+    '..049989989940..',
+    '..040999999040..',
+    '...0088888800...',
+    '...0088008800...',
+    '...00ff00ff00...',
+    '...0000..0000...',
+    '................',
+  ],
+  player_up_1: [
+    '................',
+    '....00000000....',
+    '...0000000000...',
+    '..002222222200..',
+    '..000000000000..',
+    '..000000000000..',
+    '..000000000000..',
+    '...0000000000...',
+    '..000999999000..',
+    '..049989989940..',
+    '...0099999900...',
+    '...0088888800...',
+    '..00880..08800..',
+    '..00ff0..0ff00..',
+    '..0000....0000..',
+    '................',
+  ],
+  player_right_0: [
+    '....00000000....',
+    '...0000000000...',
+    '...0222222220...',
+    '...0000444440...',
+    '...0004440440...',
+    '...0004440440...',
+    '....00444430....',
+    '....09999990....',
+    '...0999a99990...',
+    '...0999499440...',
+    '....09999900....',
+    '....0888880.....',
+    '....0880880.....',
+    '....0ff0ff0.....',
+    '....0000000.....',
+    '................',
+  ],
+  player_right_1: [
+    '................',
+    '....00000000....',
+    '...0000000000...',
+    '...0222222220...',
+    '...0000444440...',
+    '...0004440440...',
+    '...0004440440...',
+    '....00444430....',
+    '...0099999900...',
+    '...099a999940...',
+    '....09949900....',
+    '....0888880.....',
+    '...0880.0880....',
+    '...0ff0.0ff0....',
+    '...000...000....',
+    '................',
+  ],
+
+  elder_0: [
+    '.....000000.....',
+    '....0cccccc0....',
+    '...0cdccccdc0...',
+    '...0444444440...',
+    '...0404444040...',
+    '...0cccccccc0...',
+    '..00cccccccc00..',
+    '.03011cccc1100..',
+    '.040111cc11100..',
+    '.0301141141100..',
+    '.0301111111100..',
+    '.0301111111100..',
+    '.0301111111100..',
+    '.03000ffff0000..',
+    '.000..0000......',
+    '................',
+  ],
+  elder_1: [
+    '................',
+    '.....000000.....',
+    '....0cccccc0....',
+    '...0cdccccdc0...',
+    '...0444444440...',
+    '...0404444040...',
+    '...0cccccccc0...',
+    '.030cccccccc00..',
+    '.04011cccc1100..',
+    '.0301141141100..',
+    '.0301111111100..',
+    '.0301111111100..',
+    '.0301111111100..',
+    '.03000ffff0000..',
+    '.000..0000......',
+    '................',
+  ],
+
+  iron_sword: [
+    '............000.',
+    '...........0cc0.',
+    '..........0cbd0.',
+    '.........0cbde0.',
+    '........0cbde0..',
+    '.......0cbde0...',
+    '......0cbde0....',
+    '.....0cbde0.....',
+    '..000cbde0......',
+    '..044cde0.......',
+    '...04440........',
+    '...034440.......',
+    '..0330040.......',
+    '.0430..00.......',
+    '.000............',
+    '................',
+  ],
+
+  pig_right_0: [
+    '................',
+    '................',
+    '.........00..00.',
+    '........03200320',
+    '...0000003333330',
+    '..03344333333330',
+    '.023444333330330',
+    '0203333333333220',
+    '.003333333332020',
+    '..03333333333220',
+    '..0233333333330.',
+    '...00222222200..',
+    '...0020..0020...',
+    '...0000..0000...',
+    '................',
+    '................',
+  ],
+  pig_right_1: [
+    '................',
+    '................',
+    '................',
+    '.........00..00.',
+    '........03200320',
+    '...0000003333330',
+    '.003344333333330',
+    '0203444333330330',
+    '.003333333333220',
+    '..03333333332020',
+    '..02333333333220',
+    '...00222222200..',
+    '..0020....0200..',
+    '..0000....0000..',
+    '................',
+    '................',
+  ],
+
+  pedestal: [
+    '................',
+    '................',
+    '................',
+    '..000000000000..',
+    '.044dddddddd440.',
+    '.0decccccccced0.',
+    '..00eeeeeeee00..',
+    '...0deeeeeed0...',
+    '...0deffffed0...',
+    '...0deffffed0...',
+    '...0deeeeeed0...',
+    '..00deeeeeed00..',
+    '.0deeeeeeeeeed0.',
+    '.0ffffffffffff0.',
+    '.00000000000000.',
+    '................',
+  ],
+
+  // --- 16x16 MAP TILES ---
+  grass_0: [
+    '6666666666666666',
+    '6666666666666666',
+    '6665666666666666',
+    '6666666666667666',
+    '6666666666666666',
+    '6666666666666666',
+    '6666666665666666',
+    '6666666666666666',
+    '6666666666666666',
+    '6676666666666666',
+    '6666666666666666',
+    '6666666666666566',
+    '6666666666666666',
+    '6666656666666666',
+    '6666666666766666',
+    '6666666666666666',
+  ],
+  grass_1: [
+    '6666666666666666',
+    '6666666665666666',
+    '6666666666666666',
+    '6666666666666666',
+    '6656666666666666',
+    '6666666666676666',
+    '6666666666666666',
+    '6666666666666666',
+    '6666676666666666',
+    '6666666666665666',
+    '6666666666666666',
+    '6666666666666666',
+    '6676666666666666',
+    '6666666656666666',
+    '6666666666666666',
+    '6666666666666666',
+  ],
+  flower_0: [
+    '6666666666666666',
+    '6666666666666666',
+    '6664666666666666',
+    '664c466666666666',
+    '6664666666666666',
+    '66676666666b6666',
+    '6666666666bcb666',
+    '66666666666b6666',
+    '6666666666676666',
+    '6666666666666666',
+    '6666626666666666',
+    '6666242666666666',
+    '6666626666666666',
+    '6666676666665666',
+    '6666666666666666',
+    '6666666666666666',
+  ],
+  path: [
+    'fdddddeefdddddde',
+    'dccccddedcccccde',
+    'dddddddffdddddde',
+    'dddddddefdddddde',
+    'eeeeeeeffeeeeeef',
+    'ffffffffffffffff',
+    'efddddddffddddde',
+    'edcccccdefccccde',
+    'edddddddffddddde',
+    'edddddddffddddde',
+    'efeeeeeeffeeeeef',
+    'ffffffffffffffff',
+    'fdddddddeefdddde',
+    'dccccccddedcccde',
+    'ddddddddffddddde',
+    'eeeeeeeeffeeeeef',
+  ],
+  path_scratched: [
+    'fdddddeefdddddde',
+    'dccccddedcccccde',
+    'dd0dd0dffdddddde',
+    'ddd0dd0efdddddde',
+    'eeee0ee0feeeeeef',
+    'fffff0ff0fffffff',
+    'efdddd0f0dddddde',
+    'edccccc0ef0cccde',
+    'eddddddd0f0dddde',
+    'edddddddd0f0ddde',
+    'efeeeeeeff0e0eef',
+    'fffffffffff0f0ff',
+    'fdddddddeefdddde',
+    'dccccccddedcccde',
+    'ddddddddffddddde',
+    'eeeeeeeeffeeeeef',
+  ],
+  grass_scratched: [
+    '6666666666666666',
+    '6666666666666666',
+    '6670666666666666',
+    '6667066706666666',
+    '6666706670666666',
+    '6666670667066666',
+    '6666667066706666',
+    '6666666706670666',
+    '6666666670667066',
+    '6666666667066666',
+    '6666666666706666',
+    '6666566666666666',
+    '6666666666666666',
+    '6666666666665666',
+    '6666666666666666',
+    '6666666666666666',
+  ],
+  bush: [
+    '6666000000006666',
+    '6600555665550066',
+    '6055556666555506',
+    '6055665555665506',
+    '0566555665556650',
+    '0566666666666650',
+    '0666556666556660',
+    '0667666666667660',
+    '0677766776677760',
+    '0777777777777770',
+    '0770777777770770',
+    '6077777777777706',
+    '6007777777777006',
+    '6600000000000066',
+    '6667777777777666',
+    '6666666666666666',
+  ],
+  bush_cut: [
+    '6666666666666666',
+    '6666666666666666',
+    '6666666666666666',
+    '6665666666666666',
+    '6666666666656666',
+    '6666666666666666',
+    '6666666666666666',
+    '6666000000006666',
+    '6660565656560666',
+    '6607767777677066',
+    '6607777777777066',
+    '6660000000000666',
+    '6666677777766666',
+    '6656666666666666',
+    '6666666666656666',
+    '6666666666666666',
+  ],
+  fence_h: [
+    '6666666666666666',
+    '6600006666000066',
+    '6604306666043066',
+    '0003300000033000',
+    '4443344444433444',
+    '3333333333333333',
+    '2222222222222222',
+    '0003200000032000',
+    '6603206666032066',
+    '0003200000032000',
+    '4443244444432444',
+    '3333233333332333',
+    '2222222222222222',
+    '0002200000022000',
+    '6600006666000066',
+    '6677776666777766',
+  ],
+  fence_v: [
+    '6666600000666666',
+    '6666604330666666',
+    '6666603320666666',
+    '6666603320666666',
+    '6666604330666666',
+    '6666603320666666',
+    '6666603320666666',
+    '6666602220666666',
+    '6666604330666666',
+    '6666603320666666',
+    '6666603320666666',
+    '6666604330666666',
+    '6666603320666666',
+    '6666602220666666',
+    '6666600000666666',
+    '6666677777666666',
+  ],
+  tree: [
+    '7777000000007777',
+    '7700555665550077',
+    '7055556666555507',
+    '0556655555566550',
+    '0566665555666650',
+    '0666666666666660',
+    '0667666666667660',
+    '0777766776677770',
+    '0777777777777770',
+    '7077777777777707',
+    '7700077777700077',
+    '7777003322007777',
+    '7777703322077777',
+    '7777703221077777',
+    '7777000000007777',
+    '7777777777777777',
+  ],
+  cliff_wall: [
+    '0000000000000000',
+    'ffffffffffffffff',
+    'feeeeffeeeeffeee',
+    'eddddeeddddeeddd',
+    'effffefffffeffff',
+    'ffffffffffffffff',
+    'feffeeeeffeeeeff',
+    'edfeddddeedddded',
+    'effeffffefffffef',
+    'ffffffffffffffff',
+    'feeeeffeeeeffeee',
+    'efffffefffffefff',
+    'ffffffffffffffff',
+    '00f0000f0000f000',
+    '0000000000000000',
+    '0000000000000000',
+  ],
+  dark_floor: [
+    '0000000000000000',
+    '0ffffffffffffff0',
+    '0f000000000000f0',
+    '0f088888888880f0',
+    '0f08ffffffff80f0',
+    '0f08f000000f80f0',
+    '0f08f008800f80f0',
+    '0f08f089980f80f0',
+    '0f08f089980f80f0',
+    '0f08f008800f80f0',
+    '0f08f000000f80f0',
+    '0f08ffffffff80f0',
+    '0f088888888880f0',
+    '0f000000000000f0',
+    '0ffffffffffffff0',
+    '0000000000000000',
+  ],
+  signpost: [
+    '6666666666666666',
+    '6600000000000066',
+    '6604444444444066',
+    '6603300000033066',
+    '6603333333333066',
+    '6603300000333066',
+    '6602222222222066',
+    '6600000000000066',
+    '6666660320666666',
+    '6666660320666666',
+    '6666660320666666',
+    '6666660320666666',
+    '6666660210666666',
+    '6666660000666666',
+    '6666677777766666',
+    '6666666666666666',
+  ],
+};
+
+// Procedural pixel-art builders for larger composite fallback sprites (house, gate, portal)
+function buildHouseCanvas() {
+  const { canvas, ctx } = createCanvas(64, 48);
+  const px = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Chimney
+  px(48, 2, 8, 12, PALETTE.VOID);
+  px(49, 3, 6, 10, PALETTE.SLATE);
+  px(49, 3, 6, 2, PALETTE.SILVER);
+
+  // Pitched roof (crimson + purple shingle shadows)
+  for (let row = 0; row < 20; row++) {
+    const inset = Math.max(0, 10 - Math.floor(row * 0.6));
+    px(inset, 4 + row, 64 - inset * 2, 1, PALETTE.VOID);
+    if (row > 0 && row < 19) {
+      const innerX = inset + 1;
+      const innerW = 64 - inset * 2 - 2;
+      const bandColor = row % 4 === 0 ? PALETTE.PURPLE : row % 4 === 1 ? PALETTE.ORANGE : PALETTE.CRIMSON;
+      px(innerX, 4 + row, innerW, 1, bandColor);
+      // Shingle ticks
+      for (let sx = innerX + ((row % 2) * 3); sx < innerX + innerW - 1; sx += 6) {
+        px(sx, 4 + row, 1, 1, PALETTE.PURPLE);
+      }
+    }
+  }
+  // Roof eaves shadow
+  px(2, 24, 60, 2, PALETTE.VOID);
+
+  // House body (plaster walls + timber beams)
+  px(4, 26, 56, 20, PALETTE.VOID);
+  px(5, 26, 54, 18, PALETTE.WHITE);
+  px(5, 26, 54, 3, PALETTE.SILVER); // shadow under eaves
+  px(5, 41, 54, 3, PALETTE.SLATE);  // stone foundation
+
+  // Timber columns
+  px(5, 26, 3, 18, PALETTE.ORANGE);
+  px(56, 26, 3, 18, PALETTE.ORANGE);
+  px(5, 26, 1, 18, PALETTE.CRIMSON);
+  px(58, 26, 1, 18, PALETTE.CRIMSON);
+
+  // Wooden door (center-left)
+  px(15, 31, 12, 14, PALETTE.VOID);
+  px(16, 32, 10, 13, PALETTE.ORANGE);
+  px(17, 33, 8, 12, PALETTE.CRIMSON);
+  px(19, 33, 1, 12, PALETTE.PURPLE);
+  px(22, 33, 1, 12, PALETTE.PURPLE);
+  px(24, 38, 2, 2, PALETTE.GOLD); // doorknob
+
+  // Warm glowing window (right)
+  px(35, 31, 14, 10, PALETTE.VOID);
+  px(36, 32, 12, 8, PALETTE.GOLD);
+  px(37, 33, 4, 3, PALETTE.WHITE);
+  px(41, 32, 2, 8, PALETTE.VOID);
+  px(36, 35, 12, 2, PALETTE.VOID);
+  // Window sill
+  px(34, 41, 16, 2, PALETTE.ORANGE);
+  px(34, 42, 16, 1, PALETTE.VOID);
+
+  // Ground shadow
+  px(4, 46, 56, 2, PALETTE.TEAL);
+
+  return canvas;
+}
+
+function buildGateCanvas(damageStage) {
+  // 32x32 massive ancient stone gate; damageStage: 0 intact, 1 cracked, 2 heavy cracks, 3 shattered rubble
+  const { canvas, ctx } = createCanvas(32, 32);
+  const px = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  if (damageStage >= 3) {
+    // Passable shattered rubble along edges + stone dust on floor
+    px(0, 0, 32, 32, PALETTE.DARK_SLATE);
+    px(2, 2, 28, 28, PALETTE.SLATE);
+    px(4, 4, 24, 24, PALETTE.SILVER);
+    // Scattered rubble chunks on left & right margins
+    const chunks = [
+      [1, 3, 5, 5], [2, 21, 6, 5], [25, 4, 6, 6], [24, 20, 6, 6],
+      [6, 12, 3, 3], [22, 14, 4, 3], [12, 26, 4, 3],
+    ];
+    for (const [cx, cy, cw, ch] of chunks) {
+      px(cx, cy, cw, ch, PALETTE.VOID);
+      px(cx + 1, cy + 1, cw - 2, ch - 2, PALETTE.SLATE);
+      px(cx + 1, cy + 1, cw - 3, 1, PALETTE.WHITE);
+    }
+    return canvas;
+  }
+
+  // Solid stone monolith
+  px(0, 0, 32, 32, PALETTE.VOID);
+  px(1, 1, 30, 30, PALETTE.DARK_SLATE);
+  px(2, 2, 28, 27, PALETTE.SLATE);
+  // Top highlight bevel
+  px(2, 2, 28, 2, PALETTE.SILVER);
+  px(2, 2, 2, 27, PALETTE.SILVER);
+  // Stone pillar dividers
+  px(15, 2, 2, 27, PALETTE.VOID);
+  px(2, 15, 28, 2, PALETTE.DARK_SLATE);
+
+  // Carved ominous rune / demon seal in center
+  px(10, 7, 12, 12, PALETTE.VOID);
+  px(11, 8, 10, 10, PALETTE.DARK_SLATE);
+  px(13, 10, 2, 2, damageStage === 0 ? PALETTE.CRIMSON : PALETTE.ORANGE);
+  px(17, 10, 2, 2, damageStage === 0 ? PALETTE.CRIMSON : PALETTE.ORANGE);
+  px(14, 14, 4, 2, PALETTE.GOLD);
+  px(12, 16, 8, 1, PALETTE.SILVER);
+
+  // Iron rivets
+  for (const rx of [4, 26]) {
+    for (const ry of [5, 23]) {
+      px(rx, ry, 2, 2, PALETTE.VOID);
+      px(rx, ry, 1, 1, PALETTE.WHITE);
+    }
+  }
+
+  // Cracks for damage stages 1 & 2
+  if (damageStage >= 1) {
+    const crack1 = [[16, 4], [15, 5], [14, 6], [14, 7], [13, 8], [12, 9], [18, 18], [19, 19], [20, 20], [21, 22]];
+    for (const [x, y] of crack1) {
+      px(x, y, 2, 2, PALETTE.VOID);
+    }
+  }
+  if (damageStage >= 2) {
+    const crack2 = [
+      [5, 8], [6, 9], [7, 10], [8, 11], [9, 12], [10, 13], [11, 15], [12, 16], [13, 18],
+      [26, 6], [25, 8], [24, 9], [23, 11], [22, 13], [20, 15], [19, 17], [17, 20], [16, 22], [15, 25],
+    ];
+    for (const [x, y] of crack2) {
+      px(x, y, 2, 2, PALETTE.VOID);
+      px(x + 1, y, 1, 1, PALETTE.GOLD); // glowing unstable fracture!
+    }
+  }
+
+  return canvas;
+}
+
+function buildPortalCanvas(frame) {
+  // 32x16 swirling pixel vortex
+  const { canvas, ctx } = createCanvas(32, 16);
+  const cx = 16;
+  const cy = 8;
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 32; x++) {
+      const dx = (x - cx + 0.5) / 14;
+      const dy = (y - cy + 0.5) / 6.5;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 1.05) continue;
+      const angle = Math.atan2(dy, dx) + frame * (Math.PI / 2) + dist * 3.2;
+      const swirl = Math.sin(angle * 3);
+      let color = PALETTE.NAVY;
+      if (dist > 0.92) color = PALETTE.VOID;
+      else if (dist < 0.25) color = frame % 2 === 0 ? PALETTE.WHITE : PALETTE.CYAN;
+      else if (dist < 0.5) color = swirl > 0 ? PALETTE.CYAN : PALETTE.LIME;
+      else if (dist < 0.78) color = swirl > 0 ? PALETTE.SKY : PALETTE.BLUE;
+      else color = swirl > 0 ? PALETTE.PURPLE : PALETTE.NAVY;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  return canvas;
+}
+
+class AssetStore {
+  constructor() {
+    this.fallbacks = {};
+    this.overrides = {};
+    this.loadedCount = 0;
+    this.initFallbacks();
+  }
+
+  initFallbacks() {
+    for (const [key, rows] of Object.entries(MATRICES)) {
+      this.fallbacks[key] = matrixToCanvas(rows);
+    }
+    // Generate left-facing variants by flipping right-facing matrices
+    this.fallbacks.player_left_0 = flipCanvasH(this.fallbacks.player_right_0);
+    this.fallbacks.player_left_1 = flipCanvasH(this.fallbacks.player_right_1);
+    this.fallbacks.pig_left_0 = flipCanvasH(this.fallbacks.pig_right_0);
+    this.fallbacks.pig_left_1 = flipCanvasH(this.fallbacks.pig_right_1);
+
+    // 4 spinning pig frames for projectile
+    this.fallbacks.pig_spin_0 = this.fallbacks.pig_right_0;
+    this.fallbacks.pig_spin_1 = rotateCanvas90(this.fallbacks.pig_right_0, 1);
+    this.fallbacks.pig_spin_2 = rotateCanvas90(this.fallbacks.pig_right_0, 2);
+    this.fallbacks.pig_spin_3 = rotateCanvas90(this.fallbacks.pig_right_0, 3);
+
+    // Large composite structures
+    this.fallbacks.house = buildHouseCanvas();
+    this.fallbacks.gate_0 = buildGateCanvas(0);
+    this.fallbacks.gate_1 = buildGateCanvas(1);
+    this.fallbacks.gate_2 = buildGateCanvas(2);
+    this.fallbacks.gate_3 = buildGateCanvas(3);
+    this.fallbacks.portal_0 = buildPortalCanvas(0);
+    this.fallbacks.portal_1 = buildPortalCanvas(1);
+    this.fallbacks.portal_2 = buildPortalCanvas(2);
+    this.fallbacks.portal_3 = buildPortalCanvas(3);
+  }
+
+  // Silently attempt to load PNG overrides from ./assets/*.png.
+  // Missing files cleanly resolve to null so code-generated pixel fallbacks render seamlessly.
+  async loadExternalOverrides() {
+    const entries = Object.entries(ASSET_MANIFEST);
+    await Promise.all(
+      entries.map(([key, path]) => new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            this.overrides[key] = img;
+            this.loadedCount++;
+          }
+          resolve();
+        };
+        img.onerror = () => {
+          // Expected when custom PNG hasn't been dropped into assets/ yet.
+          resolve();
+        };
+        img.src = path;
+      }))
+    );
+  }
+
+  // Draw a sprite by logical baseKey (for PNG override lookup) and fallbackKey (for matrix variant)
+  drawSprite(ctx, baseKey, fallbackKey, x, y, w = 16, h = 16, flipX = false) {
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const override = this.overrides[baseKey];
+
+    if (override) {
+      if (flipX) {
+        ctx.save();
+        ctx.translate(dx + w, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(override, 0, 0, w, h);
+        ctx.restore();
+      } else {
+        ctx.drawImage(override, dx, dy, w, h);
+      }
+      return;
+    }
+
+    const fb = this.fallbacks[fallbackKey];
+    if (!fb) return;
+    ctx.drawImage(fb, dx, dy, w, h);
+  }
+
+  drawTile(ctx, tileKey, x, y) {
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const tilesOverride = this.overrides.tiles;
+    if (tilesOverride && tileKey in TILESHEET_INDEX) {
+      const idx = TILESHEET_INDEX[tileKey];
+      const sx = idx * 16;
+      if (sx + 16 <= tilesOverride.naturalWidth) {
+        ctx.drawImage(tilesOverride, sx, 0, 16, 16, dx, dy, 16, 16);
+        return;
+      }
+    }
+    const fb = this.fallbacks[tileKey];
+    if (fb) ctx.drawImage(fb, dx, dy, 16, 16);
+  }
+}
+
+export const assets = new AssetStore();
