@@ -1,30 +1,24 @@
-# PNG Sprite Override Guide (`assets/`)
+# Confirmed 1:1 Pixel-Art Sprite Sheets (`assets/`)
 
-이 폴더에 아래 파일명의 PNG 스프라이트를 넣으면 `src/assets.js`가 자동으로 감지해 코드 내 기본 16×16 픽셀 매트릭스 대신 이미지를 렌더링합니다.
-파일이 없으면 오류 없이 자동으로 기본 픽셀 아트로 폴백합니다.
+`src/assets.js`는 아래 4세트의 확정 도트 스프라이트 시트와 `meta.json`을 자동 로드하며,
+모든 캔버스 렌더링에 `ctx.imageSmoothingEnabled = false` 및 CSS `image-rendering: pixelated`를 적용합니다.
 
-## 파일 매핑 테이블
+## 시트 구성
 
-| 키 | 파일 경로 | 권장 크기 | 용도 |
-|---|---|---|---|
-| `player` | `assets/player.png` | 16×16 | 용사 캐릭터 |
-| `elder` | `assets/elder.png` | 16×16 | 촌장 NPC |
-| `iron_sword` | `assets/iron_sword.png` | 16×16 | 철검 아이템/아이콘 |
-| `pig` | `assets/pig.png` | 16×16 | 마을 돼지 (필드/아이템/투사체/모자) |
-| `gate` | `assets/gate.png` | 32×32 | 남쪽 돌문 |
-| `portal` | `assets/portal.png` | 32×16 | 2막 이동 포탈 |
-| `tiles` | `assets/tiles.png` | 16×16 타일시트 (가로 16칸: 잔디, 돌길, 풀숲, 베어진 풀숲, 울타리, 긁힌 땅, 나무, 꽃, 물 1프레임, 물 2프레임, 나무 바닥, 나무 벽, 성 바닥, 성 벽, 가시, 카펫). 칸이 모자라면 없는 타일만 기본 픽셀 아트로 그림 | 맵 타일 |
-| `pedestal` | `assets/pedestal.png` | 16×16 | 철검 받침대 |
-| `house` | `assets/house.png` | 64×48 | 마을 집 외관 |
-| `farmer` | `assets/farmer.png` | 16×16 | 목장 주인 NPC |
-| `kid` | `assets/kid.png` | 16×16 | 꼬마 민수 NPC |
-| `chest` | `assets/chest.png` | 16×16 | 덤불 속 상자 (열림/닫힘 공용) |
-| `well` | `assets/well.png` | 32×32 | 광장 우물 |
-| `iron_pot` | `assets/iron_pot.png` | 16×16 | 무쇠 냄비 (아이템/투구/부뚜막 위, 손에 들 땐 8×8로 축소) |
-| `guard` | `assets/guard.png` | 16×16 | 해골 경비병 (잠든/깬 상태 공용) |
-| `demon_king` | `assets/demon_king.png` | 16×16 | 마왕 |
-| `rock` | `assets/rock.png` | 16×16 | 마왕성 낙석 |
-| `throne` | `assets/throne.png` | 32×32 | 마왕 왕좌 |
+1. **주인공 (맨발 5×4 걷기 시트)**
+   - `assets/hero/twrpg_hero_eyes_fixed_160x128.png` (`160×128`, 셀 `32×32`)
+   - 행: `0=정면(하)`, `1=좌`, `2=우`, `3=뒷면(상)`
+   - 열: `0=대기`, `1=왼발`, `2=패싱(1px 바운스)`, `3=오른발`, `4=패싱` (이동 루프 `1→2→3→4`, 정지 `0`)
 
-## 컬러 가이드 (Sweetie 16)
-`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`
+2. **NPC 7종**
+   - `assets/npcs/twrpg_npcs_sheet_192x96.png` (`192×96`, 4×2, 셀 `48×48`) + `assets/npcs/meta.json`
+   - ID: `chief`(촌장), `blacksmith`(대장장이), `guard`(마을 경비병), `villager`(목장 주인/마을 아줌마), `boy`(꼬마 민수), `skeleton_guard`(해골 경비병), `demonlord`(마왕 중갑)
+   - bottom-center 바닥 정렬 (`y=47`), 32×32 주인공 비율에 맞춰 draw 스케일 보정 적용
+
+3. **Act 1 상호작용/장비 오브젝트 9종**
+   - `assets/objects/twrpg_act1_objects_sheet_360x40.png` (`360×40`, 9×1, 셀 `40×40`) + `assets/objects/meta.json`
+   - 순서: `0=pig`, `1=sword`, `2=cauldron`, `3=signpost`, `4=bucket`, `5=anvil`, `6=dentures`, `7=beehive`, `8=haybale`
+
+4. **Act 1 배경 타일 및 프롭 9종**
+   - `assets/tiles/twrpg_act1_tiles_sheet_360x40.png` (`360×40`, 9×1, 셀 `40×40`) + `assets/tiles/meta.json`
+   - 순서: `0=grass_plain`, `1=grass_flowers`, `2=dirt_path`, `3=tree`, `4=rock`, `5=fence`, `6=house`, `7=well`, `8=stone_gate`

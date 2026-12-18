@@ -58,8 +58,8 @@ function resizeCanvas() {
   const ch = displayCanvas.height;
   const isPortrait = cw / Math.max(1, ch) < 1.15;
 
-  // Reserve lower letterbox area in portrait mode so touch controls never obscure the 320x180 world
-  const availH = isPortrait ? Math.floor(ch * 0.64) : ch;
+  // Reserve lower letterbox area in portrait mode so elevated touch controls stay clear of both viewport and bottom nav bar
+  const availH = isPortrait ? Math.floor(ch * 0.58) : ch;
 
   // Strict Integer Scaling priority (at least 1x)
   const scale = Math.max(1, Math.floor(Math.min(cw / VIEW_W, availH / VIEW_H)));
@@ -67,7 +67,7 @@ function resizeCanvas() {
   const vh = VIEW_H * scale;
   const vx = Math.floor((cw - vw) / 2);
   const vy = isPortrait
-    ? Math.max(0, Math.floor((availH - vh) / 2))
+    ? Math.max(0, Math.floor((availH - vh) * 0.35))
     : Math.floor((ch - vh) / 2);
 
   viewportRect = { x: vx, y: vy, w: vw, h: vh, scale };

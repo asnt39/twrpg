@@ -1,5 +1,5 @@
 import { PALETTE } from './palette.js';
-import { assets, ANIMATED_TILES } from './assets.js';
+import { assets, ANIMATED_TILES, HERO_WALK_LOOP } from './assets.js';
 import { TILE_SIZE } from './map.js';
 import { getNpcDef } from './npcs.js';
 import { VIEW_W, VIEW_H } from './view.js';
@@ -8,6 +8,19 @@ import { VIEW_W, VIEW_H } from './view.js';
 // then effects. Reads game state only; never mutates it.
 
 const ROCK_DROP_HEIGHT = 110;
+const FONT_STACK = "'Galmuri9', 'DungGeunMoFallback', 'Courier New', monospace";
+
+// NPC draw sizes calibrated against native 32x32 Hero (28px tall body)
+// so 48x48 NPC sprites (42-47px tall) match hero proportions naturally.
+const NPC_DRAW_SIZE = Object.freeze({
+  elder: 32,         // chief (~30px body)
+  blacksmith: 32,    // blacksmith (~30px body)
+  village_guard: 32, // guard (~31px body)
+  farmer: 32,        // villager (~30px body)
+  kid: 26,           // boy (~23px body)
+  guard: 32,         // skeleton_guard (~31px body)
+  demon_king: 40,    // demonlord (~36px body, imposing boss)
+});
 
 function facingVector(dir) {
   switch (dir) {
@@ -19,6 +32,7 @@ function facingVector(dir) {
 }
 
 export function renderWorld(game, ctx, drawPixelText) {
+  ctx.imageSmoothingEnabled = false;
   const s = game.state;
   const map = game.map;
   const area = game.area;
@@ -50,7 +64,17 @@ export function renderWorld(game, ctx, drawPixelText) {
   // the player can walk behind roofs, the well and villagers.
   const layers = [];
   for (const b of area.buildings) {
-    layers.push({ baseY: b.col.y + b.col.h, draw: () => assets.drawSprite(ctx, 'house', 'house', b.x, b.y, b.w, b.h) });
+    layers.push({
+      baseY: b.col.y + b.col.h,
+      draw: () => {
+        if (assets.hasSheet('tiles')) {
+          // Door in house sprite aligns with trigger at b.x + 15..27 when drawn 56x54 at b.x + 4
+          assets.drawTileProp(ctx, 'house', b.x + 4, b.y - 8, 56, 54);
+        } else {
+          assets.drawSprite(ctx, 'house', 'house', b.x, b.y, b.w, b.h);
+        }
+      },
+    });
   }
   for (const prop of area.props) {
     const draw = PROP_DRAWERS[prop.type];
@@ -58,7 +82,7 @@ export function renderWorld(game, ctx, drawPixelText) {
     const footprintH = prop.type === 'well' ? 2 : 1;
     layers.push({ baseY: (prop.tileY + footprintH) * TILE_SIZE, draw: () => draw(ctx, s, prop) });
   }
-  const shadow = area.darkFloor ? PALETTE.VOID : PALETTE.DARK_SLATE;
+  const shadow = area.darkFloor ? PALETTE.VOID : '#2a3d2a';
   for (const npc of game.areaNpcs()) {
     layers.push({ baseY: npc.y + 16, draw: () => drawNpc(ctx, s, npc, drawPixelText, shadow) });
   }
@@ -77,23 +101,61 @@ export function renderWorld(game, ctx, drawPixelText) {
     const frame = Math.floor(proj.spinTimer) % 4;
     ctx.fillStyle = PALETTE.VOID;
     ctx.fillRect(Math.round(proj.x + 4), Math.round(proj.y + 14), 8, 2);
-    assets.drawSprite(ctx, 'pig', `pig_spin_${frame}`, proj.x, proj.y, 16, 16);
+    assets.drawSprite(ctx, 'pig', `pig_spin_${frame}`, proj.x - 2, proj.y - 1, 20, 16, false, frame);
   }
 
   for (const pt of s.particles) {
-    ctx.fillStyle = pt.color;
-    ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    if (pt.bee) {
+      // Tiny 2-tone striped pixel bee
+      const bx = Math.round(pt.x);
+      const by = Math.round(pt.y);
+      ctx.fillStyle = '#14121c';
+      ctx.fillRect(bx - 1, by, 4, 2);
+      ctx.fillStyle = PALETTE.GOLD;
+      ctx.fillRect(bx, by, 1, 2);
+      ctx.fillRect(bx + 2, by, 1, 2);
+      ctx.fillStyle = PALETTE.WHITE;
+      ctx.fillRect(bx, by - 1, 2, 1);
+    } else {
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    }
   }
 
   if (s.nearbyInteractable && !s.dialogue && !s.inventoryOpen) {
     drawInteractBubble(ctx, s, s.nearbyInteractable);
   }
 
+  // World notification floating texts with translucent dark backdrop box for readability on grass/dirt
   for (const ft of s.floatingTexts) {
-    drawPixelText(ctx, ft.text, Math.round(ft.x), Math.round(ft.y), ft.color, 'center', 9);
+    drawFloatingNotification(ctx, ft, drawPixelText);
   }
 
   ctx.restore();
+}
+
+function drawFloatingNotification(ctx, ft, drawPixelText) {
+  ctx.font = `9px ${FONT_STACK}`;
+  const tw = Math.ceil(ctx.measureText(ft.text).width);
+  const padX = 4;
+  const padY = 2;
+  const boxW = tw + padX * 2;
+  const boxH = 13;
+  const bx = Math.round(ft.x - boxW / 2);
+  const by = Math.round(ft.y - padY);
+
+  ctx.save();
+  // Translucent dark box + crisp 1px pixel frame
+  ctx.fillStyle = 'rgba(20, 18, 28, 0.78)';
+  ctx.fillRect(bx, by, boxW, boxH);
+  ctx.fillStyle = 'rgba(20, 18, 28, 0.95)';
+  ctx.fillRect(bx, by, boxW, 1);
+  ctx.fillRect(bx, by + boxH - 1, boxW, 1);
+  ctx.fillRect(bx, by, 1, boxH);
+  ctx.fillRect(bx + boxW - 1, by, 1, boxH);
+  ctx.restore();
+
+  drawPixelText(ctx, ft.text, Math.round(ft.x), Math.round(ft.y), ft.color, 'center', 9, true);
 }
 
 function drawTiles(ctx, s, map, camX, camY) {
@@ -138,6 +200,7 @@ function isWaterAt(map, tx, ty) {
 function drawShore(ctx, map, tx, ty, phase) {
   const x = tx * TILE_SIZE;
   const y = ty * TILE_SIZE;
+  const bankColor = assets.hasSheet('tiles') ? '#55874a' : PALETTE.GREEN;
   const px = (ax, ay, w, h, color) => {
     ctx.fillStyle = color;
     ctx.fillRect(x + ax, y + ay, w, h);
@@ -148,31 +211,30 @@ function drawShore(ctx, map, tx, ty, phase) {
   const e = !isWaterAt(map, tx + 1, ty);
 
   if (n) {
-    px(0, 0, 16, 2, PALETTE.GREEN);
-    for (let i = 1; i < 16; i += 4) px(i, 2, 2, 1, PALETTE.GREEN);
+    px(0, 0, 16, 2, bankColor);
+    for (let i = 1; i < 16; i += 4) px(i, 2, 2, 1, bankColor);
     px(0, 3, 16, 1, PALETTE.BLUE);
     for (let i = phase * 2; i < 16; i += 5) px(i, 3, 2, 1, PALETTE.CYAN);
   }
   if (sth) {
     for (let i = (1 - phase) * 2; i < 16; i += 5) px(i, 12, 2, 1, PALETTE.CYAN);
     px(0, 13, 16, 1, PALETTE.SKY);
-    px(0, 14, 16, 2, PALETTE.GREEN);
-    for (let i = 3; i < 16; i += 4) px(i, 13, 1, 1, PALETTE.GREEN);
+    px(0, 14, 16, 2, bankColor);
+    for (let i = 3; i < 16; i += 4) px(i, 13, 1, 1, bankColor);
   }
   if (w) {
-    px(0, 0, 2, 16, PALETTE.GREEN);
-    for (let i = 2; i < 16; i += 4) px(2, i, 1, 2, PALETTE.GREEN);
+    px(0, 0, 2, 16, bankColor);
+    for (let i = 2; i < 16; i += 4) px(2, i, 1, 2, bankColor);
     for (let i = phase * 2; i < 16; i += 5) px(3, i, 1, 2, PALETTE.CYAN);
   }
   if (e) {
-    px(14, 0, 2, 16, PALETTE.GREEN);
-    for (let i = 0; i < 16; i += 4) px(13, i, 1, 2, PALETTE.GREEN);
+    px(14, 0, 2, 16, bankColor);
+    for (let i = 0; i < 16; i += 4) px(13, i, 1, 2, bankColor);
     for (let i = (1 - phase) * 2; i < 16; i += 5) px(12, i, 1, 2, PALETTE.CYAN);
   }
 }
 
-// A slanted patch of dithered gold: light without alpha blending, so the
-// palette stays pure Sweetie 16.
+// A slanted patch of dithered gold: light without alpha blending.
 function drawWindowLight(ctx, x, y) {
   ctx.fillStyle = PALETTE.GOLD;
   for (let ly = 0; ly < 11; ly++) {
@@ -199,21 +261,38 @@ function drawGate(ctx, s, gate) {
   const stage = s.gate.destroyed ? 3 : Math.min(2, s.gate.maxHp - s.gate.hp);
   const gx = gate.tileX * TILE_SIZE;
   const gy = gate.tileY * TILE_SIZE;
-  assets.drawSprite(ctx, 'gate', `gate_${stage}`, gx, gy, 32, 32);
+  assets.drawStoneGate(ctx, gx - 2, gy - 4, 36, 36, stage);
   if (s.gate.flashTimer > 0 && !s.gate.destroyed) {
     ctx.fillStyle = PALETTE.WHITE;
-    ctx.fillRect(gx + 2, gy + 2, 28, 2);
-    ctx.fillRect(gx + 2, gy + 27, 28, 2);
-    ctx.fillRect(gx + 2, gy + 2, 2, 27);
-    ctx.fillRect(gx + 28, gy + 2, 2, 27);
+    ctx.fillRect(gx, gy - 2, 32, 2);
+    ctx.fillRect(gx, gy + 29, 32, 2);
+    ctx.fillRect(gx, gy - 2, 2, 32);
+    ctx.fillRect(gx + 30, gy - 2, 2, 32);
   }
 }
 
 // ----------------------------------------------------------------- props
 
+function drawMiniBee(ctx, x, y) {
+  const bx = Math.round(x);
+  const by = Math.round(y);
+  ctx.fillStyle = '#14121c';
+  ctx.fillRect(bx, by, 3, 2);
+  ctx.fillStyle = PALETTE.GOLD;
+  ctx.fillRect(bx + 1, by, 1, 2);
+  ctx.fillStyle = PALETTE.WHITE;
+  ctx.fillRect(bx + 1, by - 1, 1, 1);
+}
+
 const PROP_DRAWERS = {
   well(ctx, s, prop) {
-    assets.drawSprite(ctx, 'well', 'well', prop.tileX * TILE_SIZE, prop.tileY * TILE_SIZE, 32, 32);
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    if (assets.hasSheet('tiles')) {
+      assets.drawTileProp(ctx, 'well', x + 2, y - 6, 28, 38);
+    } else {
+      assets.drawSprite(ctx, 'well', 'well', x, y, 32, 32);
+    }
   },
 
   pedestal(ctx, s, prop) {
@@ -224,10 +303,10 @@ const PROP_DRAWERS = {
     const bob = Math.round(Math.sin(s.elapsed * 4.5) * 1.5);
     if (Math.floor(s.elapsed * 6) % 2 === 0) {
       ctx.fillStyle = PALETTE.GOLD;
-      ctx.fillRect(x + 2, y - 6 + bob, 1, 1);
-      ctx.fillRect(x + 13, y - 2 + bob, 1, 1);
+      ctx.fillRect(x + 1, y - 9 + bob, 1, 1);
+      ctx.fillRect(x + 14, y - 4 + bob, 1, 1);
     }
-    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', x, y - 8 + bob, 16, 16);
+    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', x - 1, y - 11 + bob, 18, 18);
   },
 
   chest(ctx, s, prop) {
@@ -247,13 +326,55 @@ const PROP_DRAWERS = {
     if (!s.props[prop.id].hasPot) return;
     const x = prop.tileX * TILE_SIZE;
     const y = prop.tileY * TILE_SIZE;
-    assets.drawSprite(ctx, 'iron_pot', 'iron_pot', x, y - 7, 16, 16);
+    assets.drawSprite(ctx, 'iron_pot', 'iron_pot', x - 1, y - 9, 18, 18);
     // A wisp of steam now and then.
     const t = (s.elapsed * 0.9) % 1;
     if (t < 0.6) {
       ctx.fillStyle = PALETTE.SILVER;
-      ctx.fillRect(x + 7 + Math.round(Math.sin(t * 9)), y - 4 - Math.round(t * 10), 1, 2);
+      ctx.fillRect(x + 7 + Math.round(Math.sin(t * 9)), y - 6 - Math.round(t * 10), 1, 2);
     }
+  },
+
+  bucket(ctx, s, prop) {
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 3, y + 13, 10, '#2a3d2a');
+    assets.drawSprite(ctx, 'bucket', 'bucket', x + 1, y - 2, 14, 17);
+  },
+
+  anvil(ctx, s, prop) {
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 1, y + 13, 14, '#2a3d2a');
+    assets.drawSprite(ctx, 'anvil', 'anvil', x - 1, y + 1, 18, 15);
+  },
+
+  rock(ctx, s, prop) {
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    assets.drawSprite(ctx, 'rock', 'rock', x - 1, y + 1, 18, 15);
+  },
+
+  beehive(ctx, s, prop) {
+    if (!s.props[prop.id]?.present) return;
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    const sway = Math.round(Math.sin(s.elapsed * 3.2) * 0.8);
+    drawShadow(ctx, x + 3, y + 14, 10, '#2a3d2a');
+    assets.drawSprite(ctx, 'beehive', 'beehive', x - 1 + sway, y - 3, 18, 19);
+    // Buzzing bees orbiting the hive
+    const a1 = s.elapsed * 5.2;
+    const a2 = s.elapsed * 4.3 + 2.4;
+    drawMiniBee(ctx, x + 8 + Math.cos(a1) * 10, y + 3 + Math.sin(a1 * 1.4) * 5);
+    drawMiniBee(ctx, x + 8 + Math.cos(a2) * 8, y + 1 + Math.sin(a2 * 1.7) * 6);
+  },
+
+  haybale(ctx, s, prop) {
+    if (!s.props[prop.id]?.present) return;
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 1, y + 13, 14, '#2a3d2a');
+    assets.drawSprite(ctx, 'haybale', 'haybale', x - 2, y - 1, 20, 17);
   },
 
   throne(ctx, s, prop) {
@@ -279,17 +400,30 @@ function drawNpc(ctx, s, npc, drawPixelText, shadow) {
     : Math.floor(s.elapsed * rate + npc.idlePhase) % 2;
   const x = Math.round(npc.x);
   const y = Math.round(npc.y);
-  drawShadow(ctx, x + 3, y + 13, 10, shadow);
-  let key = `${npc.asleep ? `${def.sprite}_sleep` : def.sprite}_${frame}`;
-  if (moving && assets.hasFallback(`${def.sprite}_walk_${frame}`)) key = `${def.sprite}_walk_${frame}`;
-  assets.drawSprite(ctx, def.sprite, key, x, y, 16, 16);
+
+  const drawSize = NPC_DRAW_SIZE[npc.id] || 32;
+  const shadowW = npc.id === 'demon_king' ? 18 : npc.id === 'kid' ? 10 : 12;
+  drawShadow(ctx, x + 8 - Math.floor(shadowW / 2), y + 13, shadowW, shadow);
+
+  if (assets.hasSheet('npcs')) {
+    const bob = moving ? (frame === 1 ? -1 : 0) : (frame === 1 ? 1 : 0);
+    const sleepOffset = npc.asleep ? 2 : 0;
+    const dx = Math.round(x + 8 - drawSize / 2);
+    const dy = Math.round(y + 16 - drawSize + bob + sleepOffset);
+    const flipX = moving && npc.vx < 0;
+    assets.drawNpc(ctx, def.sprite, dx, dy, drawSize, drawSize, flipX);
+  } else {
+    let key = `${npc.asleep ? `${def.sprite}_sleep` : def.sprite}_${frame}`;
+    if (moving && assets.hasFallback(`${def.sprite}_walk_${frame}`)) key = `${def.sprite}_walk_${frame}`;
+    assets.drawSprite(ctx, def.sprite, key, x, y, 16, 16);
+  }
 
   if (npc.asleep) {
     // Two z's drifting up and to the right on a loop.
     for (let i = 0; i < 2; i++) {
       const t = (s.elapsed * 0.6 + i * 0.5) % 1;
       const zx = x + 12 + Math.round(t * 6);
-      const zy = y - 2 - Math.round(t * 10);
+      const zy = y - 14 - Math.round(t * 10);
       drawPixelText(ctx, 'z', zx, zy, t < 0.8 ? PALETTE.SILVER : PALETTE.SLATE, 'left', 9);
     }
   }
@@ -297,10 +431,11 @@ function drawNpc(ctx, s, npc, drawPixelText, shadow) {
 
 function drawFieldPig(ctx, pig) {
   const frame = (pig.vx !== 0 || pig.vy !== 0) ? Math.floor(pig.animTimer) % 2 : 0;
+  const bob = (pig.vx !== 0 || pig.vy !== 0) && frame === 1 ? -1 : 0;
   const x = Math.round(pig.x);
   const y = Math.round(pig.y);
-  drawShadow(ctx, x + 3, y + 12, 10, PALETTE.TEAL);
-  assets.drawSprite(ctx, 'pig', `pig_${pig.facing}_${frame}`, x, y, 16, 16, pig.facing === 'left');
+  drawShadow(ctx, x + 2, y + 12, 12, '#2a3d2a');
+  assets.drawSprite(ctx, 'pig', `pig_${pig.facing}_${frame}`, x - 2, y - 1 + bob, 20, 16, pig.facing === 'left');
 }
 
 function drawPotBoots(ctx, x, y) {
@@ -319,27 +454,33 @@ function drawPotBoots(ctx, x, y) {
 
 function drawPlayer(ctx, s, shadow) {
   const p = s.player;
-  // Blink while recovering from a bonk.
+  // Blink while recovering from a bonk / bee sting.
   if (p.invulnTimer > 0 && Math.floor(s.elapsed * 20) % 2 === 0) return;
 
   const eq = s.equipment;
-  const walkFrame = p.moving ? Math.floor(p.animTimer) % 2 : 0;
-  const bob = p.moving ? walkFrame : 0;
+  // Hero 5x4 walk cycle: 0=idle, 1->2->3->4 loop when moving (col 2 & 4 have 1px bounce)
+  const walkCol = p.moving ? HERO_WALK_LOOP[Math.floor(p.animTimer) % 4] : 0;
+  const bounce = p.moving && (walkCol === 2 || walkCol === 4) ? -1 : 0;
   const x = Math.round(p.x);
   const y = Math.round(p.y);
 
   drawShadow(ctx, x + 3, y + 13, 10, shadow);
 
-  // Village Pig in Boots -> hero riding squished pig under feet
+  // Boots that elevate the player under their feet
   const ridingPig = eq.boots === 'village_pig';
-  const yOffset = ridingPig ? -4 : 0;
+  const onHay = eq.boots === 'haybale';
+  const yOffset = ridingPig ? -5 : onHay ? -3 : 0;
+
   if (ridingPig) {
-    assets.drawSprite(ctx, 'pig', `pig_${p.facing === 'left' ? 'left' : 'right'}_${walkFrame}`, x, y + 5, 16, 12, p.facing === 'left');
+    assets.drawSprite(ctx, 'pig', `pig_${p.facing === 'left' ? 'left' : 'right'}_0`, x - 2, y + 3, 20, 14, p.facing === 'left');
+  } else if (onHay) {
+    assets.drawSprite(ctx, 'haybale', 'haybale', x - 2, y + 6, 20, 12);
   }
 
-  assets.drawSprite(ctx, 'player', `player_${p.facing}_${walkFrame}`, x, y + yOffset, 16, 16, p.facing === 'left');
+  // Hero 1:1 native 32x32 walk sheet grounded at (x+8, y+16)
+  assets.drawHero(ctx, p.facing, walkCol, x - 8, y - 16 + yOffset, 32, 32);
 
-  // Iron Sword in Boots -> twin blades strapped under the feet like skates
+  // Boots drawn over/around feet
   if (eq.boots === 'iron_sword') {
     const glint = Math.floor(s.elapsed * 12) % 2 === 0;
     const sy = y + 13;
@@ -355,50 +496,85 @@ function drawPlayer(ctx, s, shadow) {
     ctx.fillRect(x + 5, sy, 2, 3);
     ctx.fillRect(x + 9, sy, 2, 3);
   } else if (eq.boots === 'iron_pot') {
-    drawPotBoots(ctx, x, y + (p.moving ? -walkFrame : 0));
+    drawPotBoots(ctx, x, y + bounce);
+  } else if (eq.boots === 'dentures') {
+    const chomp = p.moving && (walkCol === 1 || walkCol === 3) ? -1 : 0;
+    assets.drawSprite(ctx, 'dentures', 'dentures', x + 1, y + 7 + chomp, 14, 11);
+  } else if (eq.boots === 'beehive') {
+    assets.drawSprite(ctx, 'beehive', 'beehive', x + 1, y + 6 + bounce, 14, 12);
   }
 
+  // Head slot (hero top of head sits around y - 12 + yOffset)
+  const headBaseY = assets.hasSheet('hero') ? y - 12 + yOffset + bounce : y + yOffset + bounce;
   if (eq.head === 'village_pig') {
     const pigFace = p.facing === 'left' ? 'left' : 'right';
-    const headBob = Math.round(Math.sin(s.elapsed * 6) * 0.6) + bob;
-    assets.drawSprite(ctx, 'pig', `pig_${pigFace}_0`, x + 1, y - 10 + yOffset + headBob, 14, 13, pigFace === 'left');
+    const headBob = Math.round(Math.sin(s.elapsed * 6) * 0.6);
+    assets.drawSprite(ctx, 'pig', `pig_${pigFace}_0`, x - 1, headBaseY - 12 + headBob, 18, 14, pigFace === 'left');
   } else if (eq.head === 'iron_sword') {
-    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', x + 2, y - 12 + yOffset + bob, 12, 12);
+    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', x + 1, headBaseY - 13, 14, 14);
   } else if (eq.head === 'iron_pot') {
-    // Upside-down pot pulled over the eyes; handles stick out like ears.
-    assets.drawSprite(ctx, 'iron_pot', 'iron_pot', x, y - 6 + yOffset + bob, 16, 16);
+    // Pulled down over the hero's head like a helmet
+    assets.drawSprite(ctx, 'iron_pot', 'iron_pot', x - 1, headBaseY - 7, 18, 16);
+  } else if (eq.head === 'dentures') {
+    const chatter = Math.floor(s.elapsed * 8) % 2 === 0 ? 0 : -1;
+    assets.drawSprite(ctx, 'dentures', 'dentures', x + 1, headBaseY - 11 + chatter, 14, 12);
+  } else if (eq.head === 'beehive') {
+    assets.drawSprite(ctx, 'beehive', 'beehive', x - 1, headBaseY - 9, 18, 18);
+    const a = s.elapsed * 7.5;
+    drawMiniBee(ctx, x + 8 + Math.cos(a) * 11, headBaseY - 3 + Math.sin(a * 1.5) * 5);
+    drawMiniBee(ctx, x + 8 + Math.cos(a + 3.1) * 9, headBaseY - 6 + Math.sin(a * 1.2) * 4);
+  } else if (eq.head === 'haybale') {
+    assets.drawSprite(ctx, 'haybale', 'haybale', x - 1, headBaseY - 11, 18, 14);
   }
 
+  // Weapon slot (hero hands sit around y - 2 + yOffset)
   const swinging = p.attackTimer > 0;
+  const handY = assets.hasSheet('hero') ? y - 2 + yOffset + bounce : y + 4 + yOffset + bounce;
   if (eq.weapon === 'iron_sword' && swinging) {
-    drawSwordSlashArc(ctx, x, y + yOffset, p.attackDir, p.attackTimer / 0.18);
+    drawSwordSlashArc(ctx, x, y - 4 + yOffset, p.attackDir, p.attackTimer / 0.18);
   } else if (eq.weapon === 'iron_sword') {
-    const hx = p.facing === 'left' ? x - 2 : x + 11;
-    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', hx, y + 3 + yOffset, 9, 9);
+    const hx = p.facing === 'left' ? x - 6 : x + 10;
+    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', hx, handY - 3, 13, 13, p.facing === 'left');
   } else if (eq.weapon === 'village_pig') {
-    const px = p.facing === 'left' ? x - 6 : x + 10;
-    const py = y + 4 + yOffset + bob;
-    assets.drawSprite(ctx, 'pig', `pig_${p.facing === 'left' ? 'left' : 'right'}_0`, px, py, 10, 10, p.facing === 'left');
+    const px = p.facing === 'left' ? x - 8 : x + 10;
+    assets.drawSprite(ctx, 'pig', `pig_${p.facing === 'left' ? 'left' : 'right'}_0`, px, handY - 1, 14, 11, p.facing === 'left');
   } else if (eq.weapon === 'iron_pot') {
-    // Held at the side; slammed out in front while banging.
     const v = facingVector(swinging ? p.attackDir : p.facing);
-    const px = swinging ? x + 4 + v.x * 11 : (p.facing === 'left' ? x - 3 : x + 11);
-    const py = swinging ? y + 4 + v.y * 9 + yOffset : y + 6 + yOffset + bob;
-    assets.drawSprite(ctx, 'iron_pot', 'iron_pot_held', px, py, 8, 8);
+    const px = swinging ? x + 2 + v.x * 12 : (p.facing === 'left' ? x - 7 : x + 11);
+    const py = swinging ? handY + v.y * 10 : handY;
+    assets.drawSprite(ctx, 'iron_pot', 'iron_pot_held', px, py, 12, 12);
     if (swinging) {
-      // Ring lines around the pot on impact.
       ctx.fillStyle = PALETTE.WHITE;
-      ctx.fillRect(px - 3, py + 2, 1, 4);
-      ctx.fillRect(px + 10, py + 2, 1, 4);
-      ctx.fillRect(px + 2, py - 3, 4, 1);
+      ctx.fillRect(px - 3, py + 3, 1, 5);
+      ctx.fillRect(px + 14, py + 3, 1, 5);
+      ctx.fillRect(px + 3, py - 3, 5, 1);
     }
+  } else if (eq.weapon === 'dentures') {
+    if (swinging) {
+      drawDentureBiteEffect(ctx, x, y - 4 + yOffset, p.attackDir, p.attackTimer / 0.18);
+    } else {
+      const dx = p.facing === 'left' ? x - 7 : x + 11;
+      assets.drawSprite(ctx, 'dentures', 'dentures', dx, handY, 12, 11, p.facing === 'left');
+    }
+  } else if (eq.weapon === 'beehive') {
+    const v = facingVector(swinging ? p.attackDir : p.facing);
+    const bx = swinging ? x + 2 + v.x * 11 : (p.facing === 'left' ? x - 7 : x + 11);
+    const by = swinging ? handY + v.y * 9 : handY - 1;
+    assets.drawSprite(ctx, 'beehive', 'beehive', bx, by, 13, 14);
+    const a = s.elapsed * 6.5;
+    drawMiniBee(ctx, bx + 6 + Math.cos(a) * 8, by + 5 + Math.sin(a * 1.6) * 5);
+  } else if (eq.weapon === 'haybale') {
+    const v = facingVector(swinging ? p.attackDir : p.facing);
+    const hx = swinging ? x + 1 + v.x * 11 : (p.facing === 'left' ? x - 8 : x + 10);
+    const hy = swinging ? handY + v.y * 9 : handY;
+    assets.drawSprite(ctx, 'haybale', 'haybale', hx, hy, 14, 11);
   }
 }
 
 function drawSwordSlashArc(ctx, x, y, dir, progress) {
   const v = facingVector(dir);
-  const cx = x + 8 + v.x * 12;
-  const cy = y + 8 + v.y * 12;
+  const cx = x + 8 + v.x * 13;
+  const cy = y + 8 + v.y * 13;
 
   ctx.fillStyle = PALETTE.CYAN;
   if (dir === 'down' || dir === 'up') {
@@ -420,8 +596,25 @@ function drawSwordSlashArc(ctx, x, y, dir, progress) {
   }
 
   if (progress > 0.25) {
-    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', cx - 6, cy - 6, 12, 12);
+    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', cx - 7, cy - 7, 14, 14, dir === 'left');
   }
+}
+
+function drawDentureBiteEffect(ctx, x, y, dir, progress) {
+  const v = facingVector(dir);
+  const cx = x + 8 + v.x * 14;
+  const cy = y + 8 + v.y * 14;
+  // Snap scale: jaws open wide then snap shut
+  const snap = progress > 0.5 ? 1 : 0;
+  const w = snap ? 18 : 16;
+  const h = snap ? 17 : 12;
+  assets.drawSprite(ctx, 'dentures', 'dentures', cx - w / 2, cy - h / 2, w, h, dir === 'left');
+  // Crisp bite impact lines
+  ctx.fillStyle = PALETTE.WHITE;
+  ctx.fillRect(cx - 10, cy - 6, 3, 1);
+  ctx.fillRect(cx + 7, cy - 6, 3, 1);
+  ctx.fillRect(cx - 10, cy + 5, 3, 1);
+  ctx.fillRect(cx + 7, cy + 5, 3, 1);
 }
 
 // ----------------------------------------------------------------- rocks
@@ -451,7 +644,7 @@ function drawRockShadow(ctx, s, r) {
 function drawFallingRock(ctx, r) {
   const k = Math.min(1, r.t / r.duration);
   const h = ROCK_DROP_HEIGHT * (1 - k * k); // accelerating fall
-  assets.drawSprite(ctx, 'rock', 'rock', r.x - 8, r.y - 10 - h, 16, 16);
+  assets.drawSprite(ctx, 'rock', 'rock', r.x - 10, r.y - 12 - h, 20, 17);
 }
 
 // ---------------------------------------------------------------- bubble

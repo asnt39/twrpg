@@ -36,6 +36,39 @@ export const ITEMS = Object.freeze({
       boots: '두 발을 넣었다. 걸을 때마다 땡그랑.',
     },
   },
+  dentures: {
+    id: 'dentures',
+    name: '촌장님 틀니',
+    spriteKey: 'dentures',
+    shortDesc: '촌장님의 빛나는 틀니. 딱딱거린다.',
+    slotHint: {
+      head: '머리 위에 얹었다. 가끔 턱이 딱딱거린다.',
+      weapon: '공격 시 앞을 앙! 깨문다! 의외로 위력적.',
+      boots: '발밑에서 딱딱거리며 바닥을 씹고 다닌다.',
+    },
+  },
+  beehive: {
+    id: 'beehive',
+    name: '벌집',
+    spriteKey: 'beehive',
+    shortDesc: '윙윙거리는 야생 벌집. 위험하다.',
+    slotHint: {
+      head: '머리에 썼다... 윙윙! 벌한테 쏘인다! (자해 주의)',
+      weapon: '휘두르면 성난 벌 떼가 튀어나온다!',
+      boots: '발밑에서 꿀이 찍찍, 벌들이 윙윙!',
+    },
+  },
+  haybale: {
+    id: 'haybale',
+    name: '건초 더미',
+    spriteKey: 'haybale',
+    shortDesc: '폭신하고 두꺼운 건초 더미. 쿠션감 최고.',
+    slotHint: {
+      head: '머리에 얹었다. 푹신해서 돌이 떨어져도 안 아플 듯.',
+      weapon: '휘두르면 지푸라기가 사방으로 날린다.',
+      boots: '발에 묶었다! Act 2 낙석/가시 데미지를 무효화한다!',
+    },
+  },
 });
 
 export const EQUIP_SLOTS = Object.freeze([
@@ -50,6 +83,8 @@ function createPropState() {
     pedestal: () => ({ hasSword: true }),
     chest: () => ({ opened: false }),
     stove: () => ({ hasPot: true }),
+    beehive: () => ({ present: true }),
+    haybale: () => ({ present: true }),
   };
   const props = {};
   for (const area of Object.values(AREAS)) {
@@ -86,6 +121,7 @@ export function createInitialState() {
       attackCooldown: 0,
       attackDir: 'down',
       invulnTimer: 0,
+      beeStingTimer: 0,
     },
 
     camera: {
@@ -126,7 +162,7 @@ export function createInitialState() {
     projectiles: [], // spinning pig projectiles
     rocks: [],       // falling rocks in the castle: { x, y, t, duration }
     rockSpawnTimer: 0,
-    particles: [],   // dust, sparks, leaves, stone rubble
+    particles: [],   // dust, sparks, leaves, stone rubble, bees
     floatingTexts: [], // pixel popups ("팅!", "1/3", "꿀!")
 
     // UI overlays during 'playing'
@@ -151,6 +187,10 @@ export function createInitialState() {
       swordPickedUp: false,
       pigCaptured: false,
       potTaken: false,
+      denturesTaken: false,
+      beehiveTaken: false,
+      haybaleTaken: false,
+      beeStings: 0,
       swordBootsUsed: false,
       pigHatWorn: false,
       pigWeaponFired: false,
@@ -160,7 +200,7 @@ export function createInitialState() {
       bushesCut: 0,
       chestOpened: false,
       rockBonks: 0,
-      rockBlockedBy: null,     // item id worn on the head when a rock was stopped
+      rockBlockedBy: null,     // item id worn on the head (or haybale boots) when a rock was stopped
       guardWokenBy: null,      // noise source that woke the castle guard
       spikesCrossedWith: null, // item id worn on the feet over the spikes
       spikeBonks: 0,

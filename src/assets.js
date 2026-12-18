@@ -1,46 +1,136 @@
 import { PALETTE, PIXEL_KEY } from './palette.js';
 
-// Path mapping table for drop-in PNG sprite replacement.
-// Place matching PNG files into /assets/ to override any fallback pixel sprite.
-export const ASSET_MANIFEST = Object.freeze({
-  player: './assets/player.png',
-  elder: './assets/elder.png',
-  iron_sword: './assets/iron_sword.png',
-  pig: './assets/pig.png',
-  gate: './assets/gate.png',
-  portal: './assets/portal.png',
-  tiles: './assets/tiles.png',
-  pedestal: './assets/pedestal.png',
-  house: './assets/house.png',
-  farmer: './assets/farmer.png',
-  kid: './assets/kid.png',
-  chest: './assets/chest.png',
-  well: './assets/well.png',
-  iron_pot: './assets/iron_pot.png',
-  guard: './assets/guard.png',
-  demon_king: './assets/demon_king.png',
-  rock: './assets/rock.png',
-  throne: './assets/throne.png',
+// Confirmed 1:1 pixel-art sprite sheet sets and metadata paths.
+export const SPRITE_SHEETS = Object.freeze({
+  hero: {
+    src: './assets/hero/twrpg_hero_eyes_fixed_160x128.png',
+    cellW: 32,
+    cellH: 32,
+    cols: 5,
+    rows: 4,
+  },
+  npcs: {
+    src: './assets/npcs/twrpg_npcs_sheet_192x96.png',
+    meta: './assets/npcs/meta.json',
+    cellW: 48,
+    cellH: 48,
+    cols: 4,
+    rows: 2,
+  },
+  objects: {
+    src: './assets/objects/twrpg_act1_objects_sheet_360x40.png',
+    meta: './assets/objects/meta.json',
+    cellW: 40,
+    cellH: 40,
+    cols: 9,
+    rows: 1,
+  },
+  tiles: {
+    src: './assets/tiles/twrpg_act1_tiles_sheet_360x40.png',
+    meta: './assets/tiles/meta.json',
+    cellW: 40,
+    cellH: 40,
+    cols: 9,
+    rows: 1,
+  },
 });
 
-// Tile index mapping if assets/tiles.png spritesheet (16x16 per tile, horizontal strip) is provided
+// Kept for backward compatibility / inspection
+export const ASSET_MANIFEST = Object.freeze({
+  hero: SPRITE_SHEETS.hero.src,
+  npcs: SPRITE_SHEETS.npcs.src,
+  objects: SPRITE_SHEETS.objects.src,
+  tiles: SPRITE_SHEETS.tiles.src,
+});
+
+// Hero 5x4 walk sheet: row 0=down, 1=left, 2=right, 3=up; col 0=idle, 1..4=walk loop
+export const HERO_ROW_MAP = Object.freeze({
+  down: 0,
+  left: 1,
+  right: 2,
+  up: 3,
+});
+export const HERO_WALK_LOOP = Object.freeze([1, 2, 3, 4]);
+
+// Default NPC grid rects (48x48 cells, bottom-center grounded at y=47). Overridden by npcs/meta.json when loaded.
+const DEFAULT_NPC_RECTS = {
+  chief: [0, 0, 48, 48],
+  blacksmith: [48, 0, 48, 48],
+  guard: [96, 0, 48, 48],
+  villager: [144, 0, 48, 48],
+  boy: [0, 48, 48, 48],
+  skeleton_guard: [48, 48, 48, 48],
+  demonlord: [96, 48, 48, 48],
+};
+
+// Map logical game NPC sprite keys to sheet IDs
+export const NPC_KEY_TO_SHEET_ID = Object.freeze({
+  elder: 'chief',
+  chief: 'chief',
+  blacksmith: 'blacksmith',
+  village_guard: 'guard',
+  farmer: 'villager',
+  villager: 'villager',
+  kid: 'boy',
+  boy: 'boy',
+  guard: 'skeleton_guard',
+  skeleton_guard: 'skeleton_guard',
+  demon_king: 'demonlord',
+  demonlord: 'demonlord',
+});
+
+// Tight crop rects inside the 360x40 objects sheet (9x1, 40x40 cells)
+const DEFAULT_OBJECT_CROPS = {
+  pig: [3, 6, 33, 27],
+  sword: [45, 5, 29, 30],
+  cauldron: [84, 5, 31, 30],
+  signpost: [125, 4, 30, 31],
+  bucket: [167, 3, 26, 34],
+  anvil: [204, 6, 32, 27],
+  dentures: [244, 5, 32, 30],
+  beehive: [284, 4, 31, 32],
+  haybale: [323, 6, 34, 28],
+};
+
+export const OBJECT_KEY_TO_SHEET_ID = Object.freeze({
+  pig: 'pig',
+  village_pig: 'pig',
+  iron_sword: 'sword',
+  sword: 'sword',
+  iron_pot: 'cauldron',
+  cauldron: 'cauldron',
+  signpost: 'signpost',
+  bucket: 'bucket',
+  anvil: 'anvil',
+  dentures: 'dentures',
+  beehive: 'beehive',
+  haybale: 'haybale',
+});
+
+// Tight crop rects inside the 360x40 tiles/props sheet (9x1, 40x40 cells).
+// Ground tiles have 3px transparent padding around a 34x34 seamless patch.
+const DEFAULT_TILE_CROPS = {
+  grass_plain: [3, 3, 34, 34],
+  grass_flowers: [43, 3, 34, 34],
+  dirt_path: [83, 3, 34, 34],
+  tree: [126, 7, 28, 33],
+  rock: [167, 18, 26, 22],
+  fence: [203, 23, 34, 17],
+  house: [243, 7, 34, 33],
+  well: [288, 7, 24, 33],
+  stone_gate: [323, 6, 34, 34],
+};
+
 export const TILESHEET_INDEX = Object.freeze({
-  grass_0: 0,
-  path: 1,
-  bush: 2,
-  bush_cut: 3,
-  fence_h: 4,
-  grass_scratched: 5,
-  tree: 6,
-  flower_0: 7,
-  water_0: 8,
-  water_1: 9,
-  floor_wood: 10,
-  wall_wood: 11,
-  castle_floor: 12,
-  castle_wall: 13,
-  spikes: 14,
-  carpet: 15,
+  grass_plain: 0,
+  grass_flowers: 1,
+  dirt_path: 2,
+  tree: 3,
+  rock: 4,
+  fence: 5,
+  house: 6,
+  well: 7,
+  stone_gate: 8,
 });
 
 // Tiles drawn as `${key}_${frame}`; value is frames per second.
@@ -795,6 +885,100 @@ MATRICES.farmer_1 = bobRows(MATRICES.farmer_0);
 MATRICES.kid_1 = bobRows(MATRICES.kid_0);
 MATRICES.kid_walk_0 = stepFoot(MATRICES.kid_0, 4);
 MATRICES.kid_walk_1 = stepFoot(MATRICES.kid_0, 8);
+MATRICES.blacksmith_0 = MATRICES.farmer_0;
+MATRICES.blacksmith_1 = MATRICES.farmer_1;
+MATRICES.village_guard_0 = MATRICES.guard_0;
+MATRICES.village_guard_1 = MATRICES.guard_1;
+MATRICES.dentures = [
+  '................',
+  '....00000000....',
+  '..002222222200..',
+  '.02233333333220.',
+  '.00cccccccccc00.',
+  '..0c0cc0cc0cc0..',
+  '..000000000000..',
+  '................',
+  '..000000000000..',
+  '..0c0cc0cc0cc0..',
+  '.00cccccccccc00.',
+  '.02233333333220.',
+  '..002222222200..',
+  '....00000000....',
+  '................',
+  '................',
+];
+MATRICES.beehive = [
+  '.....000000.....',
+  '....04444440....',
+  '...0333333330...',
+  '..044444444440..',
+  '..033333333330..',
+  '.04444444444440.',
+  '.03333000333330.',
+  '.04444000444440.',
+  '.03333000333330.',
+  '..044444444440..',
+  '..033333333330..',
+  '...0444444440...',
+  '....03333330....',
+  '.....000000.....',
+  '................',
+  '................',
+];
+MATRICES.haybale = [
+  '................',
+  '................',
+  '....00000000....',
+  '..004443444400..',
+  '.04434444344340.',
+  '.03444344443440.',
+  '.04333333333340.',
+  '.04444344434440.',
+  '.03443444344340.',
+  '.04434434443440.',
+  '.04333333333340.',
+  '..034434443430..',
+  '...0000000000...',
+  '................',
+  '................',
+  '................',
+];
+MATRICES.bucket = [
+  '....00000000....',
+  '...030....030...',
+  '..030000000030..',
+  '..00aaaaaaaa00..',
+  '..030bbbbbb030..',
+  '..033000000330..',
+  '..0eeeeeeeeee0..',
+  '..033333333330..',
+  '...0333333330...',
+  '...0eeeeeeee0...',
+  '...0333333330...',
+  '....03333330....',
+  '....00000000....',
+  '................',
+  '................',
+  '................',
+];
+MATRICES.anvil = [
+  '................',
+  '................',
+  '................',
+  '..000000000000..',
+  '.0dddddddddddd0.',
+  '0eeeeeeeeeeeeee0',
+  '.0000eeeeee0000.',
+  '....0ffffff0....',
+  '....0eeeeee0....',
+  '...0ffffffff0...',
+  '..0eeeeeeeeee0..',
+  '..000000000000..',
+  '................',
+  '................',
+  '................',
+  '................',
+];
 
 // Procedural pixel-art builders for larger composite fallback sprites (house, gate, portal)
 function buildHouseCanvas() {
@@ -1231,7 +1415,22 @@ class AssetStore {
   constructor() {
     this.fallbacks = {};
     this.overrides = {};
+    this.sheets = {
+      hero: null,
+      npcs: null,
+      objects: null,
+      tiles: null,
+    };
+    this.meta = {
+      npcs: null,
+      objects: null,
+      tiles: null,
+    };
+    this.npcRects = { ...DEFAULT_NPC_RECTS };
+    this.objectCrops = { ...DEFAULT_OBJECT_CROPS };
+    this.tileCrops = { ...DEFAULT_TILE_CROPS };
     this.loadedCount = 0;
+    this.ready = false;
     this.initFallbacks();
   }
 
@@ -1270,69 +1469,354 @@ class AssetStore {
     this.fallbacks.portal_3 = buildPortalCanvas(3);
   }
 
-  // Silently attempt to load PNG overrides from ./assets/*.png.
-  // Missing files cleanly resolve to null so code-generated pixel fallbacks render seamlessly.
-  async loadExternalOverrides() {
-    const entries = Object.entries(ASSET_MANIFEST);
-    await Promise.all(
-      entries.map(([key, path]) => new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-            this.overrides[key] = img;
-            this.loadedCount++;
-          }
-          resolve();
-        };
-        img.onerror = () => {
-          // Expected when custom PNG hasn't been dropped into assets/ yet.
-          resolve();
-        };
-        img.src = path;
-      }))
-    );
+  _loadImage(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          resolve(img);
+        } else {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
   }
 
-  // Draw a sprite by logical baseKey (for PNG override lookup) and fallbackKey (for matrix variant)
-  drawSprite(ctx, baseKey, fallbackKey, x, y, w = 16, h = 16, flipX = false) {
+  async _loadJson(src) {
+    if (!src) return null;
+    try {
+      const res = await fetch(src);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Load the 4 confirmed sprite sheets and their meta.json descriptors.
+  async loadExternalOverrides() {
+    const sheetEntries = Object.entries(SPRITE_SHEETS);
+    await Promise.all(
+      sheetEntries.map(async ([key, cfg]) => {
+        const [img, meta] = await Promise.all([
+          this._loadImage(cfg.src),
+          this._loadJson(cfg.meta),
+        ]);
+        if (img) {
+          this.sheets[key] = img;
+          this.overrides[key] = img;
+          this.loadedCount++;
+        }
+        if (meta) {
+          this.meta[key] = meta;
+          if (key === 'npcs' && Array.isArray(meta.sprites)) {
+            for (const sp of meta.sprites) {
+              if (sp.id && Array.isArray(sp.sheet_rect)) {
+                this.npcRects[sp.id] = sp.sheet_rect;
+              }
+            }
+          }
+        }
+      })
+    );
+    this.ready = true;
+  }
+
+  hasSheet(name) {
+    return !!this.sheets[name];
+  }
+
+  // Draw Hero from 160x128 5x4 walk sheet (32x32 cells).
+  // Rows: 0=down, 1=left, 2=right, 3=up. Cols: 0=idle, 1..4=walk loop.
+  drawHero(ctx, facing, col, x, y, w = 32, h = 32) {
+    ctx.imageSmoothingEnabled = false;
     const dx = Math.round(x);
     const dy = Math.round(y);
-    const override = this.overrides[baseKey];
+    const sheet = this.sheets.hero;
+    if (sheet) {
+      const row = HERO_ROW_MAP[facing] ?? 0;
+      const sx = (col % 5) * 32;
+      const sy = row * 32;
+      ctx.drawImage(sheet, sx, sy, 32, 32, dx, dy, Math.round(w), Math.round(h));
+      return;
+    }
+    const fbFrame = col === 0 ? 0 : (col % 2);
+    const fb = this.fallbacks[`player_${facing}_${fbFrame}`] || this.fallbacks.player_down_0;
+    if (fb) ctx.drawImage(fb, dx + Math.round((w - 16) / 2), dy + Math.round(h - 16), 16, 16);
+  }
 
-    if (override) {
+  // Draw NPC from 192x96 4x2 sheet (48x48 cells, bottom-center grounded at y=47).
+  drawNpc(ctx, spriteKey, x, y, w = 32, h = 32, flipX = false, fallbackKey = null) {
+    ctx.imageSmoothingEnabled = false;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const dw = Math.round(w);
+    const dh = Math.round(h);
+    const sheet = this.sheets.npcs;
+    const sheetId = NPC_KEY_TO_SHEET_ID[spriteKey] || spriteKey;
+    const rect = this.npcRects[sheetId];
+
+    if (sheet && rect) {
+      const [sx, sy, sw, sh] = rect;
       if (flipX) {
         ctx.save();
-        ctx.translate(dx + w, dy);
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(dx + dw, dy);
         ctx.scale(-1, 1);
-        ctx.drawImage(override, 0, 0, w, h);
+        ctx.drawImage(sheet, sx, sy, sw, sh, 0, 0, dw, dh);
         ctx.restore();
       } else {
-        ctx.drawImage(override, dx, dy, w, h);
+        ctx.drawImage(sheet, sx, sy, sw, sh, dx, dy, dw, dh);
       }
       return;
     }
 
+    const fb = this.fallbacks[fallbackKey || `${spriteKey}_0`] || this.fallbacks.elder_0;
+    if (fb) ctx.drawImage(fb, dx + Math.round((dw - 16) / 2), dy + Math.round(dh - 16), 16, 16);
+  }
+
+  // Draw Act 1 object from 360x40 9x1 sheet (40x40 cells, tight-cropped for crisp icons/world).
+  drawObject(ctx, objKey, x, y, w = 16, h = 16, options = {}) {
+    ctx.imageSmoothingEnabled = false;
+    const { flipX = false, rotateSteps = 0 } = options;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const dw = Math.round(w);
+    const dh = Math.round(h);
+    const sheet = this.sheets.objects;
+    const sheetId = OBJECT_KEY_TO_SHEET_ID[objKey] || objKey;
+    const crop = this.objectCrops[sheetId];
+
+    if (sheet && crop) {
+      const [sx, sy, sw, sh] = crop;
+      if (flipX || rotateSteps) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(dx + dw / 2, dy + dh / 2);
+        if (rotateSteps) ctx.rotate((Math.PI / 2) * (rotateSteps % 4));
+        if (flipX) ctx.scale(-1, 1);
+        ctx.drawImage(sheet, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(sheet, sx, sy, sw, sh, dx, dy, dw, dh);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Draw a prop/structure from the 360x40 tiles sheet (house, well, stone_gate, rock, tree, fence).
+  drawTileProp(ctx, tileId, x, y, w, h) {
+    ctx.imageSmoothingEnabled = false;
+    const sheet = this.sheets.tiles;
+    const crop = this.tileCrops[tileId];
+    if (!sheet || !crop) return false;
+    const [sx, sy, sw, sh] = crop;
+    ctx.drawImage(sheet, sx, sy, sw, sh, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    return true;
+  }
+
+  // Draw Stone Gate using stone_gate sprite + pixel cracks for damage stages 1 & 2, or rubble for 3.
+  drawStoneGate(ctx, x, y, w, h, damageStage = 0) {
+    ctx.imageSmoothingEnabled = false;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const dw = Math.round(w);
+    const dh = Math.round(h);
+
+    if (damageStage >= 3) {
+      // Shattered rubble on dirt path
+      const fb = this.fallbacks.gate_3;
+      if (fb) ctx.drawImage(fb, dx + Math.round((dw - 32) / 2), dy + Math.round(dh - 32), 32, 32);
+      return;
+    }
+
+    if (this.drawTileProp(ctx, 'stone_gate', dx, dy, dw, dh)) {
+      if (damageStage >= 1) {
+        ctx.fillStyle = '#14121c';
+        const c1 = [[16, 4], [15, 6], [14, 8], [13, 10], [18, 17], [19, 19], [20, 21]];
+        for (const [cx, cy] of c1) ctx.fillRect(dx + cx, dy + cy, 2, 2);
+      }
+      if (damageStage >= 2) {
+        const c2 = [
+          [7, 9], [8, 11], [9, 13], [10, 15], [11, 17],
+          [26, 8], [25, 10], [24, 12], [23, 14], [22, 16],
+        ];
+        for (const [cx, cy] of c2) {
+          ctx.fillStyle = '#14121c';
+          ctx.fillRect(dx + cx, dy + cy, 2, 2);
+          ctx.fillStyle = PALETTE.GOLD;
+          ctx.fillRect(dx + cx + 1, dy + cy, 1, 1);
+        }
+      }
+      return;
+    }
+
+    const fb = this.fallbacks[`gate_${damageStage}`];
+    if (fb) ctx.drawImage(fb, dx, dy, dw, dh);
+  }
+
+  // General sprite draw helper: routes automatically to confirmed sheets before falling back.
+  drawSprite(ctx, baseKey, fallbackKey, x, y, w = 16, h = 16, flipX = false, rotateSteps = 0) {
+    ctx.imageSmoothingEnabled = false;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const dw = Math.round(w);
+    const dh = Math.round(h);
+
+    // 1. Objects sheet (pig, sword, cauldron, signpost, bucket, anvil, dentures, beehive, haybale)
+    if (baseKey in OBJECT_KEY_TO_SHEET_ID && this.sheets.objects) {
+      if (this.drawObject(ctx, baseKey, dx, dy, dw, dh, { flipX, rotateSteps })) return;
+    }
+
+    // 2. Tiles/structures sheet (house, well, rock, stone_gate, tree, fence)
+    const tilePropMap = {
+      house: 'house',
+      well: 'well',
+      rock: 'rock',
+      stone_gate: 'stone_gate',
+      tree: 'tree',
+      fence: 'fence',
+    };
+    if (baseKey in tilePropMap && this.sheets.tiles) {
+      if (this.drawTileProp(ctx, tilePropMap[baseKey], dx, dy, dw, dh)) return;
+    }
+
+    // 3. NPCs sheet
+    if (baseKey in NPC_KEY_TO_SHEET_ID && this.sheets.npcs) {
+      this.drawNpc(ctx, baseKey, dx, dy, dw, dh, flipX, fallbackKey);
+      return;
+    }
+
+    // 4. Hero sheet
+    if (baseKey === 'player' && this.sheets.hero) {
+      this.drawHero(ctx, 'down', 0, dx, dy, dw, dh);
+      return;
+    }
+
+    // 5. Fallback matrix canvas
     const fb = this.fallbacks[fallbackKey];
     if (!fb) return;
-    ctx.drawImage(fb, dx, dy, w, h);
+    if (flipX || rotateSteps) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(dx + dw / 2, dy + dh / 2);
+      if (rotateSteps) ctx.rotate((Math.PI / 2) * (rotateSteps % 4));
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(fb, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+    } else {
+      ctx.drawImage(fb, dx, dy, dw, dh);
+    }
   }
 
   hasFallback(key) {
     return key in this.fallbacks;
   }
 
+  // Draw a 16x16 map tile using the confirmed Act 1 tiles/objects sheets when available.
   drawTile(ctx, tileKey, x, y) {
+    ctx.imageSmoothingEnabled = false;
     const dx = Math.round(x);
     const dy = Math.round(y);
-    const tilesOverride = this.overrides.tiles;
-    if (tilesOverride && tileKey in TILESHEET_INDEX) {
-      const idx = TILESHEET_INDEX[tileKey];
-      const sx = idx * 16;
-      if (sx + 16 <= tilesOverride.naturalWidth) {
-        ctx.drawImage(tilesOverride, sx, 0, 16, 16, dx, dy, 16, 16);
+    const tilesSheet = this.sheets.tiles;
+
+    if (tilesSheet) {
+      const drawGround = (id) => {
+        const [sx, sy, sw, sh] = this.tileCrops[id];
+        ctx.drawImage(tilesSheet, sx, sy, sw, sh, dx, dy, 16, 16);
+      };
+
+      if (tileKey === 'grass_0' || tileKey === 'grass_1') {
+        drawGround('grass_plain');
+        return;
+      }
+      if (tileKey === 'flower_0') {
+        drawGround('grass_flowers');
+        return;
+      }
+      if (tileKey === 'path') {
+        drawGround('dirt_path');
+        return;
+      }
+      if (tileKey === 'grass_scratched' || tileKey === 'path_scratched') {
+        drawGround(tileKey === 'path_scratched' ? 'dirt_path' : 'grass_plain');
+        // Sword-boots scrape gouges on top of the new ground tile
+        ctx.fillStyle = '#14121c';
+        ctx.fillRect(dx + 3, dy + 4, 10, 1);
+        ctx.fillRect(dx + 2, dy + 8, 12, 1);
+        ctx.fillRect(dx + 4, dy + 12, 8, 1);
+        ctx.fillStyle = PALETTE.SILVER;
+        ctx.fillRect(dx + 4, dy + 3, 8, 1);
+        ctx.fillRect(dx + 3, dy + 7, 10, 1);
+        return;
+      }
+      if (tileKey === 'bush_cut') {
+        drawGround('grass_plain');
+        // Cut bush stubble over grass_plain
+        ctx.fillStyle = '#14121c';
+        ctx.fillRect(dx + 4, dy + 11, 8, 2);
+        ctx.fillStyle = '#4e7a44';
+        ctx.fillRect(dx + 3, dy + 10, 3, 2);
+        ctx.fillRect(dx + 9, dy + 9, 4, 2);
+        ctx.fillStyle = PALETTE.LIME;
+        ctx.fillRect(dx + 5, dy + 8, 2, 1);
+        ctx.fillRect(dx + 11, dy + 11, 2, 1);
+        return;
+      }
+      if (tileKey === 'bush') {
+        drawGround('grass_plain');
+        // Compact pixel bush matching the #14121c outline & grass_plain palette
+        ctx.fillStyle = '#14121c';
+        ctx.fillRect(dx + 2, dy + 4, 12, 10);
+        ctx.fillRect(dx + 1, dy + 6, 14, 7);
+        ctx.fillStyle = '#335d3a';
+        ctx.fillRect(dx + 2, dy + 7, 12, 6);
+        ctx.fillStyle = '#4d8748';
+        ctx.fillRect(dx + 3, dy + 5, 10, 6);
+        ctx.fillStyle = '#74b259';
+        ctx.fillRect(dx + 4, dy + 5, 4, 3);
+        ctx.fillRect(dx + 9, dy + 6, 3, 2);
+        return;
+      }
+      if (tileKey === 'tree') {
+        drawGround('grass_plain');
+        this.drawTileProp(ctx, 'tree', dx - 2, dy - 6, 20, 22);
+        return;
+      }
+      if (tileKey === 'fence_h') {
+        drawGround('grass_plain');
+        this.drawTileProp(ctx, 'fence', dx, dy + 5, 16, 11);
+        return;
+      }
+      if (tileKey === 'fence_v') {
+        drawGround('grass_plain');
+        // Vertical wooden fence post matching the fence sprite's warm wood palette
+        ctx.fillStyle = '#14121c';
+        ctx.fillRect(dx + 5, dy, 6, 16);
+        ctx.fillStyle = '#6c4228';
+        ctx.fillRect(dx + 6, dy, 4, 16);
+        ctx.fillStyle = '#9b623b';
+        ctx.fillRect(dx + 7, dy, 2, 16);
+        ctx.fillStyle = '#14121c';
+        ctx.fillRect(dx + 5, dy + 4, 6, 1);
+        ctx.fillRect(dx + 5, dy + 11, 6, 1);
+        return;
+      }
+      if (tileKey === 'signpost') {
+        drawGround('grass_plain');
+        if (this.sheets.objects) {
+          this.drawObject(ctx, 'signpost', dx - 1, dy - 3, 18, 19);
+        } else {
+          const fb = this.fallbacks.signpost;
+          if (fb) ctx.drawImage(fb, dx, dy, 16, 16);
+        }
         return;
       }
     }
+
     const fb = this.fallbacks[tileKey];
     if (fb) ctx.drawImage(fb, dx, dy, 16, 16);
   }

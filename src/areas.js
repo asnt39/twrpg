@@ -90,6 +90,12 @@ export const AREAS = Object.freeze({
       { id: 'well', type: 'well', tileX: 15, tileY: 9 },
       { id: 'pedestal', type: 'pedestal', tileX: 12, tileY: 6 },
       { id: 'chest', type: 'chest', tileX: 3, tileY: 16 },
+      { id: 'beehive', type: 'beehive', tileX: 14, tileY: 4 },
+      { id: 'haybale', type: 'haybale', tileX: 22, tileY: 13 },
+      { id: 'bucket', type: 'bucket', tileX: 17, tileY: 10 },
+      { id: 'anvil', type: 'anvil', tileX: 10, tileY: 9 },
+      { id: 'rock_west', type: 'rock', tileX: 6, tileY: 13 },
+      { id: 'rock_east', type: 'rock', tileX: 27, tileY: 6 },
       {
         id: 'sign_gate', type: 'examine', speaker: '표지판', tileX: 14, tileY: 15,
         pages: ['[남쪽 돌문 → 마왕성]', '※ 경고: 돌문이 매우 단단함. 일반 철검 주의.'],

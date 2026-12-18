@@ -68,9 +68,18 @@ export class InputManager {
     const bottomSpace = canvasH - (viewportRect.y + viewportRect.h);
     const inLetterbox = bottomSpace >= Math.floor(canvasH * 0.24);
 
+    // Read CSS safe-area-inset-bottom (in CSS px) and convert to physical canvas px
+    const dpr = canvasH / Math.max(1, window.innerHeight);
+    let safeInsetCss = 0;
+    try {
+      const raw = getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom');
+      safeInsetCss = parseFloat(raw) || 0;
+    } catch (_) {}
+    const safeInsetPx = Math.round(safeInsetCss * dpr);
+
     // Choose integer pixel scale for crisp retro gamepad rendering
-    const refDim = Math.min(canvasW, inLetterbox ? bottomSpace * 1.45 : canvasH * 0.65);
-    const padScale = Math.max(2, Math.floor(refDim / 108));
+    const refDim = Math.min(canvasW, inLetterbox ? bottomSpace * 1.35 : canvasH * 0.6);
+    const padScale = Math.max(2, Math.floor(refDim / 112));
 
     // Logical GBA pad sizes (in padScale pixel units):
     // D-Pad: 42x42 cross; A & B buttons: 20x20 each
@@ -78,23 +87,35 @@ export class InputManager {
     const btnSize = 20 * padScale;
     const marginX = Math.max(12 * padScale, Math.floor(canvasW * 0.06));
 
-    const deckTop = inLetterbox ? viewportRect.y + viewportRect.h : canvasH - dpadSize - 10 * padScale;
-    const deckH = canvasH - deckTop;
-    const centerY = Math.round(deckTop + deckH * 0.5);
+    // Keep controls well clear of Android/iOS bottom navigation & gesture bars
+    const navClearance = Math.max(
+      Math.round(canvasH * (inLetterbox ? 0.12 : 0.14)),
+      Math.round(52 * dpr) + safeInsetPx,
+      20 * padScale
+    );
+    const usableBottom = Math.max(dpadSize + 12 * padScale, canvasH - navClearance);
+
+    const deckTop = inLetterbox ? viewportRect.y + viewportRect.h : usableBottom - dpadSize;
+    const usableDeckH = Math.max(dpadSize + 8 * padScale, usableBottom - deckTop);
+    const centerY = Math.round(deckTop + usableDeckH * 0.42);
 
     const dpadX = Math.round(marginX);
-    const dpadY = Math.round(Math.min(canvasH - dpadSize - 6 * padScale, Math.max(deckTop + 4 * padScale, centerY - dpadSize / 2)));
+    const dpadY = inLetterbox
+      ? Math.round(Math.min(usableBottom - dpadSize, Math.max(deckTop + 6 * padScale, centerY - dpadSize / 2)))
+      : Math.round(Math.max(viewportRect.y + 8 * padScale, usableBottom - dpadSize));
 
-    // GBA slanted A (right-upper) and B (left-lower) arrangement
+    // GBA slanted A (right-upper) and B (left-lower) arrangement, clamped above usableBottom
+    const labelAllowance = inLetterbox ? 9 * padScale : 0;
     const aX = Math.round(canvasW - marginX - btnSize);
-    const aY = Math.round(dpadY + 4 * padScale);
+    const aY = Math.round(dpadY + 2 * padScale);
     const bX = Math.round(aX - btnSize - 8 * padScale);
-    const bY = Math.round(dpadY + 18 * padScale);
+    const bY = Math.round(Math.min(usableBottom - btnSize - labelAllowance, dpadY + 15 * padScale));
 
     this.padLayout = {
       inLetterbox,
       scale: padScale,
       deckTop,
+      navClearance,
       dpad: { x: dpadX, y: dpadY, size: dpadSize, cx: dpadX + dpadSize / 2, cy: dpadY + dpadSize / 2 },
       btnA: { x: aX, y: aY, w: btnSize, h: btnSize },
       btnB: { x: bX, y: bY, w: btnSize, h: btnSize },

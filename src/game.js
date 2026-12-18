@@ -42,14 +42,21 @@ const ROCK_GRACE = 0.35; // quiet moment after stepping into the hall
 // sword swings; only properly obnoxious noise reaches him.
 const NOISE_RADIUS = Object.freeze({
   pot_weapon: 120,
+  beehive_weapon: 92,
+  dentures_weapon: 68,
   pig_projectile: 64,
+  haybale_weapon: 58,
   pot_boots: 56,
   sword_boots: 48,
+  dentures_boots: 46,
+  beehive_boots: 44,
   pig_boots: 40,
 });
 
 const PIG_HIT_REACTIONS = Object.freeze({
   elder: '어이쿠!',
+  blacksmith: '화로 조심해!',
+  village_guard: '경비 방해다!',
   farmer: '순돌아?!',
   kid: '우와아!',
   guard: '아야!',
@@ -248,6 +255,26 @@ export class Game {
         size: Math.random() < 0.4 ? Math.max(1, size - 1) : size,
         life: life * (0.7 + Math.random() * 0.5),
         maxLife: life,
+      });
+    }
+  }
+
+  spawnBeeParticles(x, y, count = 10, dirX = 0, dirY = 0) {
+    for (let i = 0; i < count; i++) {
+      const spread = (Math.random() - 0.5) * 1.4;
+      const baseAng = dirX !== 0 || dirY !== 0 ? Math.atan2(dirY, dirX) + spread : Math.random() * Math.PI * 2;
+      const spd = 28 + Math.random() * 48;
+      this.state.particles.push({
+        x: x + (Math.random() - 0.5) * 8,
+        y: y + (Math.random() - 0.5) * 8,
+        vx: Math.cos(baseAng) * spd,
+        vy: Math.sin(baseAng) * spd,
+        gravity: 0,
+        bee: true,
+        color: PALETTE.GOLD,
+        size: 2,
+        life: 0.55 + Math.random() * 0.4,
+        maxLife: 0.95,
       });
     }
   }
@@ -574,6 +601,7 @@ export class Game {
 
     // World simulation
     this.updatePlayer(dt, input);
+    this.updateBeeHeadSelfDamage(dt);
     this.updateFieldPig(dt);
     this.updateNpcs(dt);
     this.updateProjectiles(dt);
@@ -685,6 +713,26 @@ export class Game {
     }
   }
 
+  updateBeeHeadSelfDamage(dt) {
+    const s = this.state;
+    const p = s.player;
+    if (s.equipment.head !== 'beehive') {
+      p.beeStingTimer = 0.9;
+      return;
+    }
+    p.beeStingTimer += dt;
+    if (p.beeStingTimer >= 1.7) {
+      p.beeStingTimer = 0;
+      s.flags.beeStings++;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.45);
+      audio.playBeeSting();
+      this.triggerShake(2.2, 0.14);
+      this.spawnBeeParticles(p.x + 8, p.y - 12, 8);
+      this.spawnFloatingText(p.x + 8, p.y - 24, '아야! 벌침!', PALETTE.CRIMSON);
+      this.hintOnce('beehive_head_sting', '벌집을 머리에 썼다가 벌한테 쏘였다! (자해 데미지)', PALETTE.CRIMSON, 2.8);
+    }
+  }
+
   footstep(boots) {
     const p = this.state.player;
     const fx = p.x + 8;
@@ -698,16 +746,30 @@ export class Game {
     } else if (boots === 'iron_pot') {
       audio.playPotStep();
       this.makeNoise(fx, fy, NOISE_RADIUS.pot_boots, 'pot_boots');
+    } else if (boots === 'dentures') {
+      audio.playBite();
+      this.makeNoise(fx, fy, NOISE_RADIUS.dentures_boots, 'dentures_boots');
+    } else if (boots === 'beehive') {
+      audio.playBeeBuzz();
+      this.spawnBeeParticles(fx, fy, 3);
+      this.makeNoise(fx, fy, NOISE_RADIUS.beehive_boots, 'beehive_boots');
+    } else if (boots === 'haybale') {
+      audio.playHayCushion();
     } else {
       audio.playStep();
     }
 
     const sparky = boots === 'iron_sword';
+    const straw = boots === 'haybale';
     this.spawnParticles(
       fx,
       fy,
-      sparky ? 4 : 2,
-      sparky ? [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE] : [PALETTE.WHITE, PALETTE.SILVER],
+      sparky ? 4 : straw ? 3 : 2,
+      sparky
+        ? [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE]
+        : straw
+          ? [PALETTE.GOLD, PALETTE.ORANGE]
+          : [PALETTE.WHITE, PALETTE.SILVER],
       10,
       sparky ? 46 : 22,
       0.26,
@@ -814,7 +876,7 @@ export class Game {
     };
 
     for (const npc of this.areaNpcs()) {
-      consider('npc', npc, npc.x + 8, npc.y + 8, 24, npc.y - 2, '...');
+      consider('npc', npc, npc.x + 8, npc.y + 8, 24, npc.y - 16, '...');
     }
 
     for (const prop of this.area.props) {
@@ -823,17 +885,26 @@ export class Game {
       const cy = prop.tileY * TILE_SIZE + 8;
       switch (prop.type) {
         case 'well':
-          consider('prop', prop, (prop.tileX + 1) * TILE_SIZE, (prop.tileY + 1) * TILE_SIZE, 26, prop.tileY * TILE_SIZE + 8, '...');
+          consider('prop', prop, (prop.tileX + 1) * TILE_SIZE, (prop.tileY + 1) * TILE_SIZE, 26, prop.tileY * TILE_SIZE - 4, '...');
           break;
         case 'pedestal':
-          if (st.hasSword) consider('prop', prop, cx, cy, 24, cy - 10, '!');
+          if (st.hasSword) consider('prop', prop, cx, cy, 24, cy - 14, '!');
           break;
         case 'chest':
           if (!st.opened) consider('prop', prop, cx, cy, 22, cy - 10, '!');
           break;
         case 'stove':
-          consider('prop', prop, cx, cy, 22, cy - 12, st.hasPot ? '!' : '...');
+          consider('prop', prop, cx, cy, 22, cy - 14, st.hasPot ? '!' : '...');
           break;
+        case 'beehive':
+          if (st?.present) consider('prop', prop, cx, cy, 24, cy - 12, '!');
+          break;
+        case 'haybale':
+          if (st?.present) consider('prop', prop, cx, cy, 24, cy - 10, '!');
+          break;
+        case 'bucket':
+        case 'anvil':
+        case 'rock':
         case 'examine':
           consider('prop', prop, cx, cy, 22, cy - 10, '...');
           break;
@@ -844,14 +915,14 @@ export class Game {
 
     if (this.area.pasture && s.fieldPig.present) {
       const pig = s.fieldPig;
-      consider('pig', null, pig.x + 8, pig.y + 8, 24, pig.y - 2, '!');
+      consider('pig', null, pig.x + 8, pig.y + 8, 24, pig.y - 4, '!');
     }
 
     const gate = this.area.gate;
     if (gate && !s.gate.destroyed) {
       const gx = (gate.tileX + 1) * TILE_SIZE;
       const gy = gate.tileY * TILE_SIZE + 4;
-      consider('gate', null, gx, gy, 28, gy - 12, '!');
+      consider('gate', null, gx, gy, 28, gy - 14, '!');
     }
 
     s.nearbyInteractable = best;
@@ -873,6 +944,9 @@ export class Game {
       case 'village_pig': this.firePigProjectile(); return;
       case 'iron_sword': this.performSwordSlash(); return;
       case 'iron_pot': this.bangPot(); return;
+      case 'dentures': this.performDentureBite(); return;
+      case 'beehive': this.swingBeehive(); return;
+      case 'haybale': this.swingHaybale(); return;
       default: break;
     }
 
@@ -893,6 +967,17 @@ export class Game {
       case 'pedestal': this.pickupSword(prop); break;
       case 'chest': this.openChest(prop); break;
       case 'stove': this.takePot(prop); break;
+      case 'beehive': this.takeBeehive(prop); break;
+      case 'haybale': this.takeHaybale(prop); break;
+      case 'bucket':
+        this.openDialogue('우물 양동이', ['시원한 우물물이 찰랑거린다. 순돌이가 가끔 훔쳐 마신다.'], 420);
+        break;
+      case 'anvil':
+        this.openDialogue('대장간 모루', ['수백 번 두드린 흔적이 남은 묵직한 모루다.'], 280);
+        break;
+      case 'rock':
+        this.openDialogue('바위', ['단단한 마을 바위다. 마왕성 천장에서 떨어지는 돌이랑 닮았다.'], 260);
+        break;
       case 'examine': this.openDialogue(prop.speaker, prop.pages, 500); break;
       default: break;
     }
@@ -906,7 +991,9 @@ export class Game {
     stopWander(npc, 2.5);
 
     let onClose = null;
-    if (npc.id === 'demon_king') {
+    if (npc.id === 'elder' && !s.flags.denturesTaken) {
+      onClose = () => this.obtainDentures(npc);
+    } else if (npc.id === 'demon_king') {
       s.flags.ruleBreaks = countRuleBreaks(s.equipment);
       onClose = () => this.finishAct2();
     }
@@ -922,6 +1009,12 @@ export class Game {
       reflection = '정수리에 철검이 꽂힌 용사가 비친다. 의외로 멀쩡해 보인다.';
     } else if (head === 'iron_pot') {
       reflection = '냄비를 뒤집어쓴 무언가가 비친다. 앞이 안 보여서 하마터면 빠질 뻔했다.';
+    } else if (head === 'dentures') {
+      reflection = '머리 위에서 틀니가 딱딱거리며 웃고 있다. 기묘하다.';
+    } else if (head === 'beehive') {
+      reflection = '머리에 벌집을 쓴 용사가 비친다. 벌들이 수면에 비친 얼굴도 쏘려 한다!';
+    } else if (head === 'haybale') {
+      reflection = '머리에 건초 더미를 얹은 모습이 꽤 푹신해 보인다.';
     }
     this.openDialogue('우물', ['깊은 우물이다. 수면을 들여다봤다.', reflection], 300);
   }
@@ -987,6 +1080,60 @@ export class Game {
     ], 520);
   }
 
+  obtainDentures(elder) {
+    const s = this.state;
+    if (s.flags.denturesTaken) return;
+    s.flags.denturesTaken = true;
+    s.inventory.push('dentures');
+
+    const ex = (elder ? elder.x : s.player.x) + 8;
+    const ey = (elder ? elder.y : s.player.y) - 6;
+    audio.playBite();
+    audio.playItemGet();
+    this.triggerHitStop(2);
+    this.triggerShake(1.6, 0.1);
+    this.spawnParticles(ex, ey, 12, [PALETTE.WHITE, PALETTE.CRIMSON, PALETTE.GOLD], 20, 60, 0.4, 2);
+    this.spawnFloatingText(ex, ey - 10, '촌장님 틀니 주웠다!', PALETTE.WHITE);
+    this.showToast('[촌장님 틀니] 획득! 이제 촌장님 발음이 뭉개진다...', PALETTE.GOLD, 2.8);
+  }
+
+  takeBeehive(prop) {
+    const s = this.state;
+    const st = s.props[prop.id];
+    if (!st || !st.present) return;
+    st.present = false;
+    s.flags.beehiveTaken = true;
+    s.inventory.push('beehive');
+
+    const bx = prop.tileX * TILE_SIZE + 8;
+    const by = prop.tileY * TILE_SIZE + 6;
+    audio.playBeeBuzz();
+    audio.playItemGet();
+    this.triggerHitStop(2);
+    this.triggerShake(1.5, 0.08);
+    this.spawnBeeParticles(bx, by, 10);
+    this.spawnFloatingText(bx, by - 12, '벌집 주웠다!', PALETTE.GOLD);
+    this.showToast('[벌집] 획득! 무기에 끼면 벌 공격, 머리에 쓰면 주의!', PALETTE.GOLD, 2.8);
+  }
+
+  takeHaybale(prop) {
+    const s = this.state;
+    const st = s.props[prop.id];
+    if (!st || !st.present) return;
+    st.present = false;
+    s.flags.haybaleTaken = true;
+    s.inventory.push('haybale');
+
+    const hx = prop.tileX * TILE_SIZE + 8;
+    const hy = prop.tileY * TILE_SIZE + 6;
+    audio.playHayCushion();
+    audio.playItemGet();
+    this.triggerHitStop(2);
+    this.spawnParticles(hx, hy, 12, [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE], 20, 58, 0.4, 2);
+    this.spawnFloatingText(hx, hy - 12, '건초 더미 주웠다!', PALETTE.GOLD);
+    this.showToast('[건초 더미] 획득! 신발에 끼면 2막 낙석/가시 무효화!', PALETTE.LIME, 2.8);
+  }
+
   // Twisted Rule 2: Interacting with living Village Pig immediately itemizes it (no dialogue!)
   pickupPig() {
     const s = this.state;
@@ -1001,8 +1148,40 @@ export class Game {
     this.triggerHitStop(2);
     this.triggerShake(1.5, 0.08);
     this.spawnParticles(px, py, 12, [PALETTE.ORANGE, PALETTE.GOLD, PALETTE.WHITE], 20, 58, 0.4, 2);
-    this.spawnFloatingText(px, py - 8, '마을 돼지 주웠다!', PALETTE.ORANGE);
+    this.spawnFloatingText(px, py - 12, '마을 돼지 주웠다!', PALETTE.ORANGE);
     this.showToast('[마을 돼지]가 인벤토리에 들어왔다! (I / B)', PALETTE.ORANGE, 2.6);
+  }
+
+  // Shared melee hit check against collectible props (beehive/haybale) and NPCs (elder dentures, reactions)
+  hitEntitiesInBox(hitX, hitY, hitW, hitH, source) {
+    const s = this.state;
+    for (const prop of this.area.props) {
+      const st = s.props[prop.id];
+      if (!st || !st.present) continue;
+      const px = prop.tileX * TILE_SIZE;
+      const py = prop.tileY * TILE_SIZE;
+      if (!rectOverlaps(hitX, hitY, hitW, hitH, px, py, TILE_SIZE, TILE_SIZE)) continue;
+      if (prop.type === 'beehive') this.takeBeehive(prop);
+      else if (prop.type === 'haybale') this.takeHaybale(prop);
+    }
+
+    for (const npc of this.areaNpcs()) {
+      const b = npcBody(npc);
+      if (!rectOverlaps(hitX, hitY, hitW, hitH, b.x - 2, b.y - 6, b.w + 4, b.h + 8)) continue;
+      if (npc.id === 'elder' && !s.flags.denturesTaken) {
+        this.obtainDentures(npc);
+      } else if (npc.asleep) {
+        this.wakeGuard(npc, `${source}_weapon`);
+      } else {
+        const react = source === 'dentures'
+          ? '으악! 깨물렸다!'
+          : source === 'beehive'
+            ? '으악! 벌!'
+            : (PIG_HIT_REACTIONS[npc.id] || '아야!');
+        this.spawnFloatingText(npc.x + 8, npc.y - 18, react, PALETTE.WHITE);
+        stopWander(npc, 1.5);
+      }
+    }
   }
 
   performSwordSlash() {
@@ -1034,6 +1213,8 @@ export class Game {
       }
     }
 
+    this.hitEntitiesInBox(hitX, hitY, hitW, hitH, 'sword');
+
     // Check Stone Gate — normal iron sword bounces off uselessly!
     const gate = this.area.gate;
     if (gate && !s.gate.destroyed) {
@@ -1045,10 +1226,111 @@ export class Game {
         this.triggerHitStop(3);
         this.triggerShake(2.2, 0.12);
         this.spawnParticles(hitX + 9, hitY + 9, 10, [PALETTE.WHITE, PALETTE.GOLD, PALETTE.CYAN], 35, 85, 0.3, 2);
-        this.spawnFloatingText(gx + 16, gy - 4, '팅! 소용없다!', PALETTE.SILVER);
+        this.spawnFloatingText(gx + 16, gy - 8, '팅! 소용없다!', PALETTE.SILVER);
         this.showToast('철검이 튕겨 나갔다! 돌문이 너무 단단하다.', PALETTE.SILVER, 2.2);
       }
     }
+  }
+
+  // Dentures as weapon: chomps forward with bite hitbox!
+  performDentureBite() {
+    const s = this.state;
+    const p = s.player;
+    if (p.attackCooldown > 0) return;
+
+    p.attackTimer = 0.18;
+    p.attackCooldown = 0.28;
+    p.attackDir = p.facing;
+    audio.playBite();
+    this.triggerShake(1.4, 0.08);
+
+    const dir = this.getFacingVector(p.facing);
+    const cx = p.x + 8 + dir.x * 14;
+    const cy = p.y + 8 + dir.y * 14;
+    const hitX = cx - 10;
+    const hitY = cy - 10;
+    const hitW = 20;
+    const hitH = 20;
+
+    this.spawnParticles(cx, cy, 8, [PALETTE.WHITE, PALETTE.CRIMSON, PALETTE.GOLD], 18, 55, 0.28, 2);
+    this.spawnFloatingText(cx, cy - 14, '앙!', PALETTE.WHITE);
+    this.makeNoise(cx, cy, NOISE_RADIUS.dentures_weapon, 'dentures_weapon');
+
+    // Chomp through bushes in bite range
+    const minTx = Math.floor(hitX / TILE_SIZE);
+    const maxTx = Math.floor((hitX + hitW) / TILE_SIZE);
+    const minTy = Math.floor(hitY / TILE_SIZE);
+    const maxTy = Math.floor((hitY + hitH) / TILE_SIZE);
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        if (getTile(this.map, tx, ty) === 'bush') {
+          this.cutBushTile(tx, ty);
+        }
+      }
+    }
+
+    this.hitEntitiesInBox(hitX, hitY, hitW, hitH, 'dentures');
+
+    const gate = this.area.gate;
+    if (gate && !s.gate.destroyed) {
+      const gx = gate.tileX * TILE_SIZE;
+      const gy = gate.tileY * TILE_SIZE;
+      if (rectOverlaps(hitX, hitY, hitW, hitH, gx - 2, gy - 2, 36, 36)) {
+        audio.playGateClang();
+        this.spawnFloatingText(gx + 16, gy - 8, '앙! 이가 시리다!', PALETTE.WHITE);
+        this.showToast('틀니로 돌문을 깨물었다! 치과 가야 할 것 같다.', PALETTE.SILVER, 2.2);
+      }
+    }
+  }
+
+  // Beehive as weapon: unleashes angry bee swarm particles forward!
+  swingBeehive() {
+    const s = this.state;
+    const p = s.player;
+    if (p.attackCooldown > 0) return;
+
+    p.attackTimer = 0.18;
+    p.attackCooldown = 0.36;
+    p.attackDir = p.facing;
+    audio.playBeeBuzz();
+    this.triggerShake(1.4, 0.09);
+
+    const dir = this.getFacingVector(p.facing);
+    const hx = p.x + 8 + dir.x * 14;
+    const hy = p.y + 8 + dir.y * 14;
+    this.spawnBeeParticles(hx, hy, 14, dir.x, dir.y);
+    this.spawnFloatingText(hx, hy - 14, '윙윙!', PALETTE.GOLD);
+    this.makeNoise(hx, hy, NOISE_RADIUS.beehive_weapon, 'beehive_weapon');
+    this.hitEntitiesInBox(hx - 12, hy - 12, 24, 24, 'beehive');
+
+    const gate = this.area.gate;
+    if (gate && !s.gate.destroyed) {
+      const gx = gate.tileX * TILE_SIZE;
+      const gy = gate.tileY * TILE_SIZE;
+      if (rectOverlaps(hx - 10, hy - 10, 20, 20, gx - 2, gy - 2, 36, 36)) {
+        this.showToast('돌문엔 벌침이 안 통한다! 윙윙...', PALETTE.GOLD, 2.0);
+      }
+    }
+  }
+
+  // Haybale as weapon: fluffy straw burst!
+  swingHaybale() {
+    const s = this.state;
+    const p = s.player;
+    if (p.attackCooldown > 0) return;
+
+    p.attackTimer = 0.16;
+    p.attackCooldown = 0.32;
+    p.attackDir = p.facing;
+    audio.playHayCushion();
+
+    const dir = this.getFacingVector(p.facing);
+    const hx = p.x + 8 + dir.x * 13;
+    const hy = p.y + 8 + dir.y * 13;
+    this.spawnParticles(hx, hy, 10, [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE], 20, 62, 0.35, 2);
+    this.spawnFloatingText(hx, hy - 14, '푹신!', PALETTE.GOLD);
+    this.makeNoise(hx, hy, NOISE_RADIUS.haybale_weapon, 'haybale_weapon');
+    this.hitEntitiesInBox(hx - 10, hy - 10, 20, 20, 'haybale');
   }
 
   // The pot as a weapon does no damage at all. It is just very, very loud.
@@ -1068,8 +1350,9 @@ export class Game {
     const hx = p.x + 8 + dir.x * 12;
     const hy = p.y + 8 + dir.y * 12;
     this.spawnParticles(hx, hy, 6, [PALETTE.WHITE, PALETTE.SILVER, PALETTE.GOLD], 20, 60, 0.25, 1);
-    this.spawnFloatingText(hx, hy - 6, '깡!', PALETTE.SILVER);
+    this.spawnFloatingText(hx, hy - 12, '깡!', PALETTE.SILVER);
     this.makeNoise(p.x + 8, p.y + 8, NOISE_RADIUS.pot_weapon, 'pot_weapon');
+    this.hitEntitiesInBox(hx - 9, hy - 9, 18, 18, 'pot');
 
     const gate = this.area.gate;
     if (gate && !s.gate.destroyed) {
@@ -1106,7 +1389,7 @@ export class Game {
       bounceLife: 0,
       life: 1.4,
     });
-    this.spawnFloatingText(p.x + 8, p.y - 4, '끅!', PALETTE.ORANGE);
+    this.spawnFloatingText(p.x + 8, p.y - 16, '끅!', PALETTE.ORANGE);
   }
 
   bounceProjectile(proj, x, y, label) {
@@ -1114,7 +1397,7 @@ export class Game {
     this.triggerHitStop(2);
     this.triggerShake(1.8, 0.1);
     this.spawnParticles(x + 8, y + 8, 8, [PALETTE.WHITE, PALETTE.GOLD, PALETTE.ORANGE], 22, 62, 0.3, 2);
-    if (label) this.spawnFloatingText(x + 8, y - 2, label, PALETTE.GOLD);
+    if (label) this.spawnFloatingText(x + 8, y - 6, label, PALETTE.GOLD);
     proj.bounced = true;
     proj.bounceLife = 0.28;
     proj.vx = -proj.vx * 0.45 + (Math.random() - 0.5) * 40;
@@ -1157,6 +1440,24 @@ export class Game {
         this.cutBushTile(cx, cy);
       }
 
+      // Hit collectible props (beehive / haybale) in path!
+      let hitCollectible = false;
+      for (const prop of this.area.props) {
+        const st = s.props[prop.id];
+        if (!st || !st.present) continue;
+        if (prop.type !== 'beehive' && prop.type !== 'haybale') continue;
+        const px = prop.tileX * TILE_SIZE;
+        const py = prop.tileY * TILE_SIZE;
+        if (rectOverlaps(nextX + 2, nextY + 2, 12, 12, px, py, TILE_SIZE, TILE_SIZE)) {
+          if (prop.type === 'beehive') this.takeBeehive(prop);
+          else if (prop.type === 'haybale') this.takeHaybale(prop);
+          this.bounceProjectile(proj, nextX, nextY, '탱!');
+          hitCollectible = true;
+          break;
+        }
+      }
+      if (hitCollectible) continue;
+
       // Check Stone Gate impact!
       const gate = this.area.gate;
       if (gate && !s.gate.destroyed) {
@@ -1176,8 +1477,10 @@ export class Game {
       if (hitNpc) {
         const wasAsleep = hitNpc.asleep;
         this.bounceProjectile(proj, nextX, nextY, '탱!');
-        if (!wasAsleep) {
-          this.spawnFloatingText(hitNpc.x + 8, hitNpc.y - 6, PIG_HIT_REACTIONS[hitNpc.id] || '아야!', PALETTE.WHITE);
+        if (hitNpc.id === 'elder' && !s.flags.denturesTaken) {
+          this.obtainDentures(hitNpc);
+        } else if (!wasAsleep) {
+          this.spawnFloatingText(hitNpc.x + 8, hitNpc.y - 18, PIG_HIT_REACTIONS[hitNpc.id] || '아야!', PALETTE.WHITE);
           stopWander(hitNpc, 1.5);
         }
         continue;
@@ -1367,8 +1670,22 @@ export class Game {
     const s = this.state;
     const p = s.player;
     const head = s.equipment.head;
+    const boots = s.equipment.boots;
     const hx = p.x + 8;
-    const hy = p.y - 2;
+    const hy = p.y - 12;
+
+    // Haybale in Boots absorbs falling rock impact completely even if bare-headed!
+    if (boots === 'haybale' && !head) {
+      s.flags.rockBlockedBy = 'haybale';
+      p.invulnTimer = 0.4;
+      audio.playHayCushion();
+      this.triggerHitStop(2);
+      this.triggerShake(1.4, 0.08);
+      this.spawnParticles(hx, p.y + 12, 12, [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE], 22, 68, 0.35, 2);
+      this.spawnFloatingText(hx, hy - 8, '푹신! 무효!', PALETTE.LIME);
+      this.hintOnce('rock_haybale_boots', '건초 더미 신발이 낙석 충격을 완벽히 흡수했다!', PALETTE.LIME);
+      return;
+    }
 
     if (head) {
       s.flags.rockBlockedBy = head;
@@ -1378,32 +1695,45 @@ export class Game {
       this.spawnParticles(hx, hy, 10, [PALETTE.SLATE, PALETTE.SILVER, PALETTE.WHITE], 25, 75, 0.35, 2);
       if (head === 'iron_pot') {
         audio.playPotClang();
-        this.spawnFloatingText(hx, hy - 6, '깡!', PALETTE.SILVER);
+        this.spawnFloatingText(hx, hy - 8, '깡!', PALETTE.SILVER);
         this.hintOnce('rock_pot', '냄비 투구가 낙석을 튕겨냈다! 귀가 좀 울린다.', PALETTE.LIME);
       } else if (head === 'village_pig') {
         audio.playPigBounce();
-        this.spawnFloatingText(hx, hy - 6, '꿀!', PALETTE.ORANGE);
+        this.spawnFloatingText(hx, hy - 8, '꿀!', PALETTE.ORANGE);
         this.hintOnce('rock_pig', '순돌이가 머리로 돌을 받아냈다! ...괜찮겠지?', PALETTE.LIME);
+      } else if (head === 'dentures') {
+        audio.playBite();
+        this.spawnFloatingText(hx, hy - 8, '아작!', PALETTE.WHITE);
+        this.hintOnce('rock_dentures', '머리 위 틀니가 낙석을 아작아작 씹어먹었다!', PALETTE.LIME);
+      } else if (head === 'beehive') {
+        audio.playBeeBuzz();
+        this.spawnBeeParticles(hx, hy, 10);
+        this.spawnFloatingText(hx, hy - 8, '윙윙!', PALETTE.GOLD);
+        this.hintOnce('rock_beehive', '벌집이 낙석을 막았지만 벌들이 더 화났다!', PALETTE.GOLD);
+      } else if (head === 'haybale') {
+        audio.playHayCushion();
+        this.spawnFloatingText(hx, hy - 8, '푹신!', PALETTE.GOLD);
+        this.hintOnce('rock_haybale', '건초 모자가 낙석을 푹신하게 받아냈다!', PALETTE.LIME);
       } else {
         audio.playGateClang();
-        this.spawnFloatingText(hx, hy - 6, '쩍!', PALETTE.CYAN);
+        this.spawnFloatingText(hx, hy - 8, '쩍!', PALETTE.CYAN);
         this.hintOnce('rock_sword', '정수리의 칼날이 낙석을 반으로 갈랐다!', PALETTE.LIME);
       }
       return;
     }
 
-    // Bare-headed: bonk, back to the start of the hall.
+    // Bare-headed (and without haybale boots): bonk, back to the start of the hall.
     s.flags.rockBonks++;
     p.invulnTimer = 1.0;
     audio.playBonk();
     this.triggerHitStop(4);
     this.triggerShake(3.2, 0.2);
     this.spawnParticles(hx, hy, 12, [PALETTE.SLATE, PALETTE.SILVER, PALETTE.GOLD], 25, 80, 0.4, 2);
-    this.spawnFloatingText(hx, hy - 6, '쿵!', PALETTE.CRIMSON);
+    this.spawnFloatingText(hx, hy - 8, '쿵!', PALETTE.CRIMSON);
     this.showToast(
       s.flags.rockBonks === 1
         ? '아야! 맨머리로는 못 지나가겠다.'
-        : '[머리] 슬롯에 뭐라도 써보자. 뭐든 돌보다는 덜 아프다.',
+        : '[머리] 슬롯에 뭐라도 쓰거나 [신발]에 건초 더미를 신어보자.',
       PALETTE.CRIMSON,
       2.8
     );
@@ -1426,7 +1756,10 @@ export class Game {
         iron_sword: '칼날 신발이 가시를 싹둑싹둑 잘라낸다!',
         village_pig: '순돌이가 가시를 밟고 꿀꿀... 괜찮아 보인다. 아마도.',
         iron_pot: '냄비 바닥은 가시 따위 안 뚫린다! 땡그랑!',
-      }[boots];
+        dentures: '틀니가 가시를 아작아작 씹으며 지나간다!',
+        beehive: '벌집 밑창이 가시를 막아줬다! 벌들이 화났다!',
+        haybale: '건초 더미 신발이 가시 데미지를 완벽히 무효화했다! 푹신!',
+      }[boots] || '신발 덕분에 가시를 무사히 건넜다!';
       this.hintOnce(`spikes_${boots}`, msg, PALETTE.LIME);
       return;
     }
@@ -1437,7 +1770,7 @@ export class Game {
     audio.playBonk();
     this.triggerHitStop(3);
     this.triggerShake(2.6, 0.16);
-    this.spawnFloatingText(p.x + 8, p.y - 4, '따끔!', PALETTE.CRIMSON);
+    this.spawnFloatingText(p.x + 8, p.y - 16, '따끔!', PALETTE.CRIMSON);
     this.showToast(
       s.flags.spikeBonks === 1
         ? '아야야! 맨발로는 못 건너겠다.'
@@ -1454,6 +1787,10 @@ export class Game {
     const list = this.state.particles;
     for (let i = list.length - 1; i >= 0; i--) {
       const pt = list[i];
+      if (pt.bee) {
+        pt.vx += (Math.random() - 0.5) * 180 * dt;
+        pt.vy += (Math.random() - 0.5) * 180 * dt;
+      }
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.vy += pt.gravity * dt;

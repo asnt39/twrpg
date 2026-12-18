@@ -1,0 +1,167 @@
+{
+  "cell_size": [
+    40,
+    40
+  ],
+  "sheet_layout": {
+    "cols": 9,
+    "rows": 1,
+    "file": "twrpg_act1_objects_sheet_360x40.png"
+  },
+  "outline_hex": "#14121c",
+  "objects": [
+    {
+      "id": "pig",
+      "label_ko": "마을 돼지",
+      "index": 0,
+      "sheet_rect": [
+        0,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        33,
+        27
+      ],
+      "color_count": 307,
+      "individual_file": "individual/pig.png"
+    },
+    {
+      "id": "sword",
+      "label_ko": "철검",
+      "index": 1,
+      "sheet_rect": [
+        40,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        29,
+        30
+      ],
+      "color_count": 160,
+      "individual_file": "individual/sword.png"
+    },
+    {
+      "id": "cauldron",
+      "label_ko": "무쇠 솥",
+      "index": 2,
+      "sheet_rect": [
+        80,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        31,
+        30
+      ],
+      "color_count": 261,
+      "individual_file": "individual/cauldron.png"
+    },
+    {
+      "id": "signpost",
+      "label_ko": "낡은 표지판",
+      "index": 3,
+      "sheet_rect": [
+        120,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        30,
+        31
+      ],
+      "color_count": 191,
+      "individual_file": "individual/signpost.png"
+    },
+    {
+      "id": "bucket",
+      "label_ko": "우물 양동이",
+      "index": 4,
+      "sheet_rect": [
+        160,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        26,
+        34
+      ],
+      "color_count": 437,
+      "individual_file": "individual/bucket.png"
+    },
+    {
+      "id": "anvil",
+      "label_ko": "대장간 모루",
+      "index": 5,
+      "sheet_rect": [
+        200,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        32,
+        27
+      ],
+      "color_count": 249,
+      "individual_file": "individual/anvil.png"
+    },
+    {
+      "id": "dentures",
+      "label_ko": "촌장님 틀니",
+      "index": 6,
+      "sheet_rect": [
+        240,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        32,
+        30
+      ],
+      "color_count": 454,
+      "individual_file": "individual/dentures.png"
+    },
+    {
+      "id": "beehive",
+      "label_ko": "벌집",
+      "index": 7,
+      "sheet_rect": [
+        280,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        31,
+        32
+      ],
+      "color_count": 423,
+      "individual_file": "individual/beehive.png"
+    },
+    {
+      "id": "haybale",
+      "label_ko": "건초 더미",
+      "index": 8,
+      "sheet_rect": [
+        320,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        34,
+        28
+      ],
+      "color_count": 483,
+      "individual_file": "individual/haybale.png"
+    }
+  ]
+}

@@ -1,31 +1,49 @@
 import { TILE_SIZE } from './map.js';
 
-// NPC roster. `wander` is a pixel rect for the NPC's top-left corner;
-// NPCs without it stand still and idle-bob. `asleep` NPCs block their tile
-// until something loud happens nearby (see Game.makeNoise).
+// NPC roster (all 7 sprites from twrpg_npcs_sheet_192x96.png).
+// `wander` is a pixel rect for the NPC's top-left corner; NPCs without it stand still.
+// `asleep` NPCs block their tile until something loud happens nearby (see Game.makeNoise).
 export const NPC_DEFS = Object.freeze([
   {
     id: 'elder',
     name: '촌장',
-    sprite: 'elder',
+    sprite: 'elder', // sheet: chief
     area: 'village',
     tileX: 6,
     tileY: 6,
     pitch: 340,
   },
   {
+    id: 'blacksmith',
+    name: '대장장이',
+    sprite: 'blacksmith', // sheet: blacksmith
+    area: 'village',
+    tileX: 9,
+    tileY: 9,
+    pitch: 220,
+  },
+  {
+    id: 'village_guard',
+    name: '마을 경비병',
+    sprite: 'village_guard', // sheet: guard
+    area: 'village',
+    tileX: 13,
+    tileY: 17,
+    pitch: 280,
+  },
+  {
     id: 'farmer',
     name: '목장 주인',
-    sprite: 'farmer',
+    sprite: 'farmer', // sheet: villager
     area: 'village',
     tileX: 20,
     tileY: 9,
-    pitch: 250,
+    pitch: 310,
   },
   {
     id: 'kid',
     name: '꼬마 민수',
-    sprite: 'kid',
+    sprite: 'kid', // sheet: boy
     area: 'village',
     tileX: 13,
     tileY: 12,
@@ -41,7 +59,7 @@ export const NPC_DEFS = Object.freeze([
   {
     id: 'guard',
     name: '해골 경비병',
-    sprite: 'guard',
+    sprite: 'guard', // sheet: skeleton_guard
     area: 'castle',
     tileX: 10,
     tileY: 13,
@@ -53,7 +71,7 @@ export const NPC_DEFS = Object.freeze([
   {
     id: 'demon_king',
     name: '마왕',
-    sprite: 'demon_king',
+    sprite: 'demon_king', // sheet: demonlord
     area: 'castle',
     // Sits right against the throne so nobody squeezes in behind him.
     tileX: 9.5,
@@ -129,6 +147,45 @@ export function stopWander(actor, pause) {
   actor.pauseTimer = Math.max(actor.pauseTimer, pause);
 }
 
+// --- Speech slur when elder's dentures are missing -----------------------
+// Decomposes Korean Hangul syllables and softens sibilants/dentals (ㅅ/ㅆ/ㅈ/ㅉ/ㅊ/ㅌ)
+// so every elder line sounds toothless and mumbled.
+const SLUR_CHO = {
+  9: 18,  // ㅅ -> ㅎ
+  10: 18, // ㅆ -> ㅎ
+  12: 3,  // ㅈ -> ㄷ
+  13: 3,  // ㅉ -> ㄷ
+  14: 18, // ㅊ -> ㅎ
+  16: 18, // ㅌ -> ㅎ
+};
+const SLUR_JONG = {
+  7: 0,   // ㄷ -> 탈락
+  19: 0,  // ㅅ -> 탈락
+  20: 0,  // ㅆ -> 탈락
+  22: 0,  // ㅈ -> 탈락
+  23: 0,  // ㅊ -> 탈락
+  25: 0,  // ㅌ -> 탈락
+};
+
+export function slurForMissingDentures(text) {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const idx = code - 0xac00;
+      let cho = Math.floor(idx / 588);
+      const jung = Math.floor((idx % 588) / 28);
+      let jong = idx % 28;
+      if (cho in SLUR_CHO) cho = SLUR_CHO[cho];
+      if (jong in SLUR_JONG) jong = SLUR_JONG[jong];
+      out += String.fromCharCode(0xac00 + cho * 588 + jung * 28 + jong);
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
 // --- Dialogue -------------------------------------------------------------
 // Each function reads the current state and returns dialogue pages.
 // Branches are ordered from most to least specific.
@@ -137,10 +194,32 @@ function slotOf(eq, itemId) {
   return ['head', 'weapon', 'boots'].find((slot) => eq[slot] === itemId) || null;
 }
 
-function elderLines(s) {
+function rawElderLines(s) {
   const eq = s.equipment;
   const potSlot = slotOf(eq, 'iron_pot');
+  const dentureSlot = slotOf(eq, 'dentures');
 
+  if (dentureSlot === 'weapon') {
+    return [
+      '으어어... 그거 내 틀니 아닌가!! 그걸 무기로 들고 깨물고 다니는 겐가?!',
+      '발음이 다 뭉개지지 않나... 제발 조심히 써주게... 읍!',
+    ];
+  }
+  if (dentureSlot === 'head') {
+    return [
+      '내 틀니가 자네 머리 위에서 딱딱거리고 있구먼!!',
+      '어허... 이가 시려서 말을 못 하겠네... 읍!',
+    ];
+  }
+  if (dentureSlot === 'boots') {
+    return [
+      '내 틀니를 신발에 묶었단 말인가?! 바닥을 씹고 다니다니!!',
+      '으읍... 당장 닦아서 돌려주게...',
+    ];
+  }
+  if (slotOf(eq, 'beehive') === 'head') {
+    return ['어이쿠! 머리에 벌집을 뒤집어쓰면 큰일 나네!! 얼른 벗게!'];
+  }
   if (s.gate.destroyed) {
     return [
       '세상에... 정말 남쪽 돌문을 박살 냈군!',
@@ -199,10 +278,74 @@ function elderLines(s) {
   ];
 }
 
+function elderLines(s) {
+  const lines = rawElderLines(s);
+  if (s.flags.denturesTaken) {
+    return lines.map((line) => slurForMissingDentures(line));
+  }
+  // On first interaction while elder still has dentures, sneezing pops them out!
+  return [
+    ...lines,
+    '아, 에취!! ...어이쿠, 내 [틀니]가 톡 빠져버렸네! 용사여 그거 좀 주워주게... 읍!',
+  ];
+}
+
+function blacksmithLines(s) {
+  const eq = s.equipment;
+  if (eq.boots === 'iron_sword') {
+    return ['내가 평생 벼린 철검을 신발에 묶었어?!', '...불꽃 튀는 거 보니 열처리는 기가 막히게 됐구먼.'];
+  }
+  if (slotOf(eq, 'dentures')) {
+    return ['촌장님 틀니를 장비로 쓰는 놈은 또 처음 보네.', '강도가 꽤 단단하긴 하지. 씹는 힘이 장사야.'];
+  }
+  if (slotOf(eq, 'beehive')) {
+    return ['으악! 대장간 앞에서 벌집을 흔들지 마! 화로보다 무섭다고!'];
+  }
+  if (slotOf(eq, 'iron_pot')) {
+    return ['그 무쇠 솥 내가 만든 거다! 두드리면 마을 끝까지 울리지.'];
+  }
+  if (slotOf(eq, 'haybale')) {
+    return ['건초 더미는 화로 근처에 두지 마라. ...신발에 신으면 쿠션감은 죽이겠군.'];
+  }
+  return [
+    '대장간에 온 걸 환영한다. 철검은 받침대에 올려뒀지.',
+    '마을 북쪽 나무 아래에 야생 [벌집]이 매달려 있던데, 건드리지 마라. 진짜 아프다.',
+  ];
+}
+
+function villageGuardLines(s) {
+  const eq = s.equipment;
+  if (s.gate.destroyed) {
+    return [
+      '세상에, 내가 지키던 고대 돌문이 가루가 됐잖아!!',
+      '이 아래 포탈은 마왕성으로 이어집니다. ...그 차림으로 정말 가실 겁니까?',
+    ];
+  }
+  if (eq.head === 'beehive') {
+    return ['용사님! 머리에 벌집 쓰셨습니다! 당장 벗으세요!'];
+  }
+  if (eq.boots === 'haybale') {
+    return ['건초 더미를 신발에? 마왕성 가시밭이나 낙석엔 꽤 쓸만할지도요!'];
+  }
+  if (eq.weapon === 'village_pig') {
+    return ['잠깐, 살아있는 돼지를 무기로?! 돌문 쪽을 향해 쏘려는 건 아니죠...?'];
+  }
+  return [
+    '이 남쪽 돌문 너머는 마왕성입니다. 일반 철검으론 기스도 안 나죠.',
+    '목장 쪽 건초 더미나 마을 물건들도 마왕성에선 의외로 쓸모가 있답니다.',
+  ];
+}
+
 function farmerLines(s) {
   const eq = s.equipment;
   const pigSlot = slotOf(eq, 'village_pig');
 
+  if (slotOf(eq, 'haybale') === 'boots') {
+    return [
+      '어머, 순돌이 침대용 건초 더미를 발에 묶었네!',
+      '폭신해서 위에서 돌이 떨어지거나 가시를 밟아도 끄떡없을 걸?',
+    ];
+  }
   if (s.gate.destroyed && s.flags.pigWeaponFired) {
     return [
       '돌문이 박살 났다고? ...순돌이 짓이지? 표정 보니 맞구먼.',
@@ -241,13 +384,22 @@ function farmerLines(s) {
   }
   return [
     '우리 순돌이 좀 보게. 백이십 근에 돌대가리라 어디 부딪혀도 끄떡없다네.',
-    '마을에서 제일 단단한 게 남쪽 돌문이랑 순돌이 이마일 걸세.',
+    '목장 구석의 [건초 더미]도 엄청 푹신하니까 필요하면 가져가게나.',
   ];
 }
 
 function kidLines(s) {
   const eq = s.equipment;
 
+  if (eq.head === 'beehive') {
+    return ['으아아! 용사님 머리에서 벌 나와!! 나한테 오지 마!!'];
+  }
+  if (eq.weapon === 'dentures') {
+    return ['우와! 촌장님 틀니가 막 깨물어! 앙! 앙!'];
+  }
+  if (eq.boots === 'haybale') {
+    return ['건초 신발 엄청 폭신해 보인다! 점프하면 안 아프겠다!'];
+  }
   if (eq.boots === 'iron_sword') {
     return ['우와, 칼 스케이트다! 용사님 그거 나도 한 번만 신어보면 안 돼?'];
   }
@@ -274,7 +426,7 @@ function kidLines(s) {
   }
   return [
     '연못 아래 덤불 속에 상자 있는 거 알아?',
-    '덤불이 너무 빽빽해서 못 들어가. 칼로 싹 베어버리면 모를까.',
+    '덤불이 너무 빽빽해서 못 들어가. 칼이나 틀니로 싹 없애버리면 모를까.',
   ];
 }
 
@@ -292,6 +444,11 @@ const GUARD_WAKE_LINES = Object.freeze({
   sword_boots: ['끼이이익— 바닥 긁는 소리! 칠판 긁는 것보다 싫어!'],
   pig_boots: ['꿀꿀?! 성 안에 돼지가?! 꿈이 아니었어?!'],
   pig_projectile: ['탱! 뭐야, 돼지가 날아다녀?!'],
+  dentures_weapon: ['으악!! 내 뼈를 누가 깨물었어!! 틀니?!'],
+  dentures_boots: ['딱딱딱... 무슨 해골보다 시끄러운 이빨 소리가 들려?!'],
+  beehive_weapon: ['으아악! 벌 떼다!! 뼈 사이로 벌이 들어와!!'],
+  beehive_boots: ['윙윙윙... 성 안에 벌이 왜 돌아다녀?!'],
+  haybale_weapon: ['에취!! 건초 먼지 때문에 잠을 못 자겠네!!'],
 });
 
 export function getGuardWakeLines(cause) {
@@ -306,18 +463,27 @@ const KING_SLOT_LINES = Object.freeze({
     iron_sword: '정수리에 칼을 꽂고 오다니. 그 각도... 나쁘지 않군.',
     village_pig: '머리 위의 돼지가 나를 노려보고 있다. 꽤 위압적이야.',
     iron_pot: '냄비 투구라. 우리 성 주방장이 탐낼 물건이로군.',
+    dentures: '머리 위에 틀니가 딱딱거리고 있다... 진심인가?',
+    beehive: '머리에 벌집을 쓰고 여기까지 걸어왔다고?! 광기로군!',
+    haybale: '건초 모자라. 낙석은 막았겠지만 꼴이 말이 아니군.',
   },
   weapon: {
     null: '맨손인가. 자신감인가, 무모함인가.',
     iron_sword: '철검을 손에 들었다... 교과서적이군. 하품 나온다.',
     village_pig: '돼지를 무기로? 마을 돌문을 박살 낸 게 그 녀석이었나!',
     iron_pot: '냄비로 날 때리겠다는 건가? ...주방 출입 금지다.',
+    dentures: '촌장의 틀니로 나를 깨물 셈인가?! 내 갑옷에 이빨 자국 내지 마라!',
+    beehive: '벌집을 무기로 들고 왔군! 잠깐, 이쪽으로 흔들지 마라!',
+    haybale: '건초 더미를 무기로... 알레르기 공격인가? 비겁하군.',
   },
   boots: {
     null: '맨발이라. 가시밭을 건널 땐 뭘 신었다 벗은 게로군.',
     iron_sword: '발밑의 칼날 소리, 성 끝까지 들렸다. 바닥 수리비는 청구하겠다.',
     village_pig: '돼지를 신고 오다니. 그 돼지 표정을 좀 봐라.',
     iron_pot: '냄비를 신었군. 땡그랑 소리, 위층까지 다 들렸다.',
+    dentures: '틀니를 신고 가시밭을 씹어먹으며 건넜다고? 끔찍하군.',
+    beehive: '벌집을 밟고 다니다니, 벌들도 질렸을 거다.',
+    haybale: '건초 더미를 신발에 묶어 낙석과 가시를 둘 다 무효화했군! 제법이야.',
   },
 });
 
@@ -329,7 +495,7 @@ function demonKingLines(s) {
   const eq = s.equipment;
   const pages = ['드디어 왔구나, 용사여. 어디 그 차림 좀 보자.'];
   for (const slot of ['head', 'weapon', 'boots']) {
-    pages.push(KING_SLOT_LINES[slot][eq[slot] ?? 'null']);
+    pages.push(KING_SLOT_LINES[slot][eq[slot] ?? 'null'] || '기묘한 장비로군.');
   }
   const breaks = countRuleBreaks(eq);
   if (breaks === 0) {
@@ -344,6 +510,8 @@ function demonKingLines(s) {
 
 const LINES_BY_ID = Object.freeze({
   elder: elderLines,
+  blacksmith: blacksmithLines,
+  village_guard: villageGuardLines,
   farmer: farmerLines,
   kid: kidLines,
   guard: guardLines,

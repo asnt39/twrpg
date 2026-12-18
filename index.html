@@ -25,6 +25,10 @@
       -webkit-touch-callout: none;
     }
 
+    :root {
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
     html, body {
       width: 100%;
       height: 100%;
@@ -34,6 +38,13 @@
       overscroll-behavior: none;
       position: fixed;
       inset: 0;
+    }
+
+    canvas, img {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
     }
 
     #game {

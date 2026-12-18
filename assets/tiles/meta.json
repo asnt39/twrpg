@@ -1,0 +1,176 @@
+{
+  "cell_size": [
+    40,
+    40
+  ],
+  "sheet_layout": {
+    "cols": 9,
+    "rows": 1,
+    "file": "twrpg_act1_tiles_sheet_360x40.png"
+  },
+  "outline_hex": "#14121c",
+  "items": [
+    {
+      "id": "grass_plain",
+      "label_ko": "기본 풀밭",
+      "type": "tile",
+      "index": 0,
+      "sheet_rect": [
+        0,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        34,
+        34
+      ],
+      "color_count": 107,
+      "individual_file": "individual/grass_plain.png"
+    },
+    {
+      "id": "grass_flowers",
+      "label_ko": "꽃/잡초 풀밭",
+      "type": "tile",
+      "index": 1,
+      "sheet_rect": [
+        40,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        34,
+        34
+      ],
+      "color_count": 132,
+      "individual_file": "individual/grass_flowers.png"
+    },
+    {
+      "id": "dirt_path",
+      "label_ko": "돌멩이 흙길",
+      "type": "tile",
+      "index": 2,
+      "sheet_rect": [
+        80,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        34,
+        34
+      ],
+      "color_count": 125,
+      "individual_file": "individual/dirt_path.png"
+    },
+    {
+      "id": "tree",
+      "label_ko": "마을 나무",
+      "type": "prop",
+      "index": 3,
+      "sheet_rect": [
+        120,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        28,
+        33
+      ],
+      "color_count": 415,
+      "individual_file": "individual/tree.png"
+    },
+    {
+      "id": "rock",
+      "label_ko": "바위",
+      "type": "prop",
+      "index": 4,
+      "sheet_rect": [
+        160,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        26,
+        22
+      ],
+      "color_count": 257,
+      "individual_file": "individual/rock.png"
+    },
+    {
+      "id": "fence",
+      "label_ko": "나무 울타리",
+      "type": "prop",
+      "index": 5,
+      "sheet_rect": [
+        200,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        34,
+        17
+      ],
+      "color_count": 199,
+      "individual_file": "individual/fence.png"
+    },
+    {
+      "id": "house",
+      "label_ko": "목장 주인 집",
+      "type": "structure",
+      "index": 6,
+      "sheet_rect": [
+        240,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        34,
+        33
+      ],
+      "color_count": 816,
+      "individual_file": "individual/house.png"
+    },
+    {
+      "id": "well",
+      "label_ko": "돌 우물",
+      "type": "structure",
+      "index": 7,
+      "sheet_rect": [
+        280,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        24,
+        33
+      ],
+      "color_count": 432,
+      "individual_file": "individual/well.png"
+    },
+    {
+      "id": "stone_gate",
+      "label_ko": "돌문",
+      "type": "structure",
+      "index": 8,
+      "sheet_rect": [
+        320,
+        0,
+        40,
+        40
+      ],
+      "tight_size": [
+        34,
+        34
+      ],
+      "color_count": 464,
+      "individual_file": "individual/stone_gate.png"
+    }
+  ]
+}

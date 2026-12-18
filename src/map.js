@@ -46,6 +46,9 @@ const PROP_FOOTPRINT = {
   well: { w: 2, h: 2 },
   pedestal: { w: 1, h: 1 },
   chest: { w: 1, h: 1 },
+  bucket: { w: 1, h: 1 },
+  anvil: { w: 1, h: 1 },
+  rock: { w: 1, h: 1 },
 };
 
 export function createAreaMap(area) {
@@ -95,6 +98,13 @@ export function isTileSolid(map, state, tx, ty, options = {}) {
   if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return true;
   if (!state.gate.destroyed && isGateTile(map, tx, ty)) return true;
   if (map.blocked.has(`${tx},${ty}`)) return true;
+
+  // Dynamic collectible props (beehive, haybale) block only while still on the ground
+  for (const prop of map.area.props) {
+    if ((prop.type === 'beehive' || prop.type === 'haybale') && prop.tileX === tx && prop.tileY === ty) {
+      if (state.props[prop.id]?.present) return true;
+    }
+  }
 
   const t = map.tiles[ty][tx];
   if (ignoreBushes && t === 'bush') return false;

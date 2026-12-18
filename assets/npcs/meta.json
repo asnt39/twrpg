@@ -1,0 +1,275 @@
+{
+  "cell_size": [
+    48,
+    48
+  ],
+  "sheet_layout": {
+    "cols": 4,
+    "rows": 2,
+    "file": "twrpg_npcs_sheet_192x96.png"
+  },
+  "pivot_rule": "bottom-center grounded at y=47",
+  "outline_hex": "#14121c",
+  "scale_note": "NPCs are native 42-47px tall; existing hero (twrpg_hero_walk_128x128.png) is 28px tall (ratio ~1.6x). Do NOT mix 1:1 without matching hero scale or adjusting draw scale.",
+  "sprites": [
+    {
+      "id": "chief",
+      "label_ko": "촌장",
+      "grid_pos": [
+        0,
+        0
+      ],
+      "sheet_rect": [
+        0,
+        0,
+        48,
+        48
+      ],
+      "tight_size": [
+        27,
+        45
+      ],
+      "cell_offset": [
+        10,
+        3
+      ],
+      "color_count": 13,
+      "palette": [
+        "#14121c",
+        "#7f503b",
+        "#eae6df",
+        "#fdc296",
+        "#332630",
+        "#58332d",
+        "#e0d0b2",
+        "#403638",
+        "#d88c71",
+        "#989296",
+        "#adabae",
+        "#b69a7f",
+        "#da886b"
+      ],
+      "individual_file": "individual/chief.png"
+    },
+    {
+      "id": "blacksmith",
+      "label_ko": "대장장이",
+      "grid_pos": [
+        1,
+        0
+      ],
+      "sheet_rect": [
+        48,
+        0,
+        48,
+        48
+      ],
+      "tight_size": [
+        26,
+        45
+      ],
+      "cell_offset": [
+        11,
+        3
+      ],
+      "color_count": 13,
+      "palette": [
+        "#14121c",
+        "#fcc093",
+        "#8b583d",
+        "#473636",
+        "#3d282c",
+        "#5f362e",
+        "#da8b6f",
+        "#e4d2b5",
+        "#d48265",
+        "#68514b",
+        "#9a725e",
+        "#b89c7f",
+        "#8d9096"
+      ],
+      "individual_file": "individual/blacksmith.png"
+    },
+    {
+      "id": "guard",
+      "label_ko": "마을 경비병",
+      "grid_pos": [
+        2,
+        0
+      ],
+      "sheet_rect": [
+        96,
+        0,
+        48,
+        48
+      ],
+      "tight_size": [
+        28,
+        47
+      ],
+      "cell_offset": [
+        10,
+        1
+      ],
+      "color_count": 13,
+      "palette": [
+        "#14121c",
+        "#3f619a",
+        "#878b93",
+        "#545561",
+        "#fdbf93",
+        "#2e3e68",
+        "#443738",
+        "#d17d61",
+        "#905c41",
+        "#989ba1",
+        "#bcbec2",
+        "#2f2834",
+        "#f9e6d6"
+      ],
+      "individual_file": "individual/guard.png"
+    },
+    {
+      "id": "villager",
+      "label_ko": "마을 아줌마",
+      "grid_pos": [
+        3,
+        0
+      ],
+      "sheet_rect": [
+        144,
+        0,
+        48,
+        48
+      ],
+      "tight_size": [
+        22,
+        45
+      ],
+      "cell_offset": [
+        13,
+        3
+      ],
+      "color_count": 12,
+      "palette": [
+        "#14121c",
+        "#8e9064",
+        "#5d634c",
+        "#fbbf92",
+        "#523c39",
+        "#f1e8d7",
+        "#39272b",
+        "#dc9273",
+        "#c2b4a0",
+        "#81584d",
+        "#b46a58",
+        "#d07e64"
+      ],
+      "individual_file": "individual/villager.png"
+    },
+    {
+      "id": "boy",
+      "label_ko": "꼬마 남자아이",
+      "grid_pos": [
+        0,
+        1
+      ],
+      "sheet_rect": [
+        0,
+        48,
+        48,
+        48
+      ],
+      "tight_size": [
+        22,
+        42
+      ],
+      "cell_offset": [
+        13,
+        6
+      ],
+      "color_count": 8,
+      "palette": [
+        "#14121c",
+        "#4d3632",
+        "#a28c6b",
+        "#fdbf90",
+        "#7e5e49",
+        "#39282a",
+        "#da866a",
+        "#fff2e6"
+      ],
+      "individual_file": "individual/boy.png"
+    },
+    {
+      "id": "skeleton_guard",
+      "label_ko": "해골 경비병",
+      "grid_pos": [
+        1,
+        1
+      ],
+      "sheet_rect": [
+        48,
+        48,
+        48,
+        48
+      ],
+      "tight_size": [
+        28,
+        47
+      ],
+      "cell_offset": [
+        10,
+        1
+      ],
+      "color_count": 11,
+      "palette": [
+        "#14121c",
+        "#e9dec6",
+        "#868a92",
+        "#b29d8b",
+        "#4e4d5b",
+        "#8e7c6a",
+        "#885840",
+        "#bdc1c6",
+        "#706260",
+        "#d4c6ab",
+        "#332b3b"
+      ],
+      "individual_file": "individual/skeleton_guard.png"
+    },
+    {
+      "id": "demonlord",
+      "label_ko": "마왕 (중갑)",
+      "grid_pos": [
+        2,
+        1
+      ],
+      "sheet_rect": [
+        96,
+        48,
+        48,
+        48
+      ],
+      "tight_size": [
+        36,
+        43
+      ],
+      "cell_offset": [
+        6,
+        5
+      ],
+      "color_count": 7,
+      "palette": [
+        "#14121c",
+        "#2f2c35",
+        "#4e474a",
+        "#7b6e5b",
+        "#471922",
+        "#79272c",
+        "#ec2a34"
+      ],
+      "individual_file": "individual/demonlord.png"
+    }
+  ]
+}

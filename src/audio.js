@@ -241,6 +241,32 @@ class RetroAudio {
     this._tone('square', 659, 659, 0.07, 0.10, 0.14);
     this._tone('square', 880, 880, 0.18, 0.11, 0.21);
   }
+
+  // Dentures snapping shut ("앙!" / "딱!")
+  playBite() {
+    this._tone('square', 620, 210, 0.05, 0.12, 0);
+    this._noise(0.045, 2600, 'bandpass', 0.12, 0.02);
+    this._tone('triangle', 980, 340, 0.05, 0.09, 0.03);
+  }
+
+  // Angry beehive swarm buzz ("윙윙!")
+  playBeeBuzz() {
+    this._tone('sawtooth', 240, 290, 0.09, 0.09, 0);
+    this._tone('sawtooth', 295, 220, 0.11, 0.09, 0.08);
+    this._noise(0.14, 1500, 'bandpass', 0.07, 0.02);
+  }
+
+  // Bee sting self-damage on head
+  playBeeSting() {
+    this._tone('sawtooth', 780, 320, 0.08, 0.13, 0);
+    this._tone('square', 520, 180, 0.12, 0.12, 0.06);
+  }
+
+  // Soft haybale cushion absorbing rock or spike impact
+  playHayCushion() {
+    this._noise(0.12, 650, 'lowpass', 0.12, 0);
+    this._tone('triangle', 260, 340, 0.08, 0.07, 0.02);
+  }
 }
 
 export const audio = new RetroAudio();
