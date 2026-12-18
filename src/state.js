@@ -1,3 +1,5 @@
+import { createNpcs } from './npcs.js';
+
 // Item definitions — any item can be equipped into ANY slot (head / weapon / boots)
 export const ITEMS = Object.freeze({
   iron_sword: {
@@ -42,8 +44,8 @@ export function createInitialState() {
     glitchDuration: 1.05,
 
     player: {
-      x: 11 * 16,      // pixel top-left of 16x16 body
-      y: 5 * 16 + 4,
+      x: 9 * 16,       // pixel top-left of 16x16 body
+      y: 6 * 16 + 4,
       vx: 0,
       vy: 0,
       facing: 'down',  // 'up' | 'down' | 'left' | 'right'
@@ -71,22 +73,24 @@ export function createInitialState() {
     inventory: [], // array of unequipped item ids
 
     // World entities
-    elder: {
-      x: 8 * 16,
-      y: 4 * 16 + 4,
-      facing: 'down',
-    },
+    npcs: createNpcs(),
 
     swordPedestal: {
-      tileX: 13,
-      tileY: 4,
+      tileX: 12,
+      tileY: 6,
       hasSword: true,
+    },
+
+    chest: {
+      tileX: 3,
+      tileY: 16,
+      opened: false,
     },
 
     fieldPig: {
       present: true,
-      x: 15 * 16,
-      y: 8 * 16,
+      x: 24 * 16,
+      y: 11 * 16,
       vx: 0,
       vy: 0,
       facing: 'left',
@@ -96,8 +100,8 @@ export function createInitialState() {
     },
 
     gate: {
-      tileX: 10, // occupies tileX 10..11, tileY 12..13 (2x2 visual, solid on row 12-13)
-      tileY: 12,
+      tileX: 15, // 2x2 tiles: 15..16 × 19..20
+      tileY: 19,
       hp: 3,
       maxHp: 3,
       destroyed: false,
@@ -105,8 +109,8 @@ export function createInitialState() {
     },
 
     portal: {
-      tileX: 10, // centered across 10..11, tileY 14
-      tileY: 14,
+      tileX: 15, // 32x16, spans 15..16 on row 21
+      tileY: 21,
     },
 
     projectiles: [], // spinning pig projectiles
@@ -141,6 +145,7 @@ export function createInitialState() {
       gateHits: 0,
       gateDestroyed: false,
       bushesCut: 0,
+      chestOpened: false,
     },
   };
 }
@@ -164,6 +169,7 @@ export function getExportableGameState(state) {
       pigWeaponFired: state.flags.pigWeaponFired,
       gateDestroyed: state.flags.gateDestroyed,
       bushesCut: state.flags.bushesCut,
+      chestOpened: state.flags.chestOpened,
     },
   };
 }

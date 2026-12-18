@@ -15,9 +15,10 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
 - `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing
 - `src/game.js` — Core game state update, twisted equipment rules, projectiles, particles, world rendering
-- `src/map.js` — `22x16` tile starter village map and collision helpers
+- `src/map.js` — `32x24` tile starter village layout, props (houses, well, signs, pasture) and collision helpers
+- `src/npcs.js` — Villager roster, state-reactive dialogue, shared wander movement (kid + field pig)
 - `src/ui.js` — Canvas-drawn Title, HUD, Dialogue, Inventory, Glitch transition, Act 2 JSON Terminal
-- `src/input.js` — Keyboard, mouse, and Canvas GBA multitouch pad
+- `src/input.js` — Keyboard, mouse, and Canvas GBA multitouch pad (press edges are latched so sub-frame taps are not lost)
 - `src/assets.js` — PNG override loader + Sweetie 16 pixel matrices
 - `src/audio.js` — WebAudio 8-bit chiptune SFX synthesizer
 - `src/state.js` — `ITEMS`, `EQUIP_SLOTS`, `createInitialState()`, `getExportableGameState()`

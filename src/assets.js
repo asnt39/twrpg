@@ -12,6 +12,10 @@ export const ASSET_MANIFEST = Object.freeze({
   tiles: './assets/tiles.png',
   pedestal: './assets/pedestal.png',
   house: './assets/house.png',
+  farmer: './assets/farmer.png',
+  kid: './assets/kid.png',
+  chest: './assets/chest.png',
+  well: './assets/well.png',
 });
 
 // Tile index mapping if assets/tiles.png spritesheet (16x16 per tile, horizontal strip) is provided
@@ -24,6 +28,8 @@ export const TILESHEET_INDEX = Object.freeze({
   grass_scratched: 5,
   tree: 6,
   flower_0: 7,
+  water_0: 8,
+  water_1: 9,
 });
 
 function createCanvas(w, h) {
@@ -59,6 +65,16 @@ function flipCanvasH(src) {
   ctx.scale(-1, 1);
   ctx.drawImage(src, 0, 0);
   return canvas;
+}
+
+// Circular horizontal shift: keeps a tile seamless, used for water ripples.
+function shiftRows(rows, n) {
+  return rows.map((r) => r.slice(-n) + r.slice(0, -n));
+}
+
+// Idle-bob frame: the whole sprite drops by one pixel.
+function bobRows(rows) {
+  return ['.'.repeat(rows[0].length), ...rows.slice(0, -1)];
 }
 
 function rotateCanvas90(src, steps) {
@@ -549,7 +565,104 @@ const MATRICES = {
     '6666677777766666',
     '6666666666666666',
   ],
+  water_0: [
+    '9999999999999999',
+    '999aaa9999999999',
+    '99a999a999999999',
+    '9999999999999999',
+    '9999999999aaa999',
+    '999999999a999a99',
+    '9999999999999999',
+    '99999b9999999999',
+    '9999999999999999',
+    '9aaa99999999b999',
+    'a999a99999999999',
+    '99999999999aaa99',
+    '9999999999a999a9',
+    '9999999999999999',
+    '999999b999999999',
+    '9999999999999999',
+  ],
+
+  chest_closed: [
+    '................',
+    '................',
+    '...0000000000...',
+    '..033333333330..',
+    '..032222222230..',
+    '..032222222230..',
+    '..000000000000..',
+    '..0dd004400dd0..',
+    '..033004400330..',
+    '..032222222230..',
+    '..032222222230..',
+    '..0dd222222dd0..',
+    '..033333333330..',
+    '..000000000000..',
+    '...7777777777...',
+    '................',
+  ],
+  chest_open: [
+    '...0000000000...',
+    '..032222222230..',
+    '..033333333330..',
+    '..000000000000..',
+    '..0ffffffffff0..',
+    '..0ffccccffff0..',
+    '..0ffcddcffff0..',
+    '..000000000000..',
+    '..0dd000000dd0..',
+    '..033222222330..',
+    '..032222222230..',
+    '..0dd222222dd0..',
+    '..033333333330..',
+    '..000000000000..',
+    '...7777777777...',
+    '................',
+  ],
+
+  farmer_0: [
+    '.....000000.....',
+    '....03333330....',
+    '...0322222230...',
+    '.00333333333300.',
+    '..000444444000..',
+    '...0404444040...',
+    '...0443443440...',
+    '....00444400....',
+    '...0222222220...',
+    '..022122221220..',
+    '..042222222240..',
+    '..040988889040..',
+    '...0888888880...',
+    '...00ff00ff00...',
+    '...0000..0000...',
+    '................',
+  ],
+
+  kid_0: [
+    '................',
+    '................',
+    '................',
+    '.....000000.....',
+    '....03333330....',
+    '...0333333330...',
+    '...0344444430...',
+    '...0404444040...',
+    '...0444224440...',
+    '....00444400....',
+    '...0aaccccaa0...',
+    '..04aaaaaaaa40..',
+    '...0aaccccaa0...',
+    '....0ff00ff0....',
+    '....000..000....',
+    '................',
+  ],
 };
+
+MATRICES.water_1 = shiftRows(MATRICES.water_0, 3);
+MATRICES.farmer_1 = bobRows(MATRICES.farmer_0);
+MATRICES.kid_1 = bobRows(MATRICES.kid_0);
 
 // Procedural pixel-art builders for larger composite fallback sprites (house, gate, portal)
 function buildHouseCanvas() {
@@ -614,6 +727,54 @@ function buildHouseCanvas() {
 
   // Ground shadow
   px(4, 46, 56, 2, PALETTE.TEAL);
+
+  return canvas;
+}
+
+// 32x32 stone well with a small shingle roof and a bucket on a rope.
+function buildWellCanvas() {
+  const { canvas, ctx } = createCanvas(32, 32);
+  const px = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Ground shadow
+  px(3, 29, 26, 3, PALETTE.TEAL);
+
+  // Roof
+  for (let row = 0; row < 6; row++) {
+    const inset = 5 - row;
+    px(inset, row, 32 - inset * 2, 1, PALETTE.VOID);
+    if (row > 0) px(inset + 1, row, 30 - inset * 2, 1, row % 2 ? PALETTE.CRIMSON : PALETTE.PURPLE);
+  }
+  px(0, 6, 32, 1, PALETTE.VOID);
+
+  // Posts
+  for (const x of [4, 25]) {
+    px(x, 7, 3, 10, PALETTE.VOID);
+    px(x + 1, 7, 1, 10, PALETTE.ORANGE);
+  }
+
+  // Rope and bucket
+  px(15, 7, 1, 5, PALETTE.GOLD);
+  px(13, 11, 6, 4, PALETTE.VOID);
+  px(14, 12, 4, 2, PALETTE.ORANGE);
+
+  // Stone ring: rim, dark water opening, brick body
+  px(2, 15, 28, 15, PALETTE.VOID);
+  px(3, 16, 26, 3, PALETTE.SILVER);
+  px(6, 16, 20, 2, PALETTE.NAVY);
+  px(9, 16, 4, 1, PALETTE.SKY);
+  px(3, 19, 26, 10, PALETTE.SLATE);
+  for (let row = 0; row < 3; row++) {
+    const y = 20 + row * 3;
+    px(3, y + 2, 26, 1, PALETTE.DARK_SLATE);
+    for (let x = 3 + (row % 2) * 3; x < 29; x += 6) {
+      px(x, y, 1, 2, PALETTE.DARK_SLATE);
+    }
+  }
+  px(3, 19, 26, 1, PALETTE.SILVER);
 
   return canvas;
 }
@@ -744,6 +905,7 @@ class AssetStore {
 
     // Large composite structures
     this.fallbacks.house = buildHouseCanvas();
+    this.fallbacks.well = buildWellCanvas();
     this.fallbacks.gate_0 = buildGateCanvas(0);
     this.fallbacks.gate_1 = buildGateCanvas(1);
     this.fallbacks.gate_2 = buildGateCanvas(2);

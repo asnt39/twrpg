@@ -3,6 +3,24 @@ import { PALETTE } from './palette.js';
 // Unified PC Keyboard + Mouse + Multitouch Pixel GBA Controller input manager.
 // Renders angular GameBoy/GBA-style pixel D-Pad & A/B buttons directly on canvas (no HTML/CSS UI).
 
+const KEY_BINDINGS = Object.freeze({
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+  KeyZ: 'action',
+  Space: 'action',
+  Enter: 'action',
+  KeyI: 'inventory',
+  Tab: 'inventory',
+  KeyX: 'inventory',
+  Escape: 'cancel',
+});
+
 export class InputManager {
   constructor(canvas) {
     this.canvas = canvas;
@@ -13,6 +31,9 @@ export class InputManager {
     this.held = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false };
     this.prevHeld = { ...this.held };
     this.justPressed = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false };
+    // Press edges seen since the last poll. A tap that goes down and up
+    // between two frames would otherwise never show up in justPressed.
+    this.pressLatch = {};
 
     // Pending screen taps/clicks inside the 320x180 game viewport
     this.viewportTaps = [];
@@ -140,37 +161,10 @@ export class InputManager {
   }
 
   _setKey(code, down) {
-    switch (code) {
-      case 'ArrowUp':
-      case 'KeyW':
-        this.keyHeld.up = down;
-        break;
-      case 'ArrowDown':
-      case 'KeyS':
-        this.keyHeld.down = down;
-        break;
-      case 'ArrowLeft':
-      case 'KeyA':
-        this.keyHeld.left = down;
-        break;
-      case 'ArrowRight':
-      case 'KeyD':
-        this.keyHeld.right = down;
-        break;
-      case 'KeyZ':
-      case 'Space':
-      case 'Enter':
-        this.keyHeld.action = down;
-        break;
-      case 'KeyI':
-      case 'Tab':
-      case 'KeyX':
-        this.keyHeld.inventory = down;
-        break;
-      case 'Escape':
-        this.keyHeld.cancel = down;
-        break;
-    }
+    const key = KEY_BINDINGS[code];
+    if (!key) return;
+    if (down && !this.keyHeld[key]) this.pressLatch[key] = true;
+    this.keyHeld[key] = down;
   }
 
   _clientToCanvas(clientX, clientY) {
@@ -254,6 +248,7 @@ export class InputManager {
   }
 
   _recomputeTouchHeld() {
+    const before = { ...this.touchHeld };
     this.touchHeld.up = false;
     this.touchHeld.down = false;
     this.touchHeld.left = false;
@@ -271,16 +266,21 @@ export class InputManager {
         if (entry.dirs.right) this.touchHeld.right = true;
       }
     }
+
+    for (const k of Object.keys(this.touchHeld)) {
+      if (this.touchHeld[k] && !before[k]) this.pressLatch[k] = true;
+    }
   }
 
   pollFrame() {
     const keys = ['up', 'down', 'left', 'right', 'action', 'inventory', 'cancel'];
     for (const k of keys) {
       const now = !!(this.keyHeld[k] || this.touchHeld[k]);
-      this.justPressed[k] = now && !this.prevHeld[k];
+      this.justPressed[k] = (now && !this.prevHeld[k]) || !!this.pressLatch[k];
       this.held[k] = now;
       this.prevHeld[k] = now;
     }
+    this.pressLatch = {};
   }
 
   consumeViewportTaps() {

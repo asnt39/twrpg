@@ -4,23 +4,40 @@ import { assets } from './assets.js';
 import { audio } from './audio.js';
 import {
   TILE_SIZE,
-  WORLD_WIDTH,
-  WORLD_HEIGHT,
-  HOUSE_RECT,
-  SIGNPOST_TILE,
+  BUILDINGS,
+  WELL,
+  PASTURE,
+  SIGNS,
   createVillageMap,
   getTile,
   setTile,
-  isGateTile,
   collidesWorld,
+  npcBody,
   rectOverlaps,
 } from './map.js';
+import { getNpcDef, getNpcLines, stepWander, stopWander } from './npcs.js';
 
 export const VIEW_W = 320;
 export const VIEW_H = 180;
 
 const PLAYER_SPEED = 70; // px/sec
 const PIG_PROJECTILE_SPEED = 165;
+const PIG_WANDER_SPEED = 22;
+
+// Feet-level hitbox inside the 16x16 player sprite.
+const PLAYER_BOX = Object.freeze({ x: 3, y: 7, w: 10, h: 8 });
+const CORNER_SLIDE_PX = 6;
+const FACING_CONE_COS = 0.35; // ~70° either side of the facing direction
+
+// Returns -1 / +1 for the nearest perpendicular offset that would clear the
+// obstacle, or 0 when the wall is wider than CORNER_SLIDE_PX on both sides.
+function findCornerSlide(isBlockedAtOffset) {
+  for (let o = 1; o <= CORNER_SLIDE_PX; o++) {
+    if (!isBlockedAtOffset(o)) return 1;
+    if (!isBlockedAtOffset(-o)) return -1;
+  }
+  return 0;
+}
 
 export class Game {
   constructor() {
@@ -395,6 +412,7 @@ export class Game {
     // World simulation
     this.updatePlayer(dt, input);
     this.updateFieldPig(dt);
+    this.updateNpcs(dt);
     this.updateProjectiles(dt);
     this.updateParticles(dt);
     this.updateFloatingTexts(dt);
@@ -441,22 +459,29 @@ export class Game {
     const hasPigBoots = s.equipment.boots === 'village_pig';
     const moveSpeed = hasSwordBoots ? PLAYER_SPEED * 1.06 : PLAYER_SPEED;
 
-    // Hitbox at feet (10x8 centered horizontally) for smooth RPG movement
-    const hbOffX = 3;
-    const hbOffY = 7;
-    const hbW = 10;
-    const hbH = 8;
+    const box = PLAYER_BOX;
+    const opts = { ignoreBushes: hasSwordBoots };
+    const blocked = (x, y) => collidesWorld(this.map, s, x + box.x, y + box.y, box.w, box.h, opts);
+    const step = moveSpeed * dt;
 
+    // Axis-separated movement. When walking straight into a corner that is
+    // only a few pixels off, slide sideways around it instead of stopping.
     if (dx !== 0) {
-      const nextX = p.x + dx * moveSpeed * dt;
-      if (!collidesWorld(this.map, s, nextX + hbOffX, p.y + hbOffY, hbW, hbH, { ignoreBushes: hasSwordBoots })) {
+      const nextX = p.x + dx * step;
+      if (!blocked(nextX, p.y)) {
         p.x = nextX;
+      } else if (dy === 0) {
+        const side = findCornerSlide((o) => blocked(nextX, p.y + o));
+        if (side !== 0 && !blocked(p.x, p.y + side * step)) p.y += side * step;
       }
     }
     if (dy !== 0) {
-      const nextY = p.y + dy * moveSpeed * dt;
-      if (!collidesWorld(this.map, s, p.x + hbOffX, nextY + hbOffY, hbW, hbH, { ignoreBushes: hasSwordBoots })) {
+      const nextY = p.y + dy * step;
+      if (!blocked(p.x, nextY)) {
         p.y = nextY;
+      } else if (dx === 0) {
+        const side = findCornerSlide((o) => blocked(p.x + o, nextY));
+        if (side !== 0 && !blocked(p.x + side * step, p.y)) p.x += side * step;
       }
     }
 
@@ -547,55 +572,35 @@ export class Game {
   }
 
   updateFieldPig(dt) {
-    const pig = this.state.fieldPig;
+    const s = this.state;
+    const pig = s.fieldPig;
     if (!pig.present) return;
 
-    if (pig.pauseTimer > 0) {
-      pig.pauseTimer -= dt;
-      if (pig.pauseTimer <= 0) {
-        const dirs = [
-          { vx: 22, vy: 0, facing: 'right' },
-          { vx: -22, vy: 0, facing: 'left' },
-          { vx: 0, vy: 18, facing: pig.facing },
-          { vx: 0, vy: -18, facing: pig.facing },
-        ];
-        const pick = dirs[Math.floor(Math.random() * dirs.length)];
-        pig.vx = pick.vx;
-        pig.vy = pick.vy;
-        pig.facing = pick.facing;
-        pig.moveTimer = 0.65 + Math.random() * 0.9;
-      }
-      return;
-    }
+    stepWander(pig, dt, {
+      speed: PIG_WANDER_SPEED,
+      bounds: PASTURE,
+      isBlocked: (x, y) => collidesWorld(this.map, s, x + 2, y + 5, 12, 9),
+    });
+    if (pig.vx !== 0) pig.facing = pig.vx < 0 ? 'left' : 'right';
+  }
 
-    pig.moveTimer -= dt;
-    pig.animTimer += dt * 7;
+  updateNpcs(dt) {
+    const s = this.state;
+    const p = s.player;
+    const box = PLAYER_BOX;
 
-    const nextX = pig.x + pig.vx * dt;
-    const nextY = pig.y + pig.vy * dt;
-
-    // Keep pig roaming neatly inside eastern village area
-    const minX = 14 * TILE_SIZE;
-    const maxX = 19 * TILE_SIZE;
-    const minY = 5 * TILE_SIZE;
-    const maxY = 10 * TILE_SIZE;
-
-    const blocked =
-      nextX < minX || nextX > maxX || nextY < minY || nextY > maxY ||
-      collidesWorld(this.map, this.state, nextX + 2, nextY + 5, 12, 9);
-
-    if (blocked) {
-      pig.vx = 0;
-      pig.vy = 0;
-      pig.pauseTimer = 0.5 + Math.random() * 0.6;
-    } else {
-      pig.x = nextX;
-      pig.y = nextY;
-      if (pig.moveTimer <= 0) {
-        pig.vx = 0;
-        pig.vy = 0;
-        pig.pauseTimer = 0.7 + Math.random() * 1.0;
-      }
+    for (const npc of s.npcs) {
+      const def = getNpcDef(npc.id);
+      if (!def.wander) continue;
+      stepWander(npc, dt, {
+        speed: def.speed,
+        bounds: def.wander,
+        isBlocked: (x, y) => {
+          const b = npcBody({ x, y });
+          return collidesWorld(this.map, s, b.x, b.y, b.w, b.h, { ignoreNpcId: npc.id }) ||
+            rectOverlaps(b.x, b.y, b.w, b.h, p.x + box.x, p.y + box.y, box.w, box.h);
+        },
+      });
     }
   }
 
@@ -609,82 +614,80 @@ export class Game {
     }
   }
 
+  // Picks the closest thing in reach that the player is roughly facing, and
+  // stores where its prompt bubble goes. The facing cone keeps a signpost
+  // beside the player from stealing the action button mid-fight.
   updateNearbyInteractable() {
     const s = this.state;
     const px = s.player.x + 8;
     const py = s.player.y + 10;
+    const facing = this.getFacingVector(s.player.facing);
+    let best = null;
 
-    const candidates = [];
+    const consider = (kind, ref, cx, cy, range, bubbleY, bubble) => {
+      const dx = cx - px;
+      const dy = cy - py;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range || (best && dist >= best.dist)) return;
+      if (dist > 8 && (dx * facing.x + dy * facing.y) / dist < FACING_CONE_COS) return;
+      best = { kind, ref, dist, x: cx, y: bubbleY, bubble };
+    };
 
-    // 1. Elder NPC
-    const elderDist = Math.hypot(px - (s.elder.x + 8), py - (s.elder.y + 8));
-    if (elderDist <= 24) {
-      candidates.push({ type: 'elder', dist: elderDist, x: s.elder.x + 8, y: s.elder.y - 2, bubble: '...' });
+    for (const npc of s.npcs) {
+      consider('npc', npc, npc.x + 8, npc.y + 8, 24, npc.y - 2, '...');
     }
 
-    // 2. Iron Sword on pedestal
     if (s.swordPedestal.hasSword) {
-      const sx = s.swordPedestal.tileX * TILE_SIZE + 8;
-      const sy = s.swordPedestal.tileY * TILE_SIZE + 8;
-      const dist = Math.hypot(px - sx, py - sy);
-      if (dist <= 24) {
-        candidates.push({ type: 'pedestal', dist, x: sx, y: sy - 10, bubble: '!' });
-      }
+      const cx = s.swordPedestal.tileX * TILE_SIZE + 8;
+      const cy = s.swordPedestal.tileY * TILE_SIZE + 8;
+      consider('pedestal', null, cx, cy, 24, cy - 10, '!');
     }
 
-    // 3. Roaming Village Pig
     if (s.fieldPig.present) {
-      const dist = Math.hypot(px - (s.fieldPig.x + 8), py - (s.fieldPig.y + 8));
-      if (dist <= 24) {
-        candidates.push({ type: 'pig', dist, x: s.fieldPig.x + 8, y: s.fieldPig.y - 2, bubble: '!' });
-      }
+      const pig = s.fieldPig;
+      consider('pig', null, pig.x + 8, pig.y + 8, 24, pig.y - 2, '!');
     }
 
-    // 4. Signpost
-    const signX = SIGNPOST_TILE.x * TILE_SIZE + 8;
-    const signY = SIGNPOST_TILE.y * TILE_SIZE + 8;
-    const signDist = Math.hypot(px - signX, py - signY);
-    if (signDist <= 22) {
-      candidates.push({ type: 'sign', dist: signDist, x: signX, y: signY - 10, bubble: '...' });
+    for (const sign of SIGNS) {
+      const cx = sign.tileX * TILE_SIZE + 8;
+      const cy = sign.tileY * TILE_SIZE + 8;
+      consider('sign', sign, cx, cy, 22, cy - 10, '...');
     }
 
-    // 5. Intact Stone Gate (show ! hint when approaching)
+    const wellCx = (WELL.tileX + 1) * TILE_SIZE;
+    const wellCy = (WELL.tileY + 1) * TILE_SIZE;
+    consider('well', null, wellCx, wellCy, 26, WELL.tileY * TILE_SIZE + 8, '...');
+
+    if (!s.chest.opened) {
+      const cx = s.chest.tileX * TILE_SIZE + 8;
+      const cy = s.chest.tileY * TILE_SIZE + 8;
+      consider('chest', null, cx, cy, 22, cy - 10, '!');
+    }
+
     if (!s.gate.destroyed) {
       const gx = (s.gate.tileX + 1) * TILE_SIZE;
       const gy = s.gate.tileY * TILE_SIZE + 4;
-      const gateDist = Math.hypot(px - gx, py - gy);
-      if (gateDist <= 28) {
-        candidates.push({ type: 'gate', dist: gateDist, x: gx, y: gy - 12, bubble: '!' });
-      }
+      consider('gate', null, gx, gy, 28, gy - 12, '!');
     }
 
-    candidates.sort((a, b) => a.dist - b.dist);
-    s.nearbyInteractable = candidates.length > 0 ? candidates[0] : null;
+    s.nearbyInteractable = best;
   }
 
   handleActionPress() {
     const s = this.state;
     const near = s.nearbyInteractable;
 
-    // Priority: Elder, Pedestal, Roaming Pig, Signpost interact cleanly even if holding a weapon
-    if (near && near.type === 'elder') {
-      this.interactElder();
-      return;
-    }
-    if (near && near.type === 'pedestal') {
-      this.pickupSword();
-      return;
-    }
-    if (near && near.type === 'pig') {
-      this.pickupPig();
-      return;
-    }
-    if (near && near.type === 'sign') {
-      this.openDialogue('표지판', ['[남쪽 돌문 → 마왕성]', '※ 경고: 돌문이 매우 단단함. 일반 철검 주의.'], 500);
-      return;
+    // Talking and picking things up win over swinging a weapon.
+    switch (near && near.kind) {
+      case 'npc': this.talkToNpc(near.ref); return;
+      case 'pedestal': this.pickupSword(); return;
+      case 'pig': this.pickupPig(); return;
+      case 'sign': this.openDialogue('표지판', near.ref.pages, 500); return;
+      case 'well': this.lookIntoWell(); return;
+      case 'chest': this.openChest(); return;
+      default: break;
     }
 
-    // Attack with equipped weapon!
     if (s.equipment.weapon === 'village_pig') {
       this.firePigProjectile();
       return;
@@ -694,82 +697,53 @@ export class Game {
       return;
     }
 
-    // Unarmed interaction with intact gate
-    if (near && near.type === 'gate' && !s.gate.destroyed) {
+    if (near && near.kind === 'gate') {
       this.openDialogue('돌문', ['단단한 고대 돌문이 길을 막고 있다.', '무언가 엄청나게 묵직한 걸 던져야 부서질 것 같다...'], 260);
       return;
     }
 
-    // Unarmed whiff hint
     audio.playUiMove();
     if (s.inventory.length > 0) {
       this.showToast('I / B 버튼으로 인벤토리를 열어 장비를 끼워보자!', PALETTE.CYAN, 2.0);
     }
   }
 
-  interactElder() {
+  talkToNpc(npc) {
     const s = this.state;
-    s.flags.talkedToElder = true;
-    const eq = s.equipment;
+    const def = getNpcDef(npc.id);
+    if (npc.id === 'elder') s.flags.talkedToElder = true;
+    // A wandering villager stays put for a moment after being talked to.
+    stopWander(npc, 2.5);
+    this.openDialogue(def.name, getNpcLines(npc.id, s), def.pitch);
+  }
 
-    // Reactive dialogue when player already broke RPG rules!
-    if (s.gate.destroyed) {
-      this.openDialogue('촌장', [
-        '세상에... 정말 남쪽 돌문을 박살 냈군!',
-        '돌문 너머 포탈이 바로 2막으로 통하는 길이라네. 그 장비 그대로 갈 셈인가...?',
-      ], 340);
-      return;
+  lookIntoWell() {
+    const head = this.state.equipment.head;
+    let reflection = '평범한 용사의 얼굴이 비친다. 생각보다 평범하다.';
+    if (head === 'village_pig') {
+      reflection = '머리에 돼지를 얹은 용사가 비친다. 돼지가 먼저 눈을 피했다.';
+    } else if (head === 'iron_sword') {
+      reflection = '정수리에 철검이 꽂힌 용사가 비친다. 의외로 멀쩡해 보인다.';
     }
+    this.openDialogue('우물', ['깊은 우물이다. 수면을 들여다봤다.', reflection], 300);
+  }
 
-    if (eq.boots === 'iron_sword' && eq.head === 'village_pig') {
-      this.openDialogue('촌장', [
-        '잠깐... 발에는 철검을 묶고, 머리에는 마을 돼지를 얹었는가?!',
-        '대체 어떤 전설의 용사가 그런 차림으로 마왕성에 간다는 말인가!',
-      ], 340);
-      return;
-    }
+  openChest() {
+    const s = this.state;
+    if (s.chest.opened) return;
+    s.chest.opened = true;
+    s.flags.chestOpened = true;
 
-    if (eq.boots === 'iron_sword') {
-      this.openDialogue('촌장', [
-        '자네... 지금 철검을 신발에 묶고 마을 바닥을 갈아엎고 있는 겐가?!',
-        '그건 무기로 쓰는 거라네! 뭐... 풀은 기가 막히게 잘 베이는군.',
-      ], 340);
-      return;
-    }
-
-    if (eq.head === 'village_pig') {
-      this.openDialogue('촌장', [
-        '어이쿠, 자네 머리 위에 올라탄 건 우리 마을 돼지 아닌가?!',
-        '이상하게 잘 어울리긴 하네만... 돼지는 무기로 쓰면 더 위험할지도 모르네.',
-      ], 340);
-      return;
-    }
-
-    if (eq.weapon === 'village_pig') {
-      this.openDialogue('촌장', [
-        '그, 그 살아있는 돼지를 무기로 들고 있는 겐가?!',
-        '제발 마을 안에서는 쏘지 말게! 남쪽 돌문 쪽이라면... 뭐, 알아서 하게나.',
-      ], 340);
-      return;
-    }
-
-    if (!s.flags.swordPickedUp) {
-      this.openDialogue('촌장', [
-        '용사여, 마침내 깨어났군! 이 평화로운 마을에도 어둠이 드리우고 있다네.',
-        '오른쪽 받침대의 [철검]을 들고 남쪽 돌문을 넘어 마왕성으로 향하라!',
-        '(조작: I 또는 B 버튼으로 인벤토리를 열어 장비를 장착할 수 있다네.)',
-      ], 340);
-    } else if (s.flags.swordGateBounce) {
-      this.openDialogue('촌장', [
-        '뭐라? 철검이 남쪽 돌문에 튕겨 나갔다고?',
-        '허허... 마을 동쪽에 돌아다니는 [마을 돼지]가 유난히 단단하긴 하더군. 헛소리니 잊게나.',
-      ], 340);
-    } else {
-      this.openDialogue('촌장', [
-        '훌륭하군! 전설의 [철검]을 손에 넣었구먼.',
-        '인벤토리(I / B)에서 장비를 장착하고 남쪽 돌문을 넘어 마왕성으로 향하라!',
-      ], 340);
-    }
+    const cx = s.chest.tileX * TILE_SIZE + 8;
+    const cy = s.chest.tileY * TILE_SIZE + 6;
+    audio.playItemGet();
+    this.spawnParticles(cx, cy, 12, [PALETTE.GOLD, PALETTE.WHITE, PALETTE.ORANGE], 20, 60, 0.4, 2);
+    this.spawnFloatingText(cx, cy - 8, '상자를 열었다!', PALETTE.GOLD);
+    this.openDialogue('낡은 상자', [
+      '상자 안에 꼬깃꼬깃한 쪽지 한 장이 들어 있다.',
+      '[촌장의 메모] 돌문 봉인은 아주 묵직하고 단단한 것을 세 번 던져 맞히면 풀린다.',
+      '추신. 순돌이 체중 재보니 백이십 근. 다이어트 시킬 것.',
+    ], 460);
   }
 
   pickupSword() {
@@ -926,7 +900,7 @@ export class Game {
       }
 
       // Check walls / trees / house / fences
-      if (collidesWorld(this.map, s, nextX + 3, nextY + 3, 10, 10, { ignoreBushes: true, ignoreEntities: true })) {
+      if (collidesWorld(this.map, s, nextX + 3, nextY + 3, 10, 10, { ignoreBushes: true, ignoreWater: true, ignoreEntities: true })) {
         audio.playPigBounce();
         this.triggerHitStop(2);
         this.triggerShake(1.8, 0.1);
@@ -1025,8 +999,10 @@ export class Game {
     const s = this.state;
     const targetX = s.player.x + 8 - VIEW_W / 2;
     const targetY = s.player.y + 8 - VIEW_H / 2;
-    const clampedX = Math.max(0, Math.min(WORLD_WIDTH - VIEW_W, targetX));
-    const clampedY = Math.max(0, Math.min(WORLD_HEIGHT - VIEW_H, targetY));
+    const worldW = this.map.cols * TILE_SIZE;
+    const worldH = this.map.rows * TILE_SIZE;
+    const clampedX = Math.max(0, Math.min(worldW - VIEW_W, targetX));
+    const clampedY = Math.max(0, Math.min(worldH - VIEW_H, targetY));
     const lerp = dt >= 1 ? 1 : Math.min(1, dt * 10);
     s.camera.x += (clampedX - s.camera.x) * lerp;
     s.camera.y += (clampedY - s.camera.y) * lerp;
@@ -1057,10 +1033,11 @@ export class Game {
     const startRow = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
     const endRow = Math.min(this.map.rows - 1, Math.ceil((camY + VIEW_H) / TILE_SIZE) + 1);
 
+    const waterKey = `water_${Math.floor(s.elapsed * 2) % 2}`;
     for (let ty = startRow; ty <= endRow; ty++) {
       for (let tx = startCol; tx <= endCol; tx++) {
         const tileKey = this.map.tiles[ty][tx];
-        assets.drawTile(ctx, tileKey, tx * TILE_SIZE, ty * TILE_SIZE);
+        assets.drawTile(ctx, tileKey === 'water' ? waterKey : tileKey, tx * TILE_SIZE, ty * TILE_SIZE);
       }
     }
 
@@ -1095,35 +1072,28 @@ export class Game {
       ctx.fillRect(gateX + 28, gateY + 2, 2, 27);
     }
 
-    // 4. Village House
-    assets.drawSprite(ctx, 'house', 'house', HOUSE_RECT.x, HOUSE_RECT.y, HOUSE_RECT.w, HOUSE_RECT.h);
-
-    // 5. Sword Pedestal + Floating Iron Sword
-    const pedX = s.swordPedestal.tileX * TILE_SIZE;
-    const pedY = s.swordPedestal.tileY * TILE_SIZE;
-    assets.drawSprite(ctx, 'pedestal', 'pedestal', pedX, pedY, 16, 16);
-    if (s.swordPedestal.hasSword) {
-      const bob = Math.round(Math.sin(s.elapsed * 4.5) * 1.5);
-      // Golden shimmer dots
-      if (Math.floor(s.elapsed * 6) % 2 === 0) {
-        ctx.fillStyle = PALETTE.GOLD;
-        ctx.fillRect(pedX + 2, pedY - 6 + bob, 1, 1);
-        ctx.fillRect(pedX + 13, pedY - 2 + bob, 1, 1);
-      }
-      assets.drawSprite(ctx, 'iron_sword', 'iron_sword', pedX, pedY - 8 + bob, 16, 16);
+    // 4. Props and actors, painter-sorted by the y of their ground contact
+    // so the player can walk behind roofs, the well and villagers.
+    const layers = [];
+    for (const b of BUILDINGS) {
+      layers.push({ baseY: b.col.y + b.col.h, draw: () => assets.drawSprite(ctx, 'house', 'house', b.x, b.y, b.w, b.h) });
     }
-
-    // 6. Y-sorted actors (Elder, Field Pig, Player)
-    const actors = [];
-    actors.push({ y: s.elder.y, draw: () => this.drawElder(ctx) });
+    const wellX = WELL.tileX * TILE_SIZE;
+    const wellY = WELL.tileY * TILE_SIZE;
+    layers.push({ baseY: wellY + 32, draw: () => assets.drawSprite(ctx, 'well', 'well', wellX, wellY, 32, 32) });
+    layers.push({ baseY: (s.swordPedestal.tileY + 1) * TILE_SIZE, draw: () => this.drawPedestal(ctx) });
+    layers.push({ baseY: (s.chest.tileY + 1) * TILE_SIZE, draw: () => this.drawChest(ctx) });
+    for (const npc of s.npcs) {
+      layers.push({ baseY: npc.y + 16, draw: () => this.drawNpc(ctx, npc) });
+    }
     if (s.fieldPig.present) {
-      actors.push({ y: s.fieldPig.y, draw: () => this.drawFieldPig(ctx) });
+      layers.push({ baseY: s.fieldPig.y + 16, draw: () => this.drawFieldPig(ctx) });
     }
-    actors.push({ y: s.player.y, draw: () => this.drawPlayer(ctx) });
-    actors.sort((a, b) => a.y - b.y);
-    for (const a of actors) a.draw();
+    layers.push({ baseY: s.player.y + 16, draw: () => this.drawPlayer(ctx) });
+    layers.sort((a, b) => a.baseY - b.baseY);
+    for (const layer of layers) layer.draw();
 
-    // 7. Spinning Pig Projectiles
+    // 5. Spinning pig projectiles
     for (const proj of s.projectiles) {
       const frame = Math.floor(proj.spinTimer) % 4;
       // Ground shadow
@@ -1132,18 +1102,18 @@ export class Game {
       assets.drawSprite(ctx, 'pig', `pig_spin_${frame}`, proj.x, proj.y, 16, 16);
     }
 
-    // 8. Pixel Particles
+    // 6. Particles
     for (const pt of s.particles) {
       ctx.fillStyle = pt.color;
       ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
     }
 
-    // 9. Nearby interactable pixel speech/exclamation bubble
+    // 7. Prompt bubble over whatever is in reach
     if (s.nearbyInteractable && !s.dialogue && !s.inventoryOpen) {
       this.drawInteractBubble(ctx, s.nearbyInteractable);
     }
 
-    // 10. Floating pixel combat/event popups
+    // 8. Floating popups
     for (const ft of s.floatingTexts) {
       drawPixelText(ctx, ft.text, Math.round(ft.x), Math.round(ft.y), ft.color, 'center', 9);
     }
@@ -1151,14 +1121,46 @@ export class Game {
     ctx.restore();
   }
 
-  drawElder(ctx) {
+  drawPedestal(ctx) {
     const s = this.state;
-    const frame = Math.floor(s.elapsed * 2) % 2;
-    const x = Math.round(s.elder.x);
-    const y = Math.round(s.elder.y);
+    const x = s.swordPedestal.tileX * TILE_SIZE;
+    const y = s.swordPedestal.tileY * TILE_SIZE;
+    assets.drawSprite(ctx, 'pedestal', 'pedestal', x, y, 16, 16);
+    if (!s.swordPedestal.hasSword) return;
+
+    const bob = Math.round(Math.sin(s.elapsed * 4.5) * 1.5);
+    if (Math.floor(s.elapsed * 6) % 2 === 0) {
+      ctx.fillStyle = PALETTE.GOLD;
+      ctx.fillRect(x + 2, y - 6 + bob, 1, 1);
+      ctx.fillRect(x + 13, y - 2 + bob, 1, 1);
+    }
+    assets.drawSprite(ctx, 'iron_sword', 'iron_sword', x, y - 8 + bob, 16, 16);
+  }
+
+  drawChest(ctx) {
+    const s = this.state;
+    const x = s.chest.tileX * TILE_SIZE;
+    const y = s.chest.tileY * TILE_SIZE;
+    assets.drawSprite(ctx, 'chest', s.chest.opened ? 'chest_open' : 'chest_closed', x, y, 16, 16);
+    // Occasional glint so the chest is spottable through the thicket.
+    if (!s.chest.opened && Math.floor(s.elapsed * 1.5) % 3 === 0) {
+      ctx.fillStyle = PALETTE.WHITE;
+      ctx.fillRect(x + 11, y + 3, 1, 3);
+      ctx.fillRect(x + 10, y + 4, 3, 1);
+    }
+  }
+
+  drawNpc(ctx, npc) {
+    const def = getNpcDef(npc.id);
+    const moving = npc.vx !== 0 || npc.vy !== 0;
+    const frame = moving
+      ? Math.floor(npc.animTimer) % 2
+      : Math.floor(this.state.elapsed * 2 + npc.idlePhase) % 2;
+    const x = Math.round(npc.x);
+    const y = Math.round(npc.y);
     ctx.fillStyle = PALETTE.DARK_SLATE;
     ctx.fillRect(x + 3, y + 14, 10, 2);
-    assets.drawSprite(ctx, 'elder', `elder_${frame}`, x, y, 16, 16);
+    assets.drawSprite(ctx, def.sprite, `${def.sprite}_${frame}`, x, y, 16, 16);
   }
 
   drawFieldPig(ctx) {
