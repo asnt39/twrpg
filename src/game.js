@@ -23,6 +23,7 @@ import { VIEW_W, VIEW_H } from './view.js';
 import { renderWorld } from './render.js';
 
 const PLAYER_SPEED = 70; // px/sec
+const ATTACK_COOLDOWN = 0.5; // sec
 const PIG_PROJECTILE_SPEED = 165;
 const PIG_WANDER_SPEED = 22;
 
@@ -87,6 +88,7 @@ export class Game {
     this.maps = {}; // tile maps are cached per area so cut bushes stay cut
     this.fade = null;
     this.doorArmed = true;
+    this.lastMoveAxis = 'y';
     this.hintsShown = new Set();
     this.setArea(this.state.areaId);
     this.updateCamera(1);
@@ -634,15 +636,29 @@ export class Game {
     if (input.held.up) dy -= 1;
     if (input.held.down) dy += 1;
 
+    // Strict 4-way movement (no diagonals): if both axes are held, prefer the most recently pressed axis.
+    if (dx !== 0 && dy !== 0) {
+      const horizNew = input.justPressed.left || input.justPressed.right;
+      const vertNew = input.justPressed.up || input.justPressed.down;
+      if (horizNew && !vertNew) {
+        this.lastMoveAxis = 'x';
+      } else if (vertNew && !horizNew) {
+        this.lastMoveAxis = 'y';
+      }
+      if (this.lastMoveAxis === 'x') dy = 0;
+      else dx = 0;
+    } else if (dx !== 0) {
+      this.lastMoveAxis = 'x';
+    } else if (dy !== 0) {
+      this.lastMoveAxis = 'y';
+    }
+
     if (dx !== 0 || dy !== 0) {
-      if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx !== 0) {
         p.facing = dx < 0 ? 'left' : 'right';
       } else {
         p.facing = dy < 0 ? 'up' : 'down';
       }
-      const len = Math.hypot(dx, dy);
-      dx /= len;
-      dy /= len;
       p.moving = true;
     } else {
       p.moving = false;
@@ -1190,7 +1206,7 @@ export class Game {
     if (p.attackCooldown > 0) return;
 
     p.attackTimer = 0.18;
-    p.attackCooldown = 0.24;
+    p.attackCooldown = ATTACK_COOLDOWN;
     p.attackDir = p.facing;
     audio.playSwordSwing();
 
@@ -1239,7 +1255,7 @@ export class Game {
     if (p.attackCooldown > 0) return;
 
     p.attackTimer = 0.18;
-    p.attackCooldown = 0.28;
+    p.attackCooldown = ATTACK_COOLDOWN;
     p.attackDir = p.facing;
     audio.playBite();
     this.triggerShake(1.4, 0.08);
@@ -1290,7 +1306,7 @@ export class Game {
     if (p.attackCooldown > 0) return;
 
     p.attackTimer = 0.18;
-    p.attackCooldown = 0.36;
+    p.attackCooldown = ATTACK_COOLDOWN;
     p.attackDir = p.facing;
     audio.playBeeBuzz();
     this.triggerShake(1.4, 0.09);
@@ -1320,7 +1336,7 @@ export class Game {
     if (p.attackCooldown > 0) return;
 
     p.attackTimer = 0.16;
-    p.attackCooldown = 0.32;
+    p.attackCooldown = ATTACK_COOLDOWN;
     p.attackDir = p.facing;
     audio.playHayCushion();
 
@@ -1340,7 +1356,7 @@ export class Game {
     if (p.attackCooldown > 0) return;
 
     p.attackTimer = 0.16;
-    p.attackCooldown = 0.38;
+    p.attackCooldown = ATTACK_COOLDOWN;
     p.attackDir = p.facing;
     s.flags.potBanged = true;
     audio.playPotClang();
@@ -1371,7 +1387,7 @@ export class Game {
     if (p.attackCooldown > 0) return;
 
     p.attackTimer = 0.14;
-    p.attackCooldown = 0.34;
+    p.attackCooldown = ATTACK_COOLDOWN;
     p.attackDir = p.facing;
     s.flags.pigWeaponFired = true;
 

@@ -63,6 +63,19 @@ const DEFAULT_NPC_RECTS = {
   demonlord: [96, 48, 48, 48],
 };
 
+// Pixel-level fixes applied after deterministic 48->32 nearest-neighbor downsample
+// so 1px sclera whites and villager mouth dropped at 2/3 ratio stay crisp across browsers.
+const NPC_32_PIXEL_FIXES = Object.freeze({
+  guard: [
+    [15, 9, '#14121c'], [16, 9, '#14121c'], [19, 9, '#14121c'], [20, 9, '#14121c'],
+    [15, 10, '#f9e6d6'], [16, 10, '#443738'], [19, 10, '#443738'], [20, 10, '#f9e6d6'],
+  ],
+  villager: [
+    [13, 10, '#f1e8d7'], [14, 10, '#39272b'], [17, 10, '#39272b'], [18, 10, '#f1e8d7'],
+    [15, 12, '#d07e64'], [16, 12, '#d07e64'],
+  ],
+});
+
 // Map logical game NPC sprite keys to sheet IDs
 export const NPC_KEY_TO_SHEET_ID = Object.freeze({
   elder: 'chief',
@@ -1427,11 +1440,56 @@ class AssetStore {
       tiles: null,
     };
     this.npcRects = { ...DEFAULT_NPC_RECTS };
+    this.npcFixed32 = {};
     this.objectCrops = { ...DEFAULT_OBJECT_CROPS };
     this.tileCrops = { ...DEFAULT_TILE_CROPS };
     this.loadedCount = 0;
     this.ready = false;
     this.initFallbacks();
+  }
+
+  _buildNpcFixedCache() {
+    this.npcFixed32 = {};
+    const sheet = this.sheets.npcs;
+    if (!sheet) return;
+    const tw = 32;
+    const th = 32;
+
+    for (const [sheetId, fixes] of Object.entries(NPC_32_PIXEL_FIXES)) {
+      const rect = this.npcRects[sheetId];
+      if (!rect) continue;
+      const [sx0, sy0, sw, sh] = rect;
+
+      const src = createCanvas(sw, sh);
+      src.ctx.drawImage(sheet, sx0, sy0, sw, sh, 0, 0, sw, sh);
+      let srcData;
+      try {
+        srcData = src.ctx.getImageData(0, 0, sw, sh).data;
+      } catch (_) {
+        continue;
+      }
+
+      const dst = createCanvas(tw, th);
+      const out = dst.ctx.createImageData(tw, th);
+      for (let y = 0; y < th; y++) {
+        const sy = Math.min(sh - 1, Math.floor(((y + 0.5) * sh) / th));
+        for (let x = 0; x < tw; x++) {
+          const sx = Math.min(sw - 1, Math.floor(((x + 0.5) * sw) / tw));
+          const si = (sy * sw + sx) * 4;
+          const di = (y * tw + x) * 4;
+          out.data[di] = srcData[si];
+          out.data[di + 1] = srcData[si + 1];
+          out.data[di + 2] = srcData[si + 2];
+          out.data[di + 3] = srcData[si + 3];
+        }
+      }
+      dst.ctx.putImageData(out, 0, 0);
+      for (const [fx, fy, hex] of fixes) {
+        dst.ctx.fillStyle = hex;
+        dst.ctx.fillRect(fx, fy, 1, 1);
+      }
+      this.npcFixed32[sheetId] = dst.canvas;
+    }
   }
 
   initFallbacks() {
@@ -1521,6 +1579,7 @@ class AssetStore {
         }
       })
     );
+    this._buildNpcFixedCache();
     this.ready = true;
   }
 
@@ -1556,7 +1615,22 @@ class AssetStore {
     const dh = Math.round(h);
     const sheet = this.sheets.npcs;
     const sheetId = NPC_KEY_TO_SHEET_ID[spriteKey] || spriteKey;
+    const cached = dw === 32 && dh === 32 ? this.npcFixed32[sheetId] : null;
     const rect = this.npcRects[sheetId];
+
+    if (cached) {
+      if (flipX) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(dx + dw, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(cached, 0, 0, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(cached, dx, dy, dw, dh);
+      }
+      return;
+    }
 
     if (sheet && rect) {
       const [sx, sy, sw, sh] = rect;

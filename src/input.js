@@ -210,14 +210,13 @@ export class InputManager {
     const dirs = { up: false, down: false, left: false, right: false };
     if (dist < dead) return dirs;
 
-    // 4-way crisp RPG priority with smooth diagonal tolerance
+    // Strict 4-way cardinal RPG direction (no diagonal movement)
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
-    if (absX > absY * 0.48) {
+    if (absX >= absY) {
       if (dx < 0) dirs.left = true;
       else dirs.right = true;
-    }
-    if (absY > absX * 0.48) {
+    } else {
       if (dy < 0) dirs.up = true;
       else dirs.down = true;
     }
