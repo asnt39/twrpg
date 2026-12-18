@@ -19,6 +19,7 @@ const CHAR_TO_TILE = {
   _: 'floor_wood',
   M: 'doormat',
   K: 'bookshelf',
+  I: 'window',
   O: 'stove',
   U: 'barrel',
   R: 'bed_head',
@@ -36,7 +37,7 @@ const CHAR_TO_TILE = {
 
 const SOLID_TILES = new Set([
   'tree', 'fence_h', 'fence_v', 'cliff_wall', 'signpost', 'bush', 'water',
-  'void', 'wall_wood', 'bookshelf', 'stove', 'barrel', 'bed_head', 'bed_foot', 'table',
+  'void', 'wall_wood', 'window', 'bookshelf', 'stove', 'barrel', 'bed_head', 'bed_foot', 'table',
   'castle_wall', 'torch', 'throne_base', 'castle_sign',
 ]);
 

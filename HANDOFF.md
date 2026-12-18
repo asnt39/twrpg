@@ -27,6 +27,15 @@
      carried-over state (`act2Cleared`, `ruleBreaks`, `rockBlockedBy`, `guardWokenBy`, `spikesCrossedWith`, ...).
 - Flying pigs now bounce off NPCs too (each villager has a reaction line).
 
+## Graphics pass
+- Pond shoreline: water tiles touching land get a grass bank and animated foam on that side (`drawShore` in
+  `render.js`, computed per frame from neighbours, so it also works with a PNG tilesheet override).
+- Interiors: calmer long-plank floor, `I` window tiles, dithered sunlight on the floor below each window
+  (pure palette pixels, no alpha).
+- Kid has real walk frames (`kid_walk_0/1`, one foot steps a row lower); any NPC with `<sprite>_walk_N`
+  fallbacks uses them while moving.
+- Rounded 3-row shadows; areas with `darkFloor` (castle) use void shadows so they still read.
+
 ## Feel / engine notes
 - Facing-cone interaction (~70°), ≤6px corner sliding, ground-line depth sorting, latched input edges.
 - NPCs can carry a custom `body` rect (the demon king keeps the player a step away so he stays visible).
@@ -43,5 +52,6 @@
 ## Next Planned Tasks
 1. **Act 3 hook:** the ending terminal is still the end. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
 2. **Save/Load:** nothing persists across reloads yet (`getExportableGameState()` is the natural payload).
-3. **Graphics polish:** pond shoreline tiles, kid walk frames, interior floor is a bit loud, guard has one sleep pose.
+3. **Graphics polish (left):** pond inner corners are still square, guard has one sleep pose, castle torches
+   cast no light, farmer/elder have no walk frames (they don't move yet).
 4. **Audio:** there is no music, only SFX.

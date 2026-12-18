@@ -94,6 +94,19 @@ function bobRows(rows) {
   return ['.'.repeat(rows[0].length), ...rows.slice(0, -1)];
 }
 
+// Walk frame for front-facing 16x16 NPCs whose legs are '0ff0' blocks on
+// row 13 with '000' soles on row 14: the leg starting at column `col`
+// reaches one row lower, so alternating columns reads as a step.
+function stepFoot(rows, col) {
+  const out = rows.slice();
+  const put = (y, x, str) => {
+    out[y] = out[y].slice(0, x) + str + out[y].slice(x + str.length);
+  };
+  put(14, col, '0ff0');
+  put(15, col, '000.');
+  return out;
+}
+
 function rotateCanvas90(src, steps) {
   const { canvas, ctx } = createCanvas(src.width, src.height);
   ctx.translate(src.width / 2, src.height / 2);
@@ -780,6 +793,8 @@ MATRICES.demon_king_1 = bobRows(MATRICES.demon_king_0);
 MATRICES.castle_sign = MATRICES.signpost.map((row) => row.replace(/6/g, 'f').replace(/7/g, '0'));
 MATRICES.farmer_1 = bobRows(MATRICES.farmer_0);
 MATRICES.kid_1 = bobRows(MATRICES.kid_0);
+MATRICES.kid_walk_0 = stepFoot(MATRICES.kid_0, 4);
+MATRICES.kid_walk_1 = stepFoot(MATRICES.kid_0, 8);
 
 // Procedural pixel-art builders for larger composite fallback sprites (house, gate, portal)
 function buildHouseCanvas() {
@@ -908,14 +923,17 @@ function tileCanvas(paint) {
   return canvas;
 }
 
+// Long planks with quiet grain. Gold is kept for specks only, so the floor
+// sits behind the furniture instead of competing with it.
 function paintWoodFloor(px) {
   px(0, 0, 16, 16, PALETTE.ORANGE);
-  for (let row = 0; row < 4; row++) {
-    const y = row * 4;
-    px(0, y + 3, 16, 1, PALETTE.CRIMSON);
-    px(0, y, 16, 1, PALETTE.GOLD);
-    const seam = row % 2 ? 11 : 4;
-    px(seam, y, 1, 3, PALETTE.CRIMSON);
+  for (let row = 0; row < 2; row++) {
+    const y = row * 8;
+    px(0, y + 7, 16, 1, PALETTE.CRIMSON); // gap between plank rows
+    const seam = row ? 12 : 3;
+    px(seam, y, 1, 7, PALETTE.CRIMSON); // butt joint
+    px(row ? 2 : 7, y + 3, 4, 1, PALETTE.CRIMSON); // grain
+    px(row ? 8 : 14, y + 2, 1, 1, PALETTE.GOLD);
   }
 }
 
@@ -939,6 +957,17 @@ const TILE_PAINTERS = {
     px(0, 12, 16, 1, PALETTE.VOID);
     px(0, 13, 16, 3, PALETTE.ORANGE);
     px(0, 15, 16, 1, PALETTE.CRIMSON);
+  },
+
+  window: (px) => {
+    TILE_PAINTERS.wall_wood(px);
+    px(3, 2, 10, 9, PALETTE.VOID);
+    px(4, 3, 8, 7, PALETTE.SKY);
+    px(4, 3, 8, 2, PALETTE.CYAN);
+    px(7, 3, 2, 7, PALETTE.ORANGE); // frame cross
+    px(4, 6, 8, 1, PALETTE.ORANGE);
+    px(5, 4, 1, 1, PALETTE.WHITE);
+    px(3, 11, 10, 1, PALETTE.ORANGE); // sill
   },
 
   doormat: (px) => {
@@ -1286,6 +1315,10 @@ class AssetStore {
     const fb = this.fallbacks[fallbackKey];
     if (!fb) return;
     ctx.drawImage(fb, dx, dy, w, h);
+  }
+
+  hasFallback(key) {
+    return key in this.fallbacks;
   }
 
   drawTile(ctx, tileKey, x, y) {

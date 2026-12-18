@@ -58,13 +58,14 @@ export function renderWorld(game, ctx, drawPixelText) {
     const footprintH = prop.type === 'well' ? 2 : 1;
     layers.push({ baseY: (prop.tileY + footprintH) * TILE_SIZE, draw: () => draw(ctx, s, prop) });
   }
+  const shadow = area.darkFloor ? PALETTE.VOID : PALETTE.DARK_SLATE;
   for (const npc of game.areaNpcs()) {
-    layers.push({ baseY: npc.y + 16, draw: () => drawNpc(ctx, s, npc, drawPixelText) });
+    layers.push({ baseY: npc.y + 16, draw: () => drawNpc(ctx, s, npc, drawPixelText, shadow) });
   }
   if (area.pasture && s.fieldPig.present) {
     layers.push({ baseY: s.fieldPig.y + 16, draw: () => drawFieldPig(ctx, s.fieldPig) });
   }
-  layers.push({ baseY: s.player.y + 16, draw: () => drawPlayer(ctx, s) });
+  layers.push({ baseY: s.player.y + 16, draw: () => drawPlayer(ctx, s, shadow) });
   layers.sort((a, b) => a.baseY - b.baseY);
   for (const layer of layers) layer.draw();
 
@@ -106,12 +107,78 @@ function drawTiles(ctx, s, map, camX, camY) {
     frameKeys[key] = `${key}_${Math.floor(s.elapsed * fps) % 2}`;
   }
 
+  const foamPhase = Math.floor(s.elapsed * 2) % 2;
   for (let ty = startRow; ty <= endRow; ty++) {
     const row = map.tiles[ty];
     for (let tx = startCol; tx <= endCol; tx++) {
       const tileKey = row[tx];
       if (tileKey === 'void') continue; // background fill is already void
       assets.drawTile(ctx, frameKeys[tileKey] || tileKey, tx * TILE_SIZE, ty * TILE_SIZE);
+      if (tileKey === 'water') drawShore(ctx, map, tx, ty, foamPhase);
+    }
+  }
+
+  // Sunlight from windows lands on the floor row below them.
+  for (let ty = startRow; ty <= endRow; ty++) {
+    for (let tx = startCol; tx <= endCol; tx++) {
+      if (map.tiles[ty][tx] === 'window' && ty + 1 < map.rows && map.tiles[ty + 1][tx] === 'floor_wood') {
+        drawWindowLight(ctx, tx * TILE_SIZE, (ty + 1) * TILE_SIZE);
+      }
+    }
+  }
+}
+
+function isWaterAt(map, tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return true; // no bank at the map edge
+  return map.tiles[ty][tx] === 'water';
+}
+
+// Grass bank plus a line of foam on every side of a water tile that touches
+// land, so the pond has an edge instead of a hard tile seam.
+function drawShore(ctx, map, tx, ty, phase) {
+  const x = tx * TILE_SIZE;
+  const y = ty * TILE_SIZE;
+  const px = (ax, ay, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + ax, y + ay, w, h);
+  };
+  const n = !isWaterAt(map, tx, ty - 1);
+  const sth = !isWaterAt(map, tx, ty + 1);
+  const w = !isWaterAt(map, tx - 1, ty);
+  const e = !isWaterAt(map, tx + 1, ty);
+
+  if (n) {
+    px(0, 0, 16, 2, PALETTE.GREEN);
+    for (let i = 1; i < 16; i += 4) px(i, 2, 2, 1, PALETTE.GREEN);
+    px(0, 3, 16, 1, PALETTE.BLUE);
+    for (let i = phase * 2; i < 16; i += 5) px(i, 3, 2, 1, PALETTE.CYAN);
+  }
+  if (sth) {
+    for (let i = (1 - phase) * 2; i < 16; i += 5) px(i, 12, 2, 1, PALETTE.CYAN);
+    px(0, 13, 16, 1, PALETTE.SKY);
+    px(0, 14, 16, 2, PALETTE.GREEN);
+    for (let i = 3; i < 16; i += 4) px(i, 13, 1, 1, PALETTE.GREEN);
+  }
+  if (w) {
+    px(0, 0, 2, 16, PALETTE.GREEN);
+    for (let i = 2; i < 16; i += 4) px(2, i, 1, 2, PALETTE.GREEN);
+    for (let i = phase * 2; i < 16; i += 5) px(3, i, 1, 2, PALETTE.CYAN);
+  }
+  if (e) {
+    px(14, 0, 2, 16, PALETTE.GREEN);
+    for (let i = 0; i < 16; i += 4) px(13, i, 1, 2, PALETTE.GREEN);
+    for (let i = (1 - phase) * 2; i < 16; i += 5) px(12, i, 1, 2, PALETTE.CYAN);
+  }
+}
+
+// A slanted patch of dithered gold: light without alpha blending, so the
+// palette stays pure Sweetie 16.
+function drawWindowLight(ctx, x, y) {
+  ctx.fillStyle = PALETTE.GOLD;
+  for (let ly = 0; ly < 11; ly++) {
+    const shift = Math.floor(ly / 2);
+    for (let lx = 3; lx < 12; lx++) {
+      if ((lx + ly) % 2 === 0) ctx.fillRect(x + lx + shift, y + ly, 1, 1);
     }
   }
 }
@@ -196,7 +263,14 @@ const PROP_DRAWERS = {
 
 // ---------------------------------------------------------------- actors
 
-function drawNpc(ctx, s, npc, drawPixelText) {
+// 3-row rounded blob under an actor's feet.
+function drawShadow(ctx, x, y, w, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x + 1, y, w - 2, 3);
+  ctx.fillRect(x, y + 1, w, 1);
+}
+
+function drawNpc(ctx, s, npc, drawPixelText, shadow) {
   const def = getNpcDef(npc.id);
   const moving = npc.vx !== 0 || npc.vy !== 0;
   const rate = npc.asleep ? 0.8 : 2;
@@ -205,10 +279,10 @@ function drawNpc(ctx, s, npc, drawPixelText) {
     : Math.floor(s.elapsed * rate + npc.idlePhase) % 2;
   const x = Math.round(npc.x);
   const y = Math.round(npc.y);
-  ctx.fillStyle = PALETTE.DARK_SLATE;
-  ctx.fillRect(x + 3, y + 14, 10, 2);
-  const variant = npc.asleep ? `${def.sprite}_sleep` : def.sprite;
-  assets.drawSprite(ctx, def.sprite, `${variant}_${frame}`, x, y, 16, 16);
+  drawShadow(ctx, x + 3, y + 13, 10, shadow);
+  let key = `${npc.asleep ? `${def.sprite}_sleep` : def.sprite}_${frame}`;
+  if (moving && assets.hasFallback(`${def.sprite}_walk_${frame}`)) key = `${def.sprite}_walk_${frame}`;
+  assets.drawSprite(ctx, def.sprite, key, x, y, 16, 16);
 
   if (npc.asleep) {
     // Two z's drifting up and to the right on a loop.
@@ -225,8 +299,7 @@ function drawFieldPig(ctx, pig) {
   const frame = (pig.vx !== 0 || pig.vy !== 0) ? Math.floor(pig.animTimer) % 2 : 0;
   const x = Math.round(pig.x);
   const y = Math.round(pig.y);
-  ctx.fillStyle = PALETTE.TEAL;
-  ctx.fillRect(x + 3, y + 13, 10, 2);
+  drawShadow(ctx, x + 3, y + 12, 10, PALETTE.TEAL);
   assets.drawSprite(ctx, 'pig', `pig_${pig.facing}_${frame}`, x, y, 16, 16, pig.facing === 'left');
 }
 
@@ -244,7 +317,7 @@ function drawPotBoots(ctx, x, y) {
   }
 }
 
-function drawPlayer(ctx, s) {
+function drawPlayer(ctx, s, shadow) {
   const p = s.player;
   // Blink while recovering from a bonk.
   if (p.invulnTimer > 0 && Math.floor(s.elapsed * 20) % 2 === 0) return;
@@ -255,8 +328,7 @@ function drawPlayer(ctx, s) {
   const x = Math.round(p.x);
   const y = Math.round(p.y);
 
-  ctx.fillStyle = PALETTE.DARK_SLATE;
-  ctx.fillRect(x + 3, y + 14, 10, 2);
+  drawShadow(ctx, x + 3, y + 13, 10, shadow);
 
   // Village Pig in Boots -> hero riding squished pig under feet
   const ridingPig = eq.boots === 'village_pig';

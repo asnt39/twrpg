@@ -7,7 +7,7 @@ import { TILE_SIZE } from './map.js';
 // Tile legend (shared by all layouts):
 //   village   T tree · . grass · f flower · P path · W water · B bush
 //             H/V fence · C cliff · D portal floor · S signpost · G gate floor
-//   interior  X void · N wood wall · _ wood floor · M doormat (exit)
+//   interior  X void · N wood wall · I window · _ wood floor · M doormat (exit)
 //             K bookshelf · O stove · U barrel · R/r bed · Y table · h hay
 //   castle    Z stone wall · c stone floor · q carpet · ^ spikes
 //             L torch · A throne · J sign stand
@@ -115,7 +115,7 @@ export const AREAS = Object.freeze({
     name: '촌장의 집',
     layout: [
       'XXXXXXXXXXXX', // 0
-      'XNNKKNNNNNNX', // 1
+      'XNNKKNNINNIX', // 1
       'X_______OU_X', // 2  stove 8,2 holds the pot
       'X_R________X', // 3
       'X_r___Y____X', // 4
@@ -155,7 +155,7 @@ export const AREAS = Object.freeze({
     name: '목장 주인의 집',
     layout: [
       'XXXXXXXXXXXX', // 0
-      'XNNNNNNKNNNX', // 1
+      'XNNNNINKNINX', // 1
       'X_UU_______X', // 2
       'X_U______R_X', // 3
       'X____Y___r_X', // 4
@@ -191,6 +191,7 @@ export const AREAS = Object.freeze({
   castle: {
     id: 'castle',
     name: 'ACT 2 · 마왕성 1층',
+    darkFloor: true, // shadows switch to void so they still read
     layout: [
       'XXXXXXXXXXXXXXXXXXXX', // 0
       'XXXXXZZLZZZZLZZXXXXX', // 1
