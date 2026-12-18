@@ -1,4 +1,5 @@
 import { createNpcs } from './npcs.js';
+import { AREAS } from './areas.js';
 
 // Item definitions — any item can be equipped into ANY slot (head / weapon / boots)
 export const ITEMS = Object.freeze({
@@ -24,6 +25,17 @@ export const ITEMS = Object.freeze({
       boots: '발밑에서 끅끅거리며 구른다.',
     },
   },
+  iron_pot: {
+    id: 'iron_pot',
+    name: '무쇠 냄비',
+    spriteKey: 'iron_pot',
+    shortDesc: '촌장 댁 무쇠 냄비. 엄청 시끄럽다.',
+    slotHint: {
+      head: '뒤집어 썼다. 투구 같다. 안 보인다.',
+      weapon: '휘두르면 깡! 하고 온 동네가 울린다.',
+      boots: '두 발을 넣었다. 걸을 때마다 땡그랑.',
+    },
+  },
 });
 
 export const EQUIP_SLOTS = Object.freeze([
@@ -32,9 +44,26 @@ export const EQUIP_SLOTS = Object.freeze([
   { id: 'boots', label: '신발' },
 ]);
 
+// Initial mutable state for props that change during a run.
+function createPropState() {
+  const initial = {
+    pedestal: () => ({ hasSword: true }),
+    chest: () => ({ opened: false }),
+    stove: () => ({ hasPot: true }),
+  };
+  const props = {};
+  for (const area of Object.values(AREAS)) {
+    for (const prop of area.props) {
+      if (initial[prop.type]) props[prop.id] = initial[prop.type]();
+    }
+  }
+  return props;
+}
+
 export function createInitialState() {
   return {
     scene: 'title', // 'title' | 'playing' | 'glitch' | 'ending'
+    areaId: 'village',
     tick: 0,
     elapsed: 0,
     hitStopFrames: 0,
@@ -42,12 +71,12 @@ export function createInitialState() {
     shakeIntensity: 0,
     glitchTimer: 0,
     glitchDuration: 1.05,
+    fadeLevel: 0, // 0 clear → 1 black, drawn as a dither over the world
+    areaBanner: null, // { text, timer }
 
     player: {
       x: 9 * 16,       // pixel top-left of 16x16 body
       y: 6 * 16 + 4,
-      vx: 0,
-      vy: 0,
       facing: 'down',  // 'up' | 'down' | 'left' | 'right'
       moving: false,
       animTimer: 0,
@@ -56,7 +85,7 @@ export function createInitialState() {
       attackTimer: 0,
       attackCooldown: 0,
       attackDir: 'down',
-      swordArcAngle: 0,
+      invulnTimer: 0,
     },
 
     camera: {
@@ -72,20 +101,8 @@ export function createInitialState() {
 
     inventory: [], // array of unequipped item ids
 
-    // World entities
     npcs: createNpcs(),
-
-    swordPedestal: {
-      tileX: 12,
-      tileY: 6,
-      hasSword: true,
-    },
-
-    chest: {
-      tileX: 3,
-      tileY: 16,
-      opened: false,
-    },
+    props: createPropState(),
 
     fieldPig: {
       present: true,
@@ -100,20 +117,15 @@ export function createInitialState() {
     },
 
     gate: {
-      tileX: 15, // 2x2 tiles: 15..16 × 19..20
-      tileY: 19,
       hp: 3,
       maxHp: 3,
       destroyed: false,
       flashTimer: 0,
     },
 
-    portal: {
-      tileX: 15, // 32x16, spans 15..16 on row 21
-      tileY: 21,
-    },
-
     projectiles: [], // spinning pig projectiles
+    rocks: [],       // falling rocks in the castle: { x, y, t, duration }
+    rockSpawnTimer: 0,
     particles: [],   // dust, sparks, leaves, stone rubble
     floatingTexts: [], // pixel popups ("팅!", "1/3", "꿀!")
 
@@ -130,14 +142,15 @@ export function createInitialState() {
     },
     toast: null, // { text, timer, color }
 
-    nearbyInteractable: null, // { type, x, y, bubble: '...' | '!' }
+    nearbyInteractable: null, // { kind, ref, x, y, bubble: '...' | '!' }
 
-    // Persistent flags carried into Act 2 JSON terminal
+    // Persistent flags carried into the ending terminal
     flags: {
       act: 1,
       talkedToElder: false,
       swordPickedUp: false,
       pigCaptured: false,
+      potTaken: false,
       swordBootsUsed: false,
       pigHatWorn: false,
       pigWeaponFired: false,
@@ -146,13 +159,22 @@ export function createInitialState() {
       gateDestroyed: false,
       bushesCut: 0,
       chestOpened: false,
+      rockBonks: 0,
+      rockBlockedBy: null,     // item id worn on the head when a rock was stopped
+      guardWokenBy: null,      // noise source that woke the castle guard
+      spikesCrossedWith: null, // item id worn on the feet over the spikes
+      spikeBonks: 0,
+      potBanged: false,
+      ruleBreaks: null,        // slots the demon king counted as rule-breaking
+      act2Cleared: false,
     },
   };
 }
 
 export function getExportableGameState(state) {
+  const f = state.flags;
   return {
-    act: 2,
+    act: f.act,
     carryOver: true,
     equipment: {
       head: state.equipment.head,
@@ -161,15 +183,23 @@ export function getExportableGameState(state) {
     },
     inventory: [...state.inventory],
     flags: {
-      talkedToElder: state.flags.talkedToElder,
-      swordPickedUp: state.flags.swordPickedUp,
-      pigCaptured: state.flags.pigCaptured,
-      swordBootsUsed: state.flags.swordBootsUsed,
-      pigHatWorn: state.flags.pigHatWorn,
-      pigWeaponFired: state.flags.pigWeaponFired,
-      gateDestroyed: state.flags.gateDestroyed,
-      bushesCut: state.flags.bushesCut,
-      chestOpened: state.flags.chestOpened,
+      talkedToElder: f.talkedToElder,
+      swordPickedUp: f.swordPickedUp,
+      pigCaptured: f.pigCaptured,
+      potTaken: f.potTaken,
+      swordBootsUsed: f.swordBootsUsed,
+      pigHatWorn: f.pigHatWorn,
+      pigWeaponFired: f.pigWeaponFired,
+      gateDestroyed: f.gateDestroyed,
+      bushesCut: f.bushesCut,
+      chestOpened: f.chestOpened,
+      rockBlockedBy: f.rockBlockedBy,
+      guardWokenBy: f.guardWokenBy,
+      spikesCrossedWith: f.spikesCrossedWith,
+      rockBonks: f.rockBonks,
+      spikeBonks: f.spikeBonks,
+      ruleBreaks: f.ruleBreaks,
+      act2Cleared: f.act2Cleared,
     },
   };
 }

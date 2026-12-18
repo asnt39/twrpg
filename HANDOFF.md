@@ -1,31 +1,47 @@
 # HANDOFF.md
 
-## Current State (Act 1 — village expanded)
-- Village map is `32x24` tiles (512x384 px). The 320x180 camera follows the player and clamps at map edges.
-- Layout: elder house + farmer house (north), plaza with well (center), pond (west), fenced pig pasture (east),
-  bush thicket hiding a chest (south-west), stone gate + portal chamber (south cliff).
-- Villagers (`src/npcs.js`): elder, farmer (owns the pig "순돌이"), kid 민수 (wanders the plaza).
-  Every line is picked from the current equipment/flags, so each NPC reacts to the twisted loadouts.
-- New interactables: well (reflection changes with what's on your head), chest (needs the thicket cut open;
-  contains a hint note, sets `flags.chestOpened`), three signposts.
-- Twisted mechanics unchanged: sword-boots scrape/cut, pig hat, pig projectile breaks the gate in 3 hits,
-  portal → CRT glitch → Act 2 JSON terminal.
+## Current State (Act 1 village + houses → Act 2 castle, playable end to end)
+- Every map is an **area** in `src/areas.js` (layout + props + doors + hazard zones). `Game.setArea()` caches one
+  tile map per area, so cut bushes and scratched paths stay that way when you come back.
+- **Act 1 — village** (`32x24`): elder house + farmer house (now enterable), plaza with well, pond, pig pasture,
+  bush thicket with chest, stone gate + portal. Camera follows the player and clamps to the map.
+- **Interiors** (`12x8` each, camera centered since they are smaller than the screen):
+  - 촌장의 집: bookshelves (demon king lore + castle floor guide), bed, jar, and the **stove with the iron pot**.
+  - 목장 주인의 집: pig diary, feed barrel, table letter hinting that the castle needs head protection.
+  - Doors fire only when walking *into* them (up into the house door, down onto the exit mat), and re-arm after
+    the player steps off, so you never bounce straight back. Transitions use a 4x4 ordered-dither fade.
+- **New item — 무쇠 냄비 (`iron_pot`)**, any slot like the others:
+  - head: helmet (blocks falling rocks, "깡!")
+  - weapon: no damage, just a huge clang that carries ~120px
+  - boots: clanky steps, 10% slower, protects from spikes
+- **Act 2 — 마왕성 1층** (`20x28`), reached through the portal glitch. Equipment, inventory and flags carry over
+  because it is the same state object.
+  1. Falling-rock hall: rocks are aimed where you will be if you keep walking (shadow + grit warning, ~0.8s).
+     Anything on the head blocks them (pot clang / pig "꿀!" / sword splits the rock). Bare-headed → bonk,
+     fade back to the hall entrance, hint toast.
+  2. Sleeping skeleton guard blocking a one-tile doorway. Sword pokes don't wake him; **noise** does
+     (`Game.makeNoise`): pot bang, pot/sword/pig boots footsteps, or a thrown pig bouncing nearby. He reacts to
+     what woke him, then runs off next to the throne.
+  3. Spike floor: any boots item gets you across (per-item line); bare feet → bonk back to the edge.
+  4. Demon king critiques each slot, counts rule breaks (`countRuleBreaks`), then the ending terminal shows the
+     carried-over state (`act2Cleared`, `ruleBreaks`, `rockBlockedBy`, `guardWokenBy`, `spikesCrossedWith`, ...).
+- Flying pigs now bounce off NPCs too (each villager has a reaction line).
 
-## Feel / engine changes
-- Interaction only targets what the player is roughly facing (~70° cone), so a nearby sign no longer steals
-  the action button while attacking.
-- Corner sliding: walking into a corner that is ≤6px off nudges the player around it.
-- Props and actors are depth-sorted by their ground line (houses, well, pedestal, chest, NPCs, pig, player).
-- Input latches key/touch press edges so taps shorter than a frame are not dropped.
-- Pig projectiles fly over the pond.
+## Feel / engine notes
+- Facing-cone interaction (~70°), ≤6px corner sliding, ground-line depth sorting, latched input edges.
+- NPCs can carry a custom `body` rect (the demon king keeps the player a step away so he stays visible).
+- `ANIMATED_TILES` in `assets.js` drives water and torch frames.
 
 ## Verified
-- Scripted Playwright run (1280x720) through the whole loop: elder → sword → well → farmer → pasture → pig →
-  cut thicket → chest → kid → pig at gate x3 → portal → glitch. No page errors; only the expected 404s for
-  optional PNG overrides. Mobile portrait (iPhone 13 emulation) renders with the touch pad.
+- Playwright (1280x720), scripted with real key input where it matters: house doors in/out (no re-entry
+  bounce), pot pickup + empty stove, gate x3 → glitch → castle, bare-headed rock bonk + respawn, pot helmet
+  through the hall, sword-boots waking the guard, sword boots over spikes, demon king verdict → ending terminal.
+- Separate checks: pig throw / pot bang wake the guard, bare-feet spike bonk, pig-boots crossing,
+  phone portrait inside a house. Dialogue branches for every NPC across 17 equipment/flag variants.
+- No page errors; only the expected 404s for optional PNG overrides.
 
 ## Next Planned Tasks
-1. **Interiors:** house interiors were not built (would need a scene/map switch). Doors are currently plain walls.
-2. **Add Interactions:** more items (the chest is a natural place for one), more object-to-item rules.
-3. **Add Next Stage (Act 2):** replace the JSON terminal with a playable Act 2 map carrying over `getExportableGameState()`.
-4. **Graphics Polish:** pond shoreline tiles, walk frames for the kid (front sprite only), richer shadows/particles.
+1. **Act 3 hook:** the ending terminal is still the end. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
+2. **Save/Load:** nothing persists across reloads yet (`getExportableGameState()` is the natural payload).
+3. **Graphics polish:** pond shoreline tiles, kid walk frames, interior floor is a bit loud, guard has one sleep pose.
+4. **Audio:** there is no music, only SFX.

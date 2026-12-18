@@ -1,43 +1,6 @@
 export const TILE_SIZE = 16;
-export const MAP_COLS = 32;
-export const MAP_ROWS = 24;
-export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;   // 512
-export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE; // 384
 
-// Tile legend:
-// T tree · . grass · f flower · P stone path · W pond water
-// B bush (solid until cut) · H/V fence · C cliff · D portal chamber floor
-// S signpost · G gate floor (solid until the gate breaks)
-//
-// Houses, the well, the pedestal and the chest are props placed on top of
-// grass/path tiles; see BUILDINGS / WELL / state.js.
-const LAYOUT = [
-  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
-  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 1
-  'TTT........TTTTTTTT..........TTT', // 2  elder house 3..6, farmer house 22..25
-  'TT.......BB..TTTT..f..........TT', // 3
-  'TT........................BB..TT', // 4
-  'TT..PPPPPPPPPPPPPPPPPPPP......TT', // 5
-  'TT.............PP..........f..TT', // 6  elder 6,6 · spawn 9,6 · pedestal 12,6
-  'TT.f...........PP...f.........TT', // 7
-  'TT........f..PPPPPP..HHHHHHHH.TT', // 8
-  'TT..WWW......PPPPPP..V......V.TT', // 9  well 15..16 × 9..10, farmer 20,9
-  'TTWWWWWPPPPPPPPPPPP..V......V.TT', // 10
-  'TTWWWWW......PPPPPPPP.......V.TT', // 11 pasture opening at col 21
-  'TT.WWWW........PP...S.......V.TT', // 12
-  'TT..WW.f....f..PP....V......V.TT', // 13
-  'TT.BBB.....B...PP.f..V......V.TT', // 14
-  'TTBBBBB.S...B.SPP..B.HHHHHHHH.TT', // 15
-  'TTB.BBB........PP...B.....B...TT', // 16 chest 3,16 inside the thicket
-  'TTBBBBB.BBf....PP.......BB....TT', // 17
-  'TTT..f.........PP.......f...TTTT', // 18
-  'CCCCCCCCCCCCCCCGGCCCCCCCCCCCCCCC', // 19 stone gate 15..16 × 19..20
-  'CCCCCCCCCCCCCCCGGCCCCCCCCCCCCCCC', // 20
-  'CCCCCCCCCCCCCCDDDDCCCCCCCCCCCCCC', // 21 portal 15..16
-  'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', // 22
-  'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', // 23
-];
-
+// Layout characters → tile keys. See areas.js for what each one means.
 const CHAR_TO_TILE = {
   T: 'tree',
   '.': 'grass_0',
@@ -51,79 +14,68 @@ const CHAR_TO_TILE = {
   D: 'dark_floor',
   S: 'signpost',
   G: 'path',
+  X: 'void',
+  N: 'wall_wood',
+  _: 'floor_wood',
+  M: 'doormat',
+  K: 'bookshelf',
+  O: 'stove',
+  U: 'barrel',
+  R: 'bed_head',
+  r: 'bed_foot',
+  Y: 'table',
+  h: 'hay',
+  Z: 'castle_wall',
+  c: 'castle_floor',
+  q: 'carpet',
+  '^': 'spikes',
+  L: 'torch',
+  A: 'throne_base',
+  J: 'castle_sign',
 };
 
-const SOLID_TILES = new Set(['tree', 'fence_h', 'fence_v', 'cliff_wall', 'signpost', 'bush', 'water']);
-
-const HOUSE_W = 64;
-const HOUSE_H = 48;
-
-function house(tileX, tileY) {
-  const x = tileX * TILE_SIZE;
-  const y = tileY * TILE_SIZE;
-  return Object.freeze({
-    x,
-    y,
-    w: HOUSE_W,
-    h: HOUSE_H,
-    // Covers the roof too: houses back onto the tree line, and a gap there
-    // would let the player vanish completely behind the roof.
-    col: Object.freeze({ x: x + 4, y: y + 4, w: 56, h: 40 }),
-  });
-}
-
-export const BUILDINGS = Object.freeze([
-  house(3, 2),
-  house(22, 2),
+const SOLID_TILES = new Set([
+  'tree', 'fence_h', 'fence_v', 'cliff_wall', 'signpost', 'bush', 'water',
+  'void', 'wall_wood', 'bookshelf', 'stove', 'barrel', 'bed_head', 'bed_foot', 'table',
+  'castle_wall', 'torch', 'throne_base', 'castle_sign',
 ]);
 
-export const WELL = Object.freeze({ tileX: 15, tileY: 9 });
+// Tiles that props occupy on top of the layout and that must block movement.
+const PROP_FOOTPRINT = {
+  well: { w: 2, h: 2 },
+  pedestal: { w: 1, h: 1 },
+  chest: { w: 1, h: 1 },
+};
 
-// Pig stays inside the fenced pasture (pixel rect for its 16x16 top-left).
-export const PASTURE = Object.freeze({
-  minX: 22 * TILE_SIZE,
-  maxX: 26 * TILE_SIZE,
-  minY: 9 * TILE_SIZE,
-  maxY: 13 * TILE_SIZE + 8,
-});
-
-export const SIGNS = Object.freeze([
-  {
-    tileX: 14,
-    tileY: 15,
-    pages: ['[남쪽 돌문 → 마왕성]', '※ 경고: 돌문이 매우 단단함. 일반 철검 주의.'],
-  },
-  {
-    tileX: 20,
-    tileY: 12,
-    pages: ['[순돌이 목장]', '돼지를 함부로 주워 가지 마시오. 진짜로. — 목장 주인'],
-  },
-  {
-    tileX: 8,
-    tileY: 15,
-    pages: ['[출입 금지]', '덤불 너머에서 뭔가 반짝인다. 베고 들어갈 수만 있다면...'],
-  },
-]);
-
-export function createVillageMap() {
+export function createAreaMap(area) {
+  const rows = area.layout.length;
+  const cols = area.layout[0].length;
   const tiles = [];
-  for (let y = 0; y < MAP_ROWS; y++) {
-    const line = LAYOUT[y];
+  for (let y = 0; y < rows; y++) {
+    const line = area.layout[y];
     const row = [];
-    for (let x = 0; x < MAP_COLS; x++) {
-      let tile = CHAR_TO_TILE[line[x]] || 'grass_0';
-      if (tile === 'grass_0' && (x * 7 + y * 13) % 3 === 0) {
-        tile = 'grass_1';
-      }
+    for (let x = 0; x < cols; x++) {
+      let tile = CHAR_TO_TILE[line[x]] || 'void';
+      if (tile === 'grass_0' && (x * 7 + y * 13) % 3 === 0) tile = 'grass_1';
       row.push(tile);
     }
     tiles.push(row);
   }
-  return { cols: MAP_COLS, rows: MAP_ROWS, tiles };
+
+  const blocked = new Set();
+  for (const prop of area.props) {
+    const fp = PROP_FOOTPRINT[prop.type];
+    if (!fp) continue;
+    for (let dy = 0; dy < fp.h; dy++) {
+      for (let dx = 0; dx < fp.w; dx++) blocked.add(`${prop.tileX + dx},${prop.tileY + dy}`);
+    }
+  }
+
+  return { area, cols, rows, tiles, blocked };
 }
 
 export function getTile(map, tx, ty) {
-  if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return 'cliff_wall';
+  if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return 'void';
   return map.tiles[ty][tx];
 }
 
@@ -132,22 +84,16 @@ export function setTile(map, tx, ty, tileName) {
   map.tiles[ty][tx] = tileName;
 }
 
-export function isGateTile(state, tx, ty) {
-  const g = state.gate;
-  return tx >= g.tileX && tx <= g.tileX + 1 && ty >= g.tileY && ty <= g.tileY + 1;
-}
-
-function isPropTile(state, tx, ty) {
-  if (tx === state.swordPedestal.tileX && ty === state.swordPedestal.tileY) return true;
-  if (tx === state.chest.tileX && ty === state.chest.tileY) return true;
-  return tx >= WELL.tileX && tx <= WELL.tileX + 1 && ty >= WELL.tileY && ty <= WELL.tileY + 1;
+export function isGateTile(map, tx, ty) {
+  const g = map.area.gate;
+  return !!g && tx >= g.tileX && tx <= g.tileX + 1 && ty >= g.tileY && ty <= g.tileY + 1;
 }
 
 export function isTileSolid(map, state, tx, ty, options = {}) {
   const { ignoreBushes = false, ignoreWater = false } = options;
   if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return true;
-  if (!state.gate.destroyed && isGateTile(state, tx, ty)) return true;
-  if (isPropTile(state, tx, ty)) return true;
+  if (!state.gate.destroyed && isGateTile(map, tx, ty)) return true;
+  if (map.blocked.has(`${tx},${ty}`)) return true;
 
   const t = map.tiles[ty][tx];
   if (ignoreBushes && t === 'bush') return false;
@@ -159,21 +105,24 @@ export function rectOverlaps(ax, ay, aw, ah, bx, by, bw, bh) {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
-// Feet-level body box shared by every 16x16 villager.
+// Feet-level body box shared by every 16x16 villager. An NPC can carry its
+// own `body` offset rect (the demon king keeps the player at arm's length).
 export function npcBody(npc) {
+  const b = npc.body;
+  if (b) return { x: npc.x + b.x, y: npc.y + b.y, w: b.w, h: b.h };
   return { x: npc.x + 3, y: npc.y + 7, w: 10, h: 8 };
 }
 
 export function collidesWorld(map, state, x, y, w, h, options = {}) {
   const { ignoreEntities = false, ignoreNpcId = null } = options;
 
-  for (const b of BUILDINGS) {
+  for (const b of map.area.buildings) {
     if (rectOverlaps(x, y, w, h, b.col.x, b.col.y, b.col.w, b.col.h)) return true;
   }
 
   if (!ignoreEntities) {
     for (const npc of state.npcs) {
-      if (npc.id === ignoreNpcId) continue;
+      if (npc.area !== map.area.id || npc.hidden || npc.id === ignoreNpcId) continue;
       const body = npcBody(npc);
       if (rectOverlaps(x, y, w, h, body.x, body.y, body.w, body.h)) return true;
     }

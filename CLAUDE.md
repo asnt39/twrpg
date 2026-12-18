@@ -13,13 +13,16 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 
 ## Architecture
 - `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
-- `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing
-- `src/game.js` — Core game state update, twisted equipment rules, projectiles, particles, world rendering
-- `src/map.js` — `32x24` tile starter village layout, props (houses, well, signs, pasture) and collision helpers
-- `src/npcs.js` — Villager roster, state-reactive dialogue, shared wander movement (kid + field pig)
-- `src/ui.js` — Canvas-drawn Title, HUD, Dialogue, Inventory, Glitch transition, Act 2 JSON Terminal
+- `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing, fade overlay
+- `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules, projectiles, Act 2 hazards (falling rocks, spikes, noise → sleeping guard), demon king → ending
+- `src/render.js` — World rendering for the current area (tiles, y-sorted props/actors, rocks, effects)
+- `src/areas.js` — Area data: village `32x24`, two house interiors `12x8`, castle `20x28`; props, doors, hazard zones
+- `src/map.js` — Layout chars → tiles, per-area tile map, collision helpers (`collidesWorld`, `npcBody`)
+- `src/npcs.js` — NPC roster (per area), state-reactive dialogue, guard wake lines, demon king outfit verdict, shared wander movement
+- `src/ui.js` — Canvas-drawn Title, HUD, area banner, Dialogue, Inventory, dither fade, Glitch transition, ending JSON terminal
 - `src/input.js` — Keyboard, mouse, and Canvas GBA multitouch pad (press edges are latched so sub-frame taps are not lost)
-- `src/assets.js` — PNG override loader + Sweetie 16 pixel matrices
+- `src/assets.js` — PNG override loader + Sweetie 16 pixel matrices + procedural tiles (interior/castle)
 - `src/audio.js` — WebAudio 8-bit chiptune SFX synthesizer
 - `src/state.js` — `ITEMS`, `EQUIP_SLOTS`, `createInitialState()`, `getExportableGameState()`
+- `src/view.js` — Logical resolution constants (`VIEW_W`, `VIEW_H`)
 - `src/palette.js` — Sweetie 16 constants

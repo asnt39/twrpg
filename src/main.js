@@ -1,7 +1,8 @@
 import { PALETTE } from './palette.js';
 import { assets } from './assets.js';
 import { audio } from './audio.js';
-import { Game, VIEW_W, VIEW_H } from './game.js';
+import { Game } from './game.js';
+import { VIEW_W, VIEW_H } from './view.js';
 import { InputManager } from './input.js';
 import {
   UI_LAYOUT,
@@ -12,6 +13,7 @@ import {
   renderInventory,
   renderGlitchTransition,
   renderEndingTerminal,
+  renderFade,
 } from './ui.js';
 import { rectOverlaps } from './map.js';
 
@@ -99,8 +101,7 @@ function handleViewportTaps() {
       const btn = UI_LAYOUT.endingReplayBtn;
       if (rectOverlaps(tap.x, tap.y, 1, 1, btn.x - 10, btn.y - 6, btn.w + 20, btn.h + 12)) {
         audio.playUiOpen();
-        game.reset();
-        game.state.scene = 'playing';
+        game.restart();
       }
       continue;
     }
@@ -157,6 +158,7 @@ function renderFrame() {
     renderDialogue(bufCtx, s);
     renderInventory(bufCtx, s);
   }
+  renderFade(bufCtx, s);
 
   // Blit logical 320x180 buffer to display canvas with Integer Scaling + #1a1c2c letterbox
   displayCtx.imageSmoothingEnabled = false;

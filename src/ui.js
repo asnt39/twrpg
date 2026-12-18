@@ -1,7 +1,7 @@
 import { PALETTE } from './palette.js';
 import { ITEMS, EQUIP_SLOTS, getExportableGameState } from './state.js';
 import { assets } from './assets.js';
-import { VIEW_W, VIEW_H } from './game.js';
+import { VIEW_W, VIEW_H } from './view.js';
 
 const FONT_STACK = "'Galmuri9', 'DungGeunMoFallback', 'Courier New', monospace";
 
@@ -191,6 +191,23 @@ export function renderHud(ctx, state) {
     9
   );
 
+  // Area name card, slides down then fades out
+  if (state.areaBanner && !state.inventoryOpen) {
+    const b = state.areaBanner;
+    ctx.font = `9px ${FONT_STACK}`;
+    const w = Math.ceil(ctx.measureText(b.text).width) + 24;
+    const slide = Math.min(1, (2.4 - b.timer) / 0.2);
+    const y = Math.round(44 - (1 - slide) * 8);
+    if (b.timer > 0.25 || Math.floor(b.timer * 24) % 2 === 0) {
+      const x = Math.round((VIEW_W - w) / 2);
+      drawPixelBox(ctx, x, y, w, 17, PALETTE.VOID, PALETTE.VOID, PALETTE.GOLD);
+      ctx.fillStyle = PALETTE.GOLD;
+      ctx.fillRect(x + 5, y + 8, 3, 1);
+      ctx.fillRect(x + w - 8, y + 8, 3, 1);
+      drawPixelText(ctx, b.text, VIEW_W / 2, y + 4, PALETTE.WHITE, 'center', 9, false);
+    }
+  }
+
   // Toast banner (top-center below HUD)
   if (state.toast && !state.dialogue && !state.inventoryOpen) {
     ctx.font = `9px ${FONT_STACK}`;
@@ -361,6 +378,36 @@ export function renderInventory(ctx, state) {
   }
 }
 
+// 4x4 ordered-dither fade to void: chunky retro steps instead of alpha.
+const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const fadePatterns = [];
+
+function getFadePattern(ctx, level) {
+  if (!fadePatterns[level]) {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 4;
+    const pctx = c.getContext('2d');
+    pctx.fillStyle = PALETTE.VOID;
+    for (let i = 0; i < 16; i++) {
+      if (BAYER_4[i] < level) pctx.fillRect(i % 4, Math.floor(i / 4), 1, 1);
+    }
+    fadePatterns[level] = ctx.createPattern(c, 'repeat');
+  }
+  return fadePatterns[level];
+}
+
+export function renderFade(ctx, state) {
+  const level = Math.round(Math.min(1, Math.max(0, state.fadeLevel)) * 16);
+  if (level <= 0) return;
+  if (level >= 16) {
+    ctx.fillStyle = PALETTE.VOID;
+  } else {
+    ctx.fillStyle = getFadePattern(ctx, level);
+  }
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+}
+
 export function renderGlitchTransition(ctx, worldCanvas, state) {
   const progress = Math.min(1, state.glitchTimer / state.glitchDuration);
 
@@ -391,7 +438,7 @@ export function renderGlitchTransition(ctx, worldCanvas, state) {
 
   // Flashing override banner
   drawPixelBox(ctx, 44, 72, 232, 34, PALETTE.VOID, PALETTE.CYAN, PALETTE.LIME);
-  drawPixelText(ctx, 'ACT 2 LOADING...', VIEW_W / 2, 79, PALETTE.LIME, 'center', 10);
+  drawPixelText(ctx, 'ACT 2 · 마왕성 진입 중...', VIEW_W / 2, 79, PALETTE.LIME, 'center', 10);
   drawPixelText(ctx, '장비 데이터 보존 중... (ERR_SLOT_RULES)', VIEW_W / 2, 93, PALETTE.CYAN, 'center', 9);
 }
 
@@ -411,24 +458,25 @@ export function renderEndingTerminal(ctx, state) {
   // Terminal header
   ctx.fillStyle = PALETTE.GREEN;
   ctx.fillRect(10, 10, VIEW_W - 20, 14);
-  drawPixelText(ctx, 'ACT 2 LOADING... (장비 데이터 유지됨)', 14, 13, PALETTE.VOID, 'left', 9, false);
+  drawPixelText(ctx, 'ACT 2 CLEAR · ACT 3 LOADING... (장비 데이터 유지됨)', 14, 13, PALETTE.VOID, 'left', 9, false);
 
   // Build formatted GameState JSON snapshot
   const exported = getExportableGameState(state);
   const eq = exported.equipment;
   const f = exported.flags;
+  const itemColor = (id) => (id === 'village_pig' ? PALETTE.ORANGE : id === 'iron_pot' ? PALETTE.SILVER : PALETTE.GOLD);
 
   const jsonLines = [
     { text: '> GameState.serialize()', color: PALETTE.CYAN },
     { text: '{', color: PALETTE.SILVER },
-    { text: `  "head":   ${JSON.stringify(eq.head)},`, color: eq.head === 'village_pig' ? PALETTE.ORANGE : PALETTE.GOLD },
-    { text: `  "weapon": ${JSON.stringify(eq.weapon)},`, color: eq.weapon === 'village_pig' ? PALETTE.ORANGE : PALETTE.GOLD },
-    { text: `  "boots":  ${JSON.stringify(eq.boots)},`, color: eq.boots === 'iron_sword' ? PALETTE.CYAN : PALETTE.GOLD },
+    { text: `  "head":   ${JSON.stringify(eq.head)},`, color: itemColor(eq.head) },
+    { text: `  "weapon": ${JSON.stringify(eq.weapon)},`, color: itemColor(eq.weapon) },
+    { text: `  "boots":  ${JSON.stringify(eq.boots)},`, color: itemColor(eq.boots) },
     { text: `  "inventory": ${JSON.stringify(exported.inventory)},`, color: PALETTE.WHITE },
     { text: `  "flags": {`, color: PALETTE.SILVER },
-    { text: `    "gateDestroyed": ${f.gateDestroyed}, "pigCaptured": ${f.pigCaptured},`, color: PALETTE.LIME },
-    { text: `    "swordBootsUsed": ${f.swordBootsUsed}, "pigHatWorn": ${f.pigHatWorn},`, color: PALETTE.LIME },
-    { text: `    "bushesCut": ${f.bushesCut}`, color: PALETTE.LIME },
+    { text: `    "rockBlockedBy": ${JSON.stringify(f.rockBlockedBy)}, "guardWokenBy": ${JSON.stringify(f.guardWokenBy)},`, color: PALETTE.LIME },
+    { text: `    "spikesCrossedWith": ${JSON.stringify(f.spikesCrossedWith)}, "bonks": ${f.rockBonks + f.spikeBonks},`, color: PALETTE.LIME },
+    { text: `    "ruleBreaks": ${f.ruleBreaks ?? 0}, "pigCaptured": ${f.pigCaptured}, "potTaken": ${f.potTaken}`, color: PALETTE.LIME },
     { text: `  }`, color: PALETTE.SILVER },
     { text: '}', color: PALETTE.SILVER },
   ];
@@ -437,16 +485,13 @@ export function renderEndingTerminal(ctx, state) {
     drawPixelText(ctx, jsonLines[i].text, 14, 28 + i * 9, jsonLines[i].color, 'left', 8, false);
   }
 
-  // Witty ending comment based on loadout carried to Act 2
-  let comment = '평범(?)한 상태로 2막에 진입했습니다.';
-  if (eq.head === 'village_pig' && eq.boots === 'iron_sword') {
-    comment = '경고: 돼지 모자 + 철검 신발 차림으로 2막 진입!';
-  } else if (eq.weapon === 'village_pig') {
-    comment = '경고: 마왕성에 마을 돼지를 무기로 들고 진입!';
-  } else if (eq.boots === 'iron_sword') {
-    comment = '경고: 발에 철검을 묶은 채로 2막 바닥을 긁는 중...';
-  } else if (eq.head === 'village_pig') {
-    comment = '참고: 머리 위 돼지가 2막에서도 함께합니다.';
+  // The demon king's verdict, carried into Act 3
+  const breaks = f.ruleBreaks ?? 0;
+  let comment = `장비 규칙 위반 ${breaks}/3. 마왕이 3막을 기대하는 중.`;
+  if (breaks === 3) {
+    comment = '규칙 위반 3/3. 마왕이 동맹을 제안했습니다.';
+  } else if (breaks === 0) {
+    comment = '마왕이 하품했습니다. 3막엔 더 이상하게 입고 오세요.';
   }
   drawPixelText(ctx, comment, VIEW_W / 2, 138, PALETTE.GOLD, 'center', 9, false);
 

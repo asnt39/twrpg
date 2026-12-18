@@ -182,6 +182,58 @@ class RetroAudio {
     this._tone('square', 680, 110, 0.14, 0.10, 0.56);
   }
 
+  // Iron pot struck: a bright clang with a long, wobbling ring
+  playPotClang() {
+    this._tone('square', 880, 860, 0.05, 0.12);
+    this._tone('triangle', 1320, 1290, 0.32, 0.09, 0.01);
+    this._tone('triangle', 1980, 1940, 0.22, 0.05, 0.02);
+    this._noise(0.04, 4200, 'highpass', 0.08);
+  }
+
+  // Walking in pots: a dull tin clank
+  playPotStep() {
+    this._tone('square', 520 + Math.random() * 60, 480, 0.04, 0.06);
+    this._tone('triangle', 1040, 1010, 0.09, 0.035, 0.01);
+  }
+
+  // Wooden door open/close
+  playDoor() {
+    this._noise(0.06, 900, 'lowpass', 0.09);
+    this._tone('square', 180, 120, 0.05, 0.06);
+    this._tone('square', 140, 90, 0.06, 0.06, 0.12);
+  }
+
+  // Rock starting to fall: a short descending whistle
+  playRockFall() {
+    this._tone('triangle', 900, 520, 0.22, 0.025);
+  }
+
+  // Rock hitting the floor
+  playRockImpact() {
+    this._noise(0.14, 380, 'lowpass', 0.14);
+    this._tone('square', 110, 50, 0.1, 0.09);
+  }
+
+  // Player hurt (rock to the head, spikes underfoot)
+  playBonk() {
+    this._tone('square', 330, 90, 0.16, 0.14);
+    this._noise(0.09, 700, 'lowpass', 0.12);
+    this._tone('triangle', 660, 620, 0.06, 0.06, 0.12);
+    this._tone('triangle', 620, 580, 0.06, 0.06, 0.2);
+  }
+
+  // Sleeping guard jolting awake
+  playGuardWake() {
+    this._tone('square', 260, 780, 0.12, 0.1);
+    this._tone('square', 300, 900, 0.1, 0.08, 0.13);
+  }
+
+  // Puff of smoke (someone leaving in a hurry)
+  playPoof() {
+    this._noise(0.22, 1200, 'bandpass', 0.1);
+    this._tone('triangle', 500, 900, 0.1, 0.05, 0.04);
+  }
+
   // Item pickup jingle (iron sword)
   playItemGet() {
     this._tone('square', 440, 440, 0.07, 0.10, 0);

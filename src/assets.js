@@ -16,6 +16,11 @@ export const ASSET_MANIFEST = Object.freeze({
   kid: './assets/kid.png',
   chest: './assets/chest.png',
   well: './assets/well.png',
+  iron_pot: './assets/iron_pot.png',
+  guard: './assets/guard.png',
+  demon_king: './assets/demon_king.png',
+  rock: './assets/rock.png',
+  throne: './assets/throne.png',
 });
 
 // Tile index mapping if assets/tiles.png spritesheet (16x16 per tile, horizontal strip) is provided
@@ -30,6 +35,18 @@ export const TILESHEET_INDEX = Object.freeze({
   flower_0: 7,
   water_0: 8,
   water_1: 9,
+  floor_wood: 10,
+  wall_wood: 11,
+  castle_floor: 12,
+  castle_wall: 13,
+  spikes: 14,
+  carpet: 15,
+});
+
+// Tiles drawn as `${key}_${frame}`; value is frames per second.
+export const ANIMATED_TILES = Object.freeze({
+  water: 2,
+  torch: 6,
 });
 
 function createCanvas(w, h) {
@@ -660,7 +677,107 @@ const MATRICES = {
   ],
 };
 
+Object.assign(MATRICES, {
+  iron_pot: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '..000000000000..',
+    '.0dcccccccccdd0.',
+    '0f0eeeeeeeeee0f0',
+    '00feeeeeeeeeef00',
+    '..0eedeeeeeeef0.',
+    '..0edeeeeeeeef0.',
+    '..0efeeeeeeeff0.',
+    '..0ffffffffff0..',
+    '...0000000000...',
+    '................',
+    '................',
+    '................',
+  ],
+
+  rock: [
+    '................',
+    '................',
+    '.....000000.....',
+    '...00deeeee00...',
+    '..0ddeeeeeeef0..',
+    '.0deeeeeeeeeff0.',
+    '.0eeeeeefeeeff0.',
+    '.0eeeefeeeeeff0.',
+    '.0eeeeeeeeefff0.',
+    '..0feeeeeefff0..',
+    '...00ffffff00...',
+    '.....000000.....',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+
+  guard_0: [
+    '.....000000.....',
+    '....0eeeeee0....',
+    '...0eddddddde0..',
+    '...0cccccccc0...',
+    '...0c00cc00c0...',
+    '...0c22cc22c0...',
+    '...0cccccccc0...',
+    '....0c0c0c0c0...',
+    '.....000000.....',
+    '...0eeeeeeee0...',
+    '..0deeceeceed0..',
+    '..0c0eeeeee0c0..',
+    '...00eeeeee00...',
+    '....0c0..0c0....',
+    '....000..000....',
+    '................',
+  ],
+
+  // Pot held in one hand: an 8x8 so it never needs fractional scaling.
+  iron_pot_held: [
+    '........',
+    '.000000.',
+    '0dccccd0',
+    '0eeeeee0',
+    '0edeeef0',
+    '0eeeeff0',
+    '.0ffff0.',
+    '..0000..',
+  ],
+  demon_king_0: [
+    '.20..........02.',
+    '.220.040040.022.',
+    '..2204444440220.',
+    '...0444444440...',
+    '...0111111110...',
+    '...0141111410...',
+    '...0111221110...',
+    '....01111110....',
+    '..000222222000..',
+    '.0221111111220..',
+    '.0211141141120..',
+    '.0211111111120..',
+    '.0221111111220..',
+    '..02211111220...',
+    '...0000000000...',
+    '................',
+  ],
+});
+
+// Sleeping guard: same skeleton with the eye sockets shut.
+MATRICES.guard_sleep_0 = MATRICES.guard_0.map((row, i) => {
+  if (i === 4) return '...0cccccccc0...';
+  if (i === 5) return '...0c00cc00c0...';
+  return row;
+});
+
 MATRICES.water_1 = shiftRows(MATRICES.water_0, 3);
+MATRICES.guard_1 = bobRows(MATRICES.guard_0);
+MATRICES.guard_sleep_1 = bobRows(MATRICES.guard_sleep_0);
+MATRICES.demon_king_1 = bobRows(MATRICES.demon_king_0);
+MATRICES.castle_sign = MATRICES.signpost.map((row) => row.replace(/6/g, 'f').replace(/7/g, '0'));
 MATRICES.farmer_1 = bobRows(MATRICES.farmer_0);
 MATRICES.kid_1 = bobRows(MATRICES.kid_0);
 
@@ -776,6 +893,208 @@ function buildWellCanvas() {
   }
   px(3, 19, 26, 1, PALETTE.SILVER);
 
+  return canvas;
+}
+
+// --- Procedural interior / castle tiles -----------------------------------
+
+function tileCanvas(paint) {
+  const { canvas, ctx } = createCanvas(16, 16);
+  const px = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  paint(px);
+  return canvas;
+}
+
+function paintWoodFloor(px) {
+  px(0, 0, 16, 16, PALETTE.ORANGE);
+  for (let row = 0; row < 4; row++) {
+    const y = row * 4;
+    px(0, y + 3, 16, 1, PALETTE.CRIMSON);
+    px(0, y, 16, 1, PALETTE.GOLD);
+    const seam = row % 2 ? 11 : 4;
+    px(seam, y, 1, 3, PALETTE.CRIMSON);
+  }
+}
+
+function paintCastleFloor(px) {
+  px(0, 0, 16, 16, PALETTE.VOID);
+  for (const [x, y] of [[0, 0], [8, 0], [4, 8], [12, 8], [-4, 8]]) {
+    px(x + 1, y + 1, 7, 7, PALETTE.DARK_SLATE);
+    px(x + 1, y + 1, 7, 1, PALETTE.SLATE);
+  }
+}
+
+const TILE_PAINTERS = {
+  void: (px) => px(0, 0, 16, 16, PALETTE.VOID),
+
+  floor_wood: paintWoodFloor,
+
+  wall_wood: (px) => {
+    px(0, 0, 16, 16, PALETTE.CRIMSON);
+    for (let x = 0; x < 16; x += 4) px(x, 0, 1, 13, PALETTE.PURPLE);
+    px(0, 0, 16, 2, PALETTE.PURPLE);
+    px(0, 12, 16, 1, PALETTE.VOID);
+    px(0, 13, 16, 3, PALETTE.ORANGE);
+    px(0, 15, 16, 1, PALETTE.CRIMSON);
+  },
+
+  doormat: (px) => {
+    paintWoodFloor(px);
+    px(1, 2, 14, 12, PALETTE.VOID);
+    px(2, 3, 12, 10, PALETTE.TEAL);
+    for (let y = 5; y < 12; y += 3) px(3, y, 10, 1, PALETTE.GREEN);
+  },
+
+  bookshelf: (px) => {
+    px(0, 0, 16, 16, PALETTE.VOID);
+    px(1, 0, 14, 16, PALETTE.CRIMSON);
+    const books = [PALETTE.BLUE, PALETTE.GOLD, PALETTE.GREEN, PALETTE.SKY, PALETTE.PURPLE, PALETTE.ORANGE];
+    for (let shelf = 0; shelf < 3; shelf++) {
+      const y = 1 + shelf * 5;
+      for (let i = 0; i < 6; i++) {
+        const h = 3 + ((i + shelf) % 2);
+        px(2 + i * 2, y + 4 - h, 2, h, books[(i * 2 + shelf) % books.length]);
+      }
+      px(1, y + 4, 14, 1, PALETTE.ORANGE);
+    }
+  },
+
+  stove: (px) => {
+    paintWoodFloor(px);
+    px(1, 3, 14, 13, PALETTE.VOID);
+    px(2, 4, 12, 11, PALETTE.DARK_SLATE);
+    px(2, 4, 12, 1, PALETTE.SLATE);
+    px(4, 9, 8, 5, PALETTE.VOID);
+    px(5, 11, 6, 3, PALETTE.ORANGE);
+    px(6, 12, 4, 2, PALETTE.GOLD);
+  },
+
+  barrel: (px) => {
+    paintWoodFloor(px);
+    px(3, 1, 10, 14, PALETTE.VOID);
+    px(4, 2, 8, 12, PALETTE.ORANGE);
+    px(4, 2, 2, 12, PALETTE.GOLD);
+    px(10, 2, 2, 12, PALETTE.CRIMSON);
+    px(3, 4, 10, 1, PALETTE.SLATE);
+    px(3, 11, 10, 1, PALETTE.SLATE);
+  },
+
+  bed_head: (px) => {
+    paintWoodFloor(px);
+    px(1, 0, 14, 16, PALETTE.VOID);
+    px(2, 1, 12, 15, PALETTE.ORANGE);
+    px(3, 3, 10, 5, PALETTE.WHITE);
+    px(3, 7, 10, 1, PALETTE.SILVER);
+    px(2, 10, 12, 6, PALETTE.BLUE);
+    px(2, 10, 12, 1, PALETTE.SKY);
+  },
+
+  bed_foot: (px) => {
+    paintWoodFloor(px);
+    px(1, 0, 14, 15, PALETTE.VOID);
+    px(2, 0, 12, 13, PALETTE.BLUE);
+    px(4, 3, 8, 1, PALETTE.SKY);
+    px(4, 8, 8, 1, PALETTE.SKY);
+    px(2, 13, 12, 2, PALETTE.ORANGE);
+  },
+
+  table: (px) => {
+    paintWoodFloor(px);
+    px(1, 3, 14, 8, PALETTE.VOID);
+    px(2, 4, 12, 6, PALETTE.GOLD);
+    px(2, 9, 12, 1, PALETTE.ORANGE);
+    px(3, 11, 2, 4, PALETTE.VOID);
+    px(11, 11, 2, 4, PALETTE.VOID);
+  },
+
+  hay: (px) => {
+    paintWoodFloor(px);
+    px(0, 1, 16, 14, PALETTE.GOLD);
+    for (let i = 0; i < 9; i++) px((i * 7) % 15, 2 + ((i * 5) % 12), 2, 1, PALETTE.ORANGE);
+  },
+
+  castle_floor: paintCastleFloor,
+
+  castle_wall: (px) => {
+    px(0, 0, 16, 16, PALETTE.VOID);
+    for (let row = 0; row < 3; row++) {
+      const offset = row % 2 ? 4 : 0;
+      for (let x = -8 + offset; x < 16; x += 8) {
+        px(x + 1, row * 5 + 1, 7, 4, PALETTE.SLATE);
+        px(x + 1, row * 5 + 1, 7, 1, PALETTE.SILVER);
+      }
+    }
+    px(0, 15, 16, 1, PALETTE.DARK_SLATE);
+  },
+
+  carpet: (px) => {
+    px(0, 0, 16, 16, PALETTE.CRIMSON);
+    for (let y = 2; y < 16; y += 6) {
+      px(7, y, 2, 2, PALETTE.GOLD);
+      px(6, y + 1, 4, 1, PALETTE.PURPLE);
+    }
+  },
+
+  spikes: (px) => {
+    paintCastleFloor(px);
+    for (const [x, y] of [[1, 2], [9, 2], [5, 9], [13, 9]]) {
+      px(x, y + 5, 5, 1, PALETTE.VOID);
+      px(x + 1, y + 2, 3, 3, PALETTE.SILVER);
+      px(x + 2, y, 1, 2, PALETTE.WHITE);
+      px(x + 3, y + 2, 1, 3, PALETTE.SLATE);
+    }
+  },
+
+  throne_base: paintCastleFloor, // under the throne prop; separate key so it can't shadow the 32x32 sprite
+};
+
+function buildTorchTile(frame) {
+  return tileCanvas((px) => {
+    TILE_PAINTERS.castle_wall(px);
+    px(6, 9, 4, 5, PALETTE.VOID);
+    px(7, 9, 2, 4, PALETTE.ORANGE);
+    const lean = frame ? 1 : 0;
+    px(5 + lean, 3, 6, 6, PALETTE.VOID);
+    px(6 + lean, 4, 4, 5, PALETTE.ORANGE);
+    px(7 + lean, frame ? 3 : 4, 2, 4, PALETTE.GOLD);
+    px(7 + lean, 6, 1, 2, PALETTE.WHITE);
+  });
+}
+
+// 32x32 throne drawn over two solid floor tiles, its back rising onto the wall row.
+function buildThroneCanvas() {
+  const { canvas, ctx } = createCanvas(32, 32);
+  const px = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  // Crest spikes
+  for (const x of [5, 13, 21]) {
+    px(x, 0, 6, 4, PALETTE.VOID);
+    px(x + 2, 0, 2, 3, PALETTE.GOLD);
+  }
+  // Back
+  px(3, 3, 26, 20, PALETTE.VOID);
+  px(4, 4, 24, 18, PALETTE.PURPLE);
+  px(4, 4, 24, 1, PALETTE.GOLD);
+  px(4, 4, 1, 18, PALETTE.GOLD);
+  px(27, 4, 1, 18, PALETTE.GOLD);
+  px(13, 8, 6, 6, PALETTE.CRIMSON);
+  px(15, 10, 2, 2, PALETTE.GOLD);
+  // Seat and arms
+  px(1, 18, 30, 9, PALETTE.VOID);
+  px(2, 19, 28, 7, PALETTE.CRIMSON);
+  px(2, 19, 28, 1, PALETTE.ORANGE);
+  px(2, 19, 4, 7, PALETTE.PURPLE);
+  px(26, 19, 4, 7, PALETTE.PURPLE);
+  // Legs
+  px(3, 27, 4, 4, PALETTE.VOID);
+  px(25, 27, 4, 4, PALETTE.VOID);
+  px(4, 27, 2, 3, PALETTE.GOLD);
+  px(26, 27, 2, 3, PALETTE.GOLD);
   return canvas;
 }
 
@@ -906,6 +1225,12 @@ class AssetStore {
     // Large composite structures
     this.fallbacks.house = buildHouseCanvas();
     this.fallbacks.well = buildWellCanvas();
+    this.fallbacks.throne = buildThroneCanvas();
+    for (const [key, paint] of Object.entries(TILE_PAINTERS)) {
+      this.fallbacks[key] = tileCanvas(paint);
+    }
+    this.fallbacks.torch_0 = buildTorchTile(0);
+    this.fallbacks.torch_1 = buildTorchTile(1);
     this.fallbacks.gate_0 = buildGateCanvas(0);
     this.fallbacks.gate_1 = buildGateCanvas(1);
     this.fallbacks.gate_2 = buildGateCanvas(2);
