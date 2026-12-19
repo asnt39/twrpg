@@ -37,6 +37,42 @@ const C = {
   textDim: 'rgba(216,208,192,0.6)',
 };
 
+function cdPip(g, x, y, r, cd, label, s) {
+  const diamond = (rr) => {
+    g.beginPath();
+    g.moveTo(x, y - rr);
+    g.lineTo(x + rr, y);
+    g.lineTo(x, y + rr);
+    g.lineTo(x - rr, y);
+    g.closePath();
+  };
+  if (cd > 0) {
+    // Fill rises from the bottom as it recovers.
+    g.save();
+    diamond(r);
+    g.clip();
+    const f = 1 - cd;
+    g.fillStyle = 'rgba(150,132,96,0.55)';
+    g.fillRect(x - r, y + r - 2 * r * f, 2 * r, 2 * r * f);
+    g.restore();
+    diamond(r);
+    g.strokeStyle = 'rgba(125,118,104,0.7)';
+  } else {
+    diamond(r);
+    g.fillStyle = 'rgba(214,190,128,0.85)';
+    g.fill();
+    g.strokeStyle = C.frame;
+  }
+  g.lineWidth = 1;
+  g.stroke();
+  g.font = `${Math.round(11 * s)}px ${SERIF}`;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillStyle = cd > 0 ? 'rgba(216,208,192,0.35)' : C.textDim;
+  g.fillText(label, x + r + 5 * s, y + 0.5);
+  g.textBaseline = 'alphabetic';
+}
+
 function bar(g, x, y, w, h, frac, lagFrac, fill, hi, lag) {
   g.fillStyle = C.back;
   g.fillRect(x, y, w, h);
@@ -187,6 +223,12 @@ export class Hud {
     const hw = 300 * s;
     bar(g, x, y, hw, 7 * s, p.hp / p.maxHp, p.hpLag / p.maxHp, C.hp, C.hpHi, C.hpLag);
     bar(g, x, y + 15 * s, hw * 0.78, 4.5 * s, Math.max(0, p.st) / p.maxSt, p.stLag / p.maxSt, C.st, C.stHi, 'rgba(120,150,110,0.4)');
+    // Deflect / roll recovery: two small diamonds under the stamina rule. Hollow
+    // while recovering (the fill climbs back up), solid and quiet once ready.
+    if (!ui.touch) {
+      cdPip(g, x + 5 * s, y + 31 * s, 5 * s, p.parryCd, '막기', s);
+      cdPip(g, x + 62 * s, y + 31 * s, 5 * s, p.rollCd, '구르기', s);
+    }
   }
 
   _bossBars(ui, s) {
@@ -363,6 +405,20 @@ export class Hud {
       g.font = `${Math.round(Math.max(11, b.r * 0.34))}px ${SERIF}`;
       g.fillText(b.label, b.x, b.y + 1);
       g.textBaseline = 'alphabetic';
+      const cd = b.id === 'parry' ? ui.player.parryCd : b.id === 'roll' ? ui.player.rollCd : 0;
+      if (cd > 0) {
+        // Recovering: dark veil, and a pale arc that closes as it comes back.
+        g.beginPath();
+        g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(5,4,3,0.45)';
+        g.fill();
+        g.beginPath();
+        g.arc(b.x, b.y, b.r - 2.5, -Math.PI / 2, -Math.PI / 2 + (1 - cd) * Math.PI * 2);
+        g.strokeStyle = 'rgba(214,190,128,0.8)';
+        g.lineWidth = 2.5;
+        g.stroke();
+        g.lineWidth = 1.2;
+      }
     }
     const st = ui.stick;
     if (st && st.active) {

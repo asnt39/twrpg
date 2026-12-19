@@ -16,6 +16,10 @@ export const PLAYER_CFG = {
   radius: 0.38,
   parryWindow: 0.2,
   parrySpamWindow: 0.09,
+  // A clean deflect locks the next one out for this long (guarding still works).
+  parryCooldown: 2,
+  // Roll / backstep can start at most once per this many seconds.
+  rollCooldown: 1,
   bufferTime: 0.32,
 };
 
@@ -67,6 +71,8 @@ export class Player {
     this.parryWin = 0;
     this.counterUntil = -1;
     this.lastRollEnd = -9;
+    this.parryReadyAt = 0;
+    this.rollReadyAt = 0;
     this.rollDir = new THREE.Vector3();
     this.invuln = false;
     this.knockDir = new THREE.Vector3();
@@ -99,6 +105,9 @@ export class Player {
   }
 
   _take(a) {
+    // Held in the buffer (not dropped) while the roll recovers, so a press just
+    // before it comes back still goes off.
+    if (a === 'roll' && this.time < this.rollReadyAt) return false;
     if (this.buffer && this.buffer.a === a && this.time - this.buffer.t <= PLAYER_CFG.bufferTime) {
       this.buffer = null;
       return true;
@@ -157,6 +166,7 @@ export class Player {
   _startRoll(input) {
     if (this.st <= 0) return false;
     this._spend(20);
+    this.rollReadyAt = this.time + PLAYER_CFG.rollCooldown;
     const d = this.game.moveDir(input);
     if (d.lengthSq() < 0.04) {
       // No direction: quick backstep.
@@ -174,8 +184,10 @@ export class Player {
   _startParry() {
     const since = this.time - this.lastParryPress;
     this.lastParryPress = this.time;
-    // Mashing shrinks the window: you have to read the swing.
-    this.parryWin = since < 0.45 ? PLAYER_CFG.parrySpamWindow : PLAYER_CFG.parryWindow;
+    // Mashing shrinks the window: you have to read the swing. While the deflect
+    // recovers the sword still comes up, but only as a guard.
+    if (this.time < this.parryReadyAt) this.parryWin = 0;
+    else this.parryWin = since < 0.45 ? PLAYER_CFG.parrySpamWindow : PLAYER_CFG.parryWindow;
     this._set('parry', 'Parry', { fade: 0.04 });
     this._faceBoss(0.6);
   }
@@ -299,9 +311,9 @@ export class Player {
         const t = this.t;
         const D = 0.62;
         this.invuln = t >= 0.03 && t <= 0.4;
-        if (t < 0.5) {
-          const u = t / 0.5;
-          moveSpeed = 7.6 * (1 - u * u);
+        if (t < 0.54) {
+          const u = t / 0.54;
+          moveSpeed = 9.4 * (1 - u * u);
           moveX = this.rollDir.x;
           moveZ = this.rollDir.z;
         }
@@ -609,6 +621,7 @@ export class Player {
     const toSrc = Math.atan2(src.x - this.pos.x, src.z - this.pos.z);
     const facing = Math.cos(angDiff(this.yaw, toSrc)) > -0.1;
     if (hit.parry && facing && this.state === 'parry' && this.t <= this.parryWin) {
+      this.parryReadyAt = this.time + PLAYER_CFG.parryCooldown;
       this._set('deflect', 'Deflect', { fade: 0.03 });
       this.counterUntil = this.time + 0.7;
       this._faceBoss(Math.PI);

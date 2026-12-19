@@ -11,7 +11,7 @@ import { makeMaterials } from './characters.js';
 import { loadActor } from './models.js';
 import { buildEnvironment } from './environment.js';
 import { FX } from './fx.js';
-import { Player } from './player.js';
+import { Player, PLAYER_CFG } from './player.js';
 import { Boss, BOSS_CFG } from './boss.js';
 import { SoulsCamera } from './camera.js';
 import { Input3D } from './input3d.js';
@@ -764,7 +764,12 @@ async function boot(opts) {
     ui.mode = mode === 'title' ? 'title' : mode === 'fadein' || mode === 'fadeout' ? 'fight' : mode;
     ui.letterbox += ((mode === 'intro' ? 1 : 0) - ui.letterbox) * damp(4, rdt);
     ui.showHud += ((inFight && mode !== 'dead' ? 1 : mode === 'dead' ? 0.35 : 0) - ui.showHud) * damp(5, rdt);
-    ui.player = { hp: player.hp, maxHp: 100, hpLag: player.hpLag, st: player.st, maxSt: 100, stLag: player.stLag };
+    ui.player = {
+      hp: player.hp, maxHp: 100, hpLag: player.hpLag, st: player.st, maxSt: 100, stLag: player.stLag,
+      // 0 = ready, 1 = just used.
+      parryCd: Math.max(0, Math.min(1, (player.parryReadyAt - player.time) / PLAYER_CFG.parryCooldown)),
+      rollCd: Math.max(0, Math.min(1, (player.rollReadyAt - player.time) / PLAYER_CFG.rollCooldown)),
+    };
     ui.boss = {
       name: BOSS_CFG.name, visible: mode !== 'intro' && mode !== 'title', hp: boss.hp, maxHp: BOSS_CFG.maxHp,
       hpLag: boss.hpLag, posture: boss.posture, maxPosture: BOSS_CFG.maxPosture, staggered: boss.state === 'stagger', dmgSum: boss.dmgSum,
