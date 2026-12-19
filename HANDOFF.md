@@ -93,8 +93,10 @@
 - **Hook:** on victory `opts.onGenreMismatch(result)` is called and `window` gets
   `CustomEvent('twrpg:genre-mismatch', { detail: result })`; `result = { error: 'ERR_GENRE_MISMATCH', outcome,
   clearTime, deaths, parries, ripostes, hitsTaken, expectedGenre: 'soulslike', nextGenre: 'visual_novel', gameState }`.
-- **Player:** light combo x3 (R→L, rising L→R, spin), charged overhead heavy, roll (i-frames 0.03–0.4 s, 20 stamina)
-  → roll thrust, backstep, parry (0.2 s window, 0.09 s if mashed; hold = guard), riposte on a posture-broken king.
+- **Player:** light combo x3 (R→L, rising L→R, spin), charged overhead heavy, roll (~3.4 m, i-frames 0.03–0.4 s, 20 stamina,
+  1 s cooldown shared with the backstep; a press during it stays buffered) → roll thrust, backstep, parry (0.2 s
+  window, 0.09 s if mashed; hold = guard; a clean deflect locks the next one out for 2 s of game time, during which
+  the button only guards), riposte on a posture-broken king. HUD: two diamonds under stamina (touch: arc on the button).
   Parry = sparks + 0.09 s hitstop + 0.25 s at 0.25x + FOV punch + clang + posture damage.
 - **Demon king** (`BOSS_CFG`, 1250 HP, posture 100): delayed 3-hit combo (all parryable), red-glint charge thrust,
   leap slam + shockwave ring (roll through it), two dark crescents (flat, vertical), sword-planted rune field.
