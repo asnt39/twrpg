@@ -17,9 +17,9 @@ export const ITEMS = Object.freeze({
   },
   village_pig: {
     id: 'village_pig',
-    name: '마을 돼지',
+    name: '우살이',
     spriteKey: 'pig',
-    shortDesc: '살아있는 마을 돼지. 묵직하다.',
+    shortDesc: '살아있는 돼지 우살이. 묵직하다.',
     slotHint: {
       head: '머리 위에 올라탔다. 왠지 든든하다.',
       weapon: '공격 시 회전하며 날아간다! 돌문에 효과적.',
