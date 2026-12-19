@@ -4,7 +4,7 @@
 // recompile every shader mid-fight).
 
 import * as THREE from 'three';
-import { runeCircleTex, crackTex } from './textures.js';
+import { runeCircleTex, crackTex, bloodTex } from './textures.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -375,6 +375,23 @@ export class FX {
       this.cracks.push({ m, t: 0, dur: 9 });
     }
 
+    // Persistent blood decals on the arena floor (pooled, shared geometry).
+    this.bloods = [];
+    const bt = [bloodTex(256, 601), bloodTex(256, 709), bloodTex(256, 823)];
+    const bloodGeo = new THREE.PlaneGeometry(1, 1);
+    const bloodCount = quality === 'high' ? 36 : 22;
+    for (let i = 0; i < bloodCount; i++) {
+      const m = new THREE.Mesh(bloodGeo, new THREE.MeshBasicMaterial({
+        color: 0x5c0808, alphaMap: bt[i % bt.length], transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3,
+      }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.009;
+      m.visible = false;
+      m.renderOrder = 2;
+      scene.add(m);
+      this.bloods.push({ m, t: 999, dur: 45, peak: 0.75 });
+    }
+
     // Rune circles.
     this.runeTex = runeCircleTex(256);
     this.runes = [];
@@ -428,19 +445,20 @@ export class FX {
     this.parrySparks(pos, normal, false);
   }
 
-  // Blade into armor/flesh. ichor: dark spray (boss) vs blood (hero).
+  // Blade into armor/flesh. Boss bleeds noticeably less than the hero; both leave floor stains.
   hitBurst(pos, dir, kind = 'boss', heavy = false) {
-    const n = heavy ? 26 : 14;
+    const dark = kind === 'boss';
+    const n = dark ? (heavy ? 11 : 6) : (heavy ? 28 : 16);
     for (let i = 0; i < n; i++) {
-      const d = randHemi(dir, 0.6);
-      const sp = 1.5 + Math.random() * (heavy ? 5 : 3);
-      const dark = kind === 'boss';
+      const d = randHemi(dir, dark ? 0.55 : 0.65);
+      const sp = (dark ? 1.2 : 1.7) + Math.random() * (heavy ? (dark ? 3.4 : 5.2) : (dark ? 2.2 : 3.4));
       this.dust.emit({
-        x: pos.x, y: pos.y, z: pos.z, vx: d.x * sp, vy: d.y * sp + 1, vz: d.z * sp,
-        life: 0.35 + Math.random() * 0.4, s0: 0.05 + Math.random() * 0.04, s1: 0.12,
-        r: dark ? 0.05 : 0.28, g: dark ? 0.01 : 0.02, b: dark ? 0.02 : 0.02, a: 0.95, grav: 9, drag: 1.2,
+        x: pos.x, y: pos.y, z: pos.z, vx: d.x * sp, vy: d.y * sp + (dark ? 0.7 : 1.15), vz: d.z * sp,
+        life: 0.35 + Math.random() * 0.4, s0: (dark ? 0.04 : 0.055) + Math.random() * 0.035, s1: dark ? 0.09 : 0.13,
+        r: dark ? 0.14 : 0.44, g: dark ? 0.012 : 0.02, b: dark ? 0.018 : 0.02, a: 0.95, grav: 9.5, drag: 1.2,
       });
     }
+    this.blood(pos, dir, kind, heavy);
     for (let i = 0; i < (heavy ? 14 : 6); i++) {
       const d = randHemi(dir, 0.9);
       const sp = 3 + Math.random() * 6;
@@ -453,6 +471,33 @@ export class FX {
         const sp = 3 + Math.random() * 3;
         this.glow.emit({ x: pos.x, y: pos.y, z: pos.z, vx: d.x * sp, vy: d.y * sp + 0.5, vz: d.z * sp, life: 0.22 + Math.random() * 0.1, s0: 0.07, s1: 0.01, r: 1.8, g: 0.25, b: 0.08, drag: 4 });
       }
+    }
+  }
+
+  blood(pos, dir, kind = 'boss', heavy = false) {
+    const dark = kind === 'boss';
+    const stains = dark ? (heavy ? 2 : 1) : (heavy ? 3 : 2);
+    const dx = dir ? dir.x : 0;
+    const dz = dir ? dir.z : 0;
+    const dl = Math.hypot(dx, dz) || 1;
+    const nx = dx / dl;
+    const nz = dz / dl;
+    for (let i = 0; i < stains; i++) {
+      const b = this.bloods.find((x) => !x.m.visible) || this.bloods.reduce((a, c) => (a.t > c.t ? a : c));
+      const spread = i === 0 ? 0.25 : 0.6 + Math.random() * 0.95;
+      const sx = pos.x + nx * spread + (Math.random() - 0.5) * 0.45;
+      const sz = pos.z + nz * spread + (Math.random() - 0.5) * 0.45;
+      const base = dark ? (heavy ? 0.82 : 0.52) : (heavy ? 1.25 : 0.82);
+      const size = base * (i === 0 ? 1 : 0.65 + Math.random() * 0.35) * (0.85 + Math.random() * 0.35);
+      b.t = 0;
+      b.dur = 45;
+      b.peak = dark ? (heavy ? 0.68 : 0.52) : (heavy ? 0.88 : 0.76);
+      b.m.visible = true;
+      b.m.position.set(sx, 0.009 + (i % 3) * 0.0004, sz);
+      b.m.scale.set(size, size * (0.78 + Math.random() * 0.45), 1);
+      b.m.rotation.z = Math.random() * Math.PI * 2;
+      b.m.material.color.setHex(dark ? 0x2c0508 : 0x5c0808);
+      b.m.material.opacity = b.peak;
     }
   }
 
@@ -684,6 +729,15 @@ export class FX {
       }
       c.m.material.opacity = 0.85 * Math.min(1, (c.dur - c.t) / 2);
     }
+    for (const b of this.bloods) {
+      if (!b.m.visible) continue;
+      b.t += dt;
+      if (b.t > b.dur) {
+        b.m.visible = false;
+        continue;
+      }
+      b.m.material.opacity = b.peak * Math.min(1, (b.dur - b.t) / 6);
+    }
   }
 
   clearAll() {
@@ -696,6 +750,10 @@ export class FX {
     this.runes.length = 0;
     for (const c of this.crescents) c.g.visible = false;
     for (const c of this.cracks) c.m.visible = false;
+    for (const b of this.bloods) {
+      b.m.visible = false;
+      b.t = 999;
+    }
     for (const r of this.rings) {
       r.active = false;
       r.m.visible = false;

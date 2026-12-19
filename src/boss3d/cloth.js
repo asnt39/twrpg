@@ -13,7 +13,7 @@ import * as THREE from 'three';
 
 export class Cloth {
   // anchors(i, out): writes the world position of top-row particle i into `out`.
-  constructor({ nx, ny, width, length, material, anchors, colliders, gravity = 9.8, drag = 0.985, stiffness = 1, wind = 1, billow = 0 }) {
+  constructor({ nx, ny, width, length, material, anchors, colliders, gravity = 9.8, drag = 0.985, stiffness = 1, wind = 1, billow = 0, backOnly = false }) {
     this.nx = nx;
     this.ny = ny;
     this.width = width;
@@ -24,6 +24,7 @@ export class Cloth {
     this.drag = drag;
     this.stiffness = stiffness;
     this.windAmt = wind;
+    this.backOnly = backOnly;
     // billow: a strong gusting wind from in front of the wearer that throws the cloth
     // out behind and to the side, with ripples running down it (m/s^2 at the hem).
     this.billow = billow;
@@ -184,6 +185,23 @@ export class Cloth {
         const i = p * 3;
         for (let c = 0; c < cols.length; c++) {
           const col = cols[c];
+          if (col.plane) {
+            // Back-only half-space: keep cape particles behind the wearer's torso (-Z in joint frame).
+            L.set(pos[i], pos[i + 1], pos[i + 2]).applyMatrix4(col.inv);
+            if (L.z > col.zMax && L.y >= col.yMin && L.y <= col.yMax && (!col.xSpan || Math.abs(L.x) <= col.xSpan)) {
+              L.z = col.zMax;
+              L.applyMatrix4(col.m);
+              pos[i] = L.x;
+              pos[i + 1] = L.y;
+              pos[i + 2] = L.z;
+              if (it === iters - 1) {
+                // Dampen forward velocity so it doesn't rebound back through the chest next step.
+                prev[i] = prev[i] * 0.4 + pos[i] * 0.6;
+                prev[i + 2] = prev[i + 2] * 0.4 + pos[i + 2] * 0.6;
+              }
+            }
+            continue;
+          }
           if (col.h) {
             L.set(pos[i], pos[i + 1], pos[i + 2]).applyMatrix4(col.inv);
             const h = col.h;
@@ -191,8 +209,15 @@ export class Cloth {
             const oy = h.y - Math.abs(L.y);
             const oz = h.z - Math.abs(L.z);
             if (ox > 0 && oy > 0 && oz > 0) {
-              if (ox < oz) L.x = Math.sign(L.x || 1) * h.x;
-              else L.z = Math.sign(L.z || -1) * h.z;
+              if (this.backOnly) {
+                // Never push a back-cape out through the front (+Z) of the chest/hips.
+                if (ox < (L.z + h.z) && L.z < 0) L.x = Math.sign(L.x || 1) * h.x;
+                else L.z = -h.z;
+              } else if (ox < oz) {
+                L.x = Math.sign(L.x || 1) * h.x;
+              } else {
+                L.z = Math.sign(L.z || -1) * h.z;
+              }
               L.applyMatrix4(col.m);
               pos[i] = L.x;
               pos[i + 1] = L.y;

@@ -367,7 +367,7 @@ async function boot(opts) {
 
     onRiposteStab() {
       const b = game.boss;
-      b.riposteDamage(0.08);
+      b.riposteDamage(0.04);
       b.lockPoint(_a);
       fx.hitBurst(_a, _b.set(game.player.pos.x - b.pos.x, 0.3, game.player.pos.z - b.pos.z).normalize(), 'boss', true);
       fx.flashLight(_a, 0xff3010, 10, 0.25);
@@ -379,7 +379,7 @@ async function boot(opts) {
 
     onRiposteRip() {
       const b = game.boss;
-      b.riposteDamage(0.14);
+      b.riposteDamage(0.07);
       b.lockPoint(_a);
       const d = _b.set(game.player.pos.x - b.pos.x, 0.5, game.player.pos.z - b.pos.z).normalize();
       fx.hitBurst(_a, d, 'boss', true);

@@ -640,6 +640,50 @@ export function crackTex(size = 256, seed = 404) {
   return t;
 }
 
+// Irregular blood pool + radiating droplets alpha map for floor stains.
+export function bloodTex(size = 256, seed = 601) {
+  const c = canvas(size, size);
+  const g = c.getContext('2d');
+  const s = size / 2;
+  const rand = mulberry32(seed);
+  g.translate(s, s);
+  g.fillStyle = '#fff';
+
+  const lobes = 7;
+  for (let i = 0; i < lobes; i++) {
+    const a = (i / lobes) * Math.PI * 2 + (rand() - 0.5) * 0.6;
+    const dist = s * (0.04 + rand() * 0.18);
+    const rx = s * (0.16 + rand() * 0.16);
+    const ry = rx * (0.65 + rand() * 0.55);
+    g.save();
+    g.translate(Math.cos(a) * dist, Math.sin(a) * dist);
+    g.rotate(rand() * Math.PI);
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  const drops = 18;
+  for (let i = 0; i < drops; i++) {
+    const a = rand() * Math.PI * 2;
+    const dist = s * (0.28 + Math.pow(rand(), 0.7) * 0.62);
+    const rx = s * (0.02 + rand() * 0.055);
+    const ry = rx * (0.55 + rand() * 0.9);
+    g.save();
+    g.translate(Math.cos(a) * dist, Math.sin(a) * dist);
+    g.rotate(a);
+    g.beginPath();
+    g.ellipse(0, 0, ry, rx, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  const t = toTexture(c, { wrap: false });
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
 // Soft round sprite (particles, glows).
 export function softDotTex(size = 64) {
   const c = canvas(size, size);

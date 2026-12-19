@@ -16,7 +16,7 @@ export const PLAYER_CFG = {
   radius: 0.38,
   parryWindow: 0.2,
   parrySpamWindow: 0.09,
-  // A clean deflect locks the next one out for this long (guarding still works).
+  // A clean deflect locks parry/guard out completely until cooldown ends.
   parryCooldown: 2,
   // Roll / backstep can start at most once per this many seconds.
   rollCooldown: 1,
@@ -111,6 +111,7 @@ export class Player {
     // Held in the buffer (not dropped) while the roll recovers, so a press just
     // before it comes back still goes off.
     if (a === 'roll' && this.time < this.rollReadyAt) return false;
+    if (a === 'parry' && this.time < this.parryReadyAt) return false;
     if (a === 'heavy' && this.time < this.heavyReadyAt && !this._canRiposteNow()) return false;
     if (this.buffer && this.buffer.a === a && this.time - this.buffer.t <= PLAYER_CFG.bufferTime) {
       this.buffer = null;
@@ -187,14 +188,14 @@ export class Player {
   }
 
   _startParry() {
+    if (this.time < this.parryReadyAt) return false;
     const since = this.time - this.lastParryPress;
     this.lastParryPress = this.time;
-    // Mashing shrinks the window: you have to read the swing. While the deflect
-    // recovers the sword still comes up, but only as a guard.
-    if (this.time < this.parryReadyAt) this.parryWin = 0;
-    else this.parryWin = since < 0.45 ? PLAYER_CFG.parrySpamWindow : PLAYER_CFG.parryWindow;
+    // Mashing shrinks the window: you have to read the swing.
+    this.parryWin = since < 0.45 ? PLAYER_CFG.parrySpamWindow : PLAYER_CFG.parryWindow;
     this._set('parry', 'Parry', { fade: 0.04 });
     this._faceBoss(0.6);
+    return true;
   }
 
   // -------------------------------------------------------------- per-step
@@ -246,7 +247,7 @@ export class Player {
         } else if (b === 'heavy' && this._take('heavy')) {
           if (this._tryRiposte()) break;
           this._startAttack('heavy');
-        } else if (input.isHeld('parry')) {
+        } else if (input.isHeld('parry') && this.time >= this.parryReadyAt) {
           this._set('guard', 'Guard', { fade: 0.1 });
         }
         if (this.state === 'free') this.actor.play('Idle', { restart: false, fade: 0.18 });
@@ -393,7 +394,7 @@ export class Player {
             break;
           }
         }
-        if (this.t >= 0.26 && input.isHeld('parry')) {
+        if (this.t >= 0.26 && input.isHeld('parry') && this.time >= this.parryReadyAt) {
           this._set('guard', 'Guard', { fade: 0.08 });
           break;
         }
@@ -423,7 +424,7 @@ export class Player {
           if (!this._tryRiposte()) this._startAttack('light1', { counter: this.time < this.counterUntil });
           break;
         }
-        if (!input.isHeld('parry')) this._set('free', 'Idle', { fade: 0.15 });
+        if (!input.isHeld('parry') || this.time < this.parryReadyAt) this._set('free', 'Idle', { fade: 0.15 });
         break;
       }
 
@@ -446,7 +447,7 @@ export class Player {
           }
         }
         if (this.t >= 0.3) {
-          if (input.isHeld('parry')) this._set('guard', 'Guard', { fade: 0.08 });
+          if (input.isHeld('parry') && this.time >= this.parryReadyAt) this._set('guard', 'Guard', { fade: 0.08 });
           else this._set('free', 'Idle', { fade: 0.15 });
         }
         break;
@@ -454,7 +455,7 @@ export class Player {
 
       case 'blockstun': {
         if (this.t >= 0.32) {
-          if (input.isHeld('parry')) this._set('guard', 'Guard', { fade: 0.08 });
+          if (input.isHeld('parry') && this.time >= this.parryReadyAt) this._set('guard', 'Guard', { fade: 0.08 });
           else this._set('free', 'Idle', { fade: 0.15 });
         }
         break;
