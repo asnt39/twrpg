@@ -61,6 +61,8 @@
 - Kid has real walk frames (`kid_walk_0/1`, one foot steps a row lower); any NPC with `<sprite>_walk_N`
   fallbacks uses them while moving.
 - Rounded 3-row shadows; areas with `darkFloor` (castle) use void shadows so they still read.
+- The 2D throne-room demon king (sheet cell `demonlord` + fallback `demon_king_0`) follows the 3D king: black plate,
+  thick crescent horns, orange visor slit and chest ember, gold belt, crimson cape, violet rim pixels.
 
 ## Feel / engine notes
 - Facing-cone interaction (~70°), ≤6px corner sliding, ground-line depth sorting, latched input edges.
@@ -89,7 +91,7 @@
   `import('./src/boss3d/index.js').then((m) => m.startBoss3D({ gameState, onGenreMismatch }))` — it hides `#game`
   and draws into its own full-screen WebGL canvas + HUD canvas. Wired into the Act 2 ending: the terminal's `▶ ACT 3 시작` (Z / tap) calls `game.launchAct3()` (scene `'act3'` parks the 2D loop; WebGL/CDN failure returns to the terminal). 다시하기 is ESC / its button.
 - **Flow:** loading → title (any key / tap unlocks audio) → ~6 s intro (three cut shots, eyes ignite, name card,
-  skippable) → fight → `사망` + retry (skips the intro), or on victory: 0.14 s hitstop, armour stays whole, at 1.35 s the king
+  skippable) → fight (a 0.5 s fade from black; with `skip=1` / retry the controls stay locked (`mode 'fadein'`, player `cine`) until the fade ends) → `사망` + retry (skips the intro), or on victory: 0.14 s hitstop, armour stays whole, at 1.35 s the king
   teleports out (dark smoke + red embers + ring, `teleportOut()`), `승리` banner 2.0–5.2 s (hook fires at 3 s), the synth pad
   fades to ambience, at 3.4 s a portal opens at the arena entrance (`portal.js`, camera reveal, edge glow + chevron in
   the HUD while it is off-screen). Walking into it (`mode 'warp'`) zooms in, whites out and hands off to
@@ -108,9 +110,14 @@
   Parry = sparks + 0.09 s hitstop + 0.25 s at 0.25x + FOV punch + clang + posture damage.
 - **Demon king** (`BOSS_CFG`, 2500 HP, posture 100; dark violet rim aura = fresnel emissive patched into his materials
   via `BOSS_AURA` in `characters.js`, strength driven from `index.js`, fades on death): delayed 3-hit combo (all parryable), red-glint charge thrust,
-  leap slam + shockwave ring (roll through it), two dark crescents (flat, vertical), sword-planted rune field.
+  leap slam + shockwave ring (roll through it), two dark crescents (flat, vertical), sword-planted rune field,
+  일섬 (`blink`, clip `BlinkSlash`: vanishes in violet dust, reappears on the player's flank and cuts, parryable) and
+  바닥 화염 (`flame`, clip `DragSweep`, phase 2 only via `minPhase`: blade scrapes, sweep, then an expanding fire fan
+  along the floor; unparryable, roll through it — `source: 'fire'` counts as AoE in `Player.receive`).
   Wind-ups are stretched by a random hold so the timing can't be learned by rhythm. Phase 2 at 50%: roar,
   red lighting, burning blade, faster chaining.
+- **Hero look:** the fallback hero (`buildHero`) wears the 2D outfit — white tee, sky-blue shorts, bare arms/legs, barefoot,
+  spiky black hair, no mantle cloth. Joints, sword and sockets are unchanged.
 - **Models:** `assets/models/hero.glb` / `assets/models/demonlord.glb` replace the built-in rigs if present
   (clip names and sockets in `assets/models/README.md`). Hit volumes are authored in `player.js`/`boss.js`
   timings, so a GLB with the same clip names plays the same fight.
@@ -135,8 +142,10 @@
 - **Cut-off (`src/vn/`, end of the current build):** dimmed roadside, 오로팜's standing illustration centred
   (`assets/vn/oropham_placeholder.png`, path + crop/scale in `src/vn/assets.js`; overwrite the PNG to swap the art, the
   voxel portrait is the fallback if the file is missing) → "...일어났다. 나머지는 다음 차례에 처리하지." → click / tap / Enter →
-  fade to dark, `다음 업데이트를 기다려 주세요` + one `타이틀로 돌아가기` button (the VN first shows a nameless inner-monologue line about the illustration looking AI-made, then 오로팜's line) → `twrpg:return-title` (cancelable); by default
-  it clears the 2D save (`SAVE_KEYS`) and reloads to the title. `twrpg:vn-ready` still fires when the line ends
+  fade to dark, `다음 업데이트를 기다려 주세요` + a `바로 가기` row (`마을` / `마왕성` / `보스전` / `길건너기`, keys 1–4; `JUMPS` in `vn/index.js`) + a `타이틀로 돌아가기` button (the VN first shows a nameless inner-monologue line about the illustration looking AI-made, then 오로팜's line) → `twrpg:return-title` (cancelable); by default
+  it clears the 2D save (`SAVE_KEYS`) and reloads to the title, or to the shortcut's query (`detail.target`): `?start=village` (fresh
+  village), `?start=castle` (castle entrance, all 8 Act 1 items in the bag, nothing worn; `Game.warpStart` in `game.js`, read and
+  stripped from the URL in `main.js`), `?boss3d=1`, `?crossy=1`. A full page load, so every scene starts clean. `twrpg:vn-ready` still fires when the line ends
   (`detail.cutoff = true`). The VN's 3-turn main scene, the chemical-girl route and 중현 are not wired in.
 - **Temporary shortcut:** in the castle throne room (rows 1–8) the 2D HUD shows `▶ 길건너 친구들 C` (tap/click or C) →
   `Game.launchCrossyShortcut()` parks the 2D scene and starts `src/crossy/` with `getExportableGameState()`. Marked

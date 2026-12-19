@@ -15,7 +15,7 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 7. **Act 3.5 exception (`src/crossy/`, `src/vn/`):** the road-crossing minigame and the visual-novel entry after the boss fight are also genre breaks with their own full-screen overlays (Three.js voxel scene / canvas VN, own fonts, alpha). Same isolation as rule 6: no imports from the 2D modules or `src/boss3d/`; data comes in through `startCrossy(opts)` / `startVN(opts)` and leaves through `twrpg:vn-ready`. Each scene disposes itself before handing off.
 
 ## Architecture
-- `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback) + Three.js importmap (jsdelivr `three@0.187.0`); `?boss3d=1` loads `src/boss3d/index.js` instead of `src/main.js` (`?crossy=1` / `?vn=1` load those scenes directly)
+- `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback) + Three.js importmap (jsdelivr `three@0.187.0`); `?boss3d=1` loads `src/boss3d/index.js` instead of `src/main.js` (`?crossy=1` / `?vn=1` load those scenes directly; `?start=village|castle` starts the 2D game fresh at that point)
 - `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing, fade overlay
 - `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules (plain set = useless in Act 2), projectiles, ground items (drop / pick up), Act 2 hazards (slime fight wiring, falling rocks, spikes, noise → sleeping guard), demon king → ending
 - `src/slimes.js` — Field slime AI (hop/chase, wind-up, lunge, hurt, panic, stun, dead), arena-bounded movement

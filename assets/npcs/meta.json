@@ -253,21 +253,26 @@
       ],
       "tight_size": [
         36,
-        43
+        48
       ],
       "cell_offset": [
         6,
-        5
+        0
       ],
-      "color_count": 7,
+      "color_count": 12,
       "palette": [
-        "#14121c",
-        "#2f2c35",
-        "#4e474a",
-        "#7b6e5b",
-        "#471922",
-        "#79272c",
-        "#ec2a34"
+        "#0f0e18",
+        "#1e2130",
+        "#2a2630",
+        "#363c54",
+        "#6b7194",
+        "#8466c4",
+        "#4a1418",
+        "#8a2a24",
+        "#ff8a2a",
+        "#ffd06a",
+        "#ff9a3c",
+        "#9a7440"
       ],
       "individual_file": "individual/demonlord.png"
     }

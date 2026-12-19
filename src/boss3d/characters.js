@@ -147,6 +147,12 @@ export function makeMaterials(tex) {
     color: 0x8c8378, metalness: 0, roughness: 1, map: tex.clothHero.map, normalMap: tex.clothHero.normalMap,
     roughnessMap: tex.clothHero.roughnessMap, side: THREE.DoubleSide, alphaTest: 0.5,
   });
+  // Hero outfit, matching the 2D sprite: white tee, sky-blue shorts, bare skin, black hair.
+  m.tee = new THREE.MeshStandardMaterial({ color: 0xf1f1ec, metalness: 0, roughness: 0.92, normalMap: tex.clothHero.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
+  m.shorts = new THREE.MeshStandardMaterial({ color: 0x7fc0ea, metalness: 0, roughness: 0.9, normalMap: tex.clothHero.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), side: THREE.DoubleSide });
+  m.skin = new THREE.MeshStandardMaterial({ color: 0xe8b28c, metalness: 0, roughness: 0.68 });
+  m.hair = new THREE.MeshStandardMaterial({ color: 0x1e1c28, metalness: 0, roughness: 0.6 });
+  m.heroEye = new THREE.MeshBasicMaterial({ color: 0x15131c });
   m.grip = new THREE.MeshStandardMaterial({ color: 0x1c1512, roughness: 0.85, metalness: 0 });
   m.heroBlade = new THREE.MeshStandardMaterial({ color: 0xd6dae0, metalness: 0.9, roughness: 0.26, emissive: 0x15181d, roughnessMap: tex.metal.roughnessMap, normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.15, 0.15) });
   m.bossBlade = new THREE.MeshStandardMaterial({
@@ -170,74 +176,68 @@ export function buildHero(mat) {
   const j = rig.j;
   const S = HERO_SPEC;
 
-  // Hips: belt + short skirt of padded tassets.
-  j.hips.add(lathe([[0.17, 0.08], [0.19, 0.0], [0.24, -0.2], [0.25, -0.24]], mat.woolSolid, { sx: 1.05, sz: 0.85 }));
-  const belt = mesh(new THREE.TorusGeometry(0.17, 0.022, 6, 24), mat.leather);
-  belt.rotation.x = Math.PI / 2;
-  belt.scale.set(1.08, 0.86, 1);
-  belt.position.y = 0.06;
-  j.hips.add(belt);
-  const buckle = box(0.05, 0.045, 0.02, mat.gold);
-  buckle.position.set(0, 0.06, 0.16);
-  j.hips.add(buckle);
-  // Waist and chest: gambeson with a steel breastplate on top.
-  j.spine.add(limb(0.22, 0.16, 0.165, mat.woolSolid, { y0: -0.22, sx: 1.1, sz: 0.85 }));
-  j.chest.add(lathe([[0.15, -0.02], [0.19, 0.1], [0.205, 0.2], [0.185, 0.28], [0.12, 0.33], [0.06, 0.34]], mat.woolSolid, { sx: 1.12, sz: 0.82 }));
-  j.chest.add(lathe([[0.15, 0.02], [0.2, 0.12], [0.212, 0.21], [0.19, 0.28], [0.13, 0.32]], mat.steel, { sx: 1.1, sz: 0.86, phiStart: -Math.PI / 2 + 0.25, phiLength: Math.PI - 0.5 }));
-  const gorget = lathe([[0.09, 0.0], [0.11, 0.04], [0.1, 0.09]], mat.steel, { y: 0.3 });
-  j.chest.add(gorget);
-  // Head: hood over a dark void where the face would be.
-  const face = sphere(0.1, mat.voidFace, { sy: 1.15, sz: 0.9 });
-  face.position.set(0, 0.11, 0.02);
-  j.head.add(face);
-  const hood = lathe([[0.12, -0.06], [0.145, 0.04], [0.15, 0.12], [0.13, 0.2], [0.08, 0.26], [0.0, 0.28]], mat.wool, { sx: 1.02, sz: 1.12, phiStart: Math.PI * 0.18, phiLength: Math.PI * 1.64 });
-  hood.position.z = -0.01;
-  j.head.add(hood);
-  const hoodTail = cone(0.07, 0.22, mat.wool, 10);
-  hoodTail.rotation.x = -2.2;
-  hoodTail.position.set(0, 0.16, -0.12);
-  j.head.add(hoodTail);
-  const cowl = lathe([[0.2, -0.04], [0.16, 0.02], [0.12, 0.08]], mat.wool, { y: 0.29, sx: 1.1, sz: 1.0 });
-  j.chest.add(cowl);
+  // Same look as the 2D hero: white tee, sky-blue shorts, bare arms, legs and feet, messy black hair.
+  // Only meshes and colours changed; every joint, the sword and its sockets are the same as before.
+  // Hips: shorts waist and seat.
+  j.hips.add(lathe([[0.15, 0.1], [0.165, 0.02], [0.172, -0.06], [0.165, -0.1]], mat.shorts, { sx: 1.05, sz: 0.88 }));
+  // Waist and chest: a loose white tee.
+  j.spine.add(limb(0.22, 0.165, 0.19, mat.tee, { y0: -0.22, sx: 1.1, sz: 0.9 }));
+  j.chest.add(lathe([[0.17, -0.04], [0.19, 0.08], [0.2, 0.2], [0.185, 0.27], [0.12, 0.31], [0.07, 0.315]], mat.tee, { sx: 1.12, sz: 0.82 }));
+  // Neck and head.
+  const neck = limb(0.1, 0.045, 0.05, mat.skin, { y0: -0.36 });
+  j.chest.add(neck);
+  const head = sphere(0.105, mat.skin, { sy: 1.12, sz: 1.0 });
+  head.position.set(0, 0.11, 0.01);
+  j.head.add(head);
+  for (const sx of [-1, 1]) {
+    const eye = sphere(0.014, mat.heroEye, { sy: 1.5, seg: 8 });
+    eye.position.set(sx * 0.038, 0.115, 0.098);
+    j.head.add(eye);
+    const ear = sphere(0.022, mat.skin, { sx: 0.6, sz: 0.9, seg: 8 });
+    ear.position.set(sx * 0.103, 0.1, 0.0);
+    j.head.add(ear);
+  }
+  // Hair: a cap over the crown and back, plus a few spiky tufts and a fringe.
+  const hair = dome(0.118, mat.hair, { theta: Math.PI * 0.56 });
+  hair.scale.set(1.02, 1.05, 1.06);
+  hair.position.set(0, 0.125, -0.008);
+  j.head.add(hair);
+  const back = sphere(0.108, mat.hair, { sy: 0.9, sz: 0.85 });
+  back.position.set(0, 0.1, -0.035);
+  j.head.add(back);
+  const tufts = [[-0.07, 0.2, 0.05, 0.6, 0.4], [0.0, 0.235, 0.02, 0.15, 0.2], [0.07, 0.2, 0.05, -0.6, 0.4], [-0.05, 0.22, -0.06, 0.5, -0.5], [0.05, 0.22, -0.06, -0.5, -0.5], [0, 0.17, -0.11, 0, -1.2]];
+  for (const [x, y, z, rz, rx] of tufts) {
+    const tf = cone(0.04, 0.09, mat.hair, 6);
+    tf.position.set(x, y, z);
+    tf.rotation.set(rx, 0, rz);
+    j.head.add(tf);
+  }
+  const fringe = box(0.17, 0.045, 0.05, mat.hair);
+  fringe.position.set(0, 0.185, 0.085);
+  fringe.rotation.x = 0.35;
+  j.head.add(fringe);
 
-  // Arms.
-  const pauldronL = dome(0.11, mat.steel);
-  pauldronL.scale.set(1.0, 0.8, 1.1);
-  pauldronL.position.set(0.03, -0.02, 0);
-  pauldronL.rotation.z = -0.35;
-  j.uArmL.add(pauldronL);
-  const pauldronL2 = dome(0.1, mat.steel);
-  pauldronL2.scale.set(0.95, 0.6, 1.0);
-  pauldronL2.position.set(0.04, -0.07, 0);
-  pauldronL2.rotation.z = -0.5;
-  j.uArmL.add(pauldronL2);
-  const pauldronR = dome(0.095, mat.leather);
-  pauldronR.scale.set(1, 0.75, 1.05);
-  pauldronR.position.set(-0.02, -0.02, 0);
-  pauldronR.rotation.z = 0.3;
-  j.uArmR.add(pauldronR);
+  // Arms: short tee sleeves, bare forearms and hands.
   for (const side of ['L', 'R']) {
-    j['uArm' + side].add(limb(S.uArm, 0.058, 0.05, mat.woolSolid));
-    j['fArm' + side].add(limb(0.13, 0.045, 0.04, mat.woolSolid));
-    j['fArm' + side].add(limb(0.15, 0.05, 0.043, mat.steel, { y0: 0.1 }));
-    const elbow = sphere(0.045, mat.steel);
+    j['uArm' + side].add(limb(0.12, 0.075, 0.068, mat.tee, { y0: -0.02 }));
+    j['uArm' + side].add(limb(S.uArm, 0.05, 0.044, mat.skin));
+    const elbow = sphere(0.043, mat.skin);
     j['fArm' + side].add(elbow);
-    const glove = box(0.07, 0.1, 0.085, mat.leather);
-    glove.position.y = -0.045;
-    j['hand' + side].add(glove);
-    const cuff = lathe([[0.04, 0.0], [0.055, 0.04]], mat.leather, { y: -0.01, segs: 14 });
-    j['hand' + side].add(cuff);
-    // Legs: trousers, knee cop, tall boots.
-    j['thigh' + side].add(limb(S.thigh, 0.085, 0.066, mat.woolSolid, { sz: 1.05 }));
-    const knee = sphere(0.055, mat.steel, { sz: 0.8 });
-    knee.position.set(0, 0.0, 0.035);
+    j['fArm' + side].add(limb(S.fArm - 0.02, 0.043, 0.036, mat.skin));
+    const hand = box(0.06, 0.09, 0.075, mat.skin);
+    hand.position.y = -0.045;
+    j['hand' + side].add(hand);
+    // Legs: shorts leg openings over bare thighs, bare shins and feet.
+    j['thigh' + side].add(limb(0.2, 0.098, 0.09, mat.shorts, { y0: -0.03, sz: 1.05 }));
+    j['thigh' + side].add(limb(S.thigh, 0.075, 0.058, mat.skin, { sz: 1.05 }));
+    const knee = sphere(0.056, mat.skin, { sz: 0.9 });
     j['shin' + side].add(knee);
-    j['shin' + side].add(limb(S.shin - 0.06, 0.062, 0.05, mat.leather, { y0: 0.06 }));
-    const boot = box(0.085, 0.07, 0.2, mat.leather);
-    boot.position.set(0, -0.03, 0.05);
-    j['foot' + side].add(boot);
-    const toe = sphere(0.043, mat.leather, { sx: 1, sy: 0.8, sz: 1.2 });
-    toe.position.set(0, -0.035, 0.14);
+    j['shin' + side].add(limb(S.shin, 0.055, 0.04, mat.skin));
+    const foot = box(0.075, 0.05, 0.18, mat.skin);
+    foot.position.set(0, -0.04, 0.05);
+    j['foot' + side].add(foot);
+    const toe = sphere(0.04, mat.skin, { sx: 1, sy: 0.65, sz: 1.1 });
+    toe.position.set(0, -0.045, 0.13);
     j['foot' + side].add(toe);
   }
 
@@ -260,30 +260,12 @@ export function buildHero(mat) {
   rig.gripL.position.set(0, 0, -0.1);
   const sockets = addSockets(w, 0.12, 0.09 + L);
 
-  // Short tattered mantle over the shoulders.
-  const anchors = (i, out) => {
-    const t = i / 6;
-    out.set(-0.2 + t * 0.4, 0.31 - Math.abs(t - 0.5) * 0.06, -0.13 - (1 - Math.abs(t - 0.5) * 2) * 0.02);
-    j.chest.localToWorld(out);
-  };
-  const cols = [
-    { j: j.chest, o: new THREE.Vector3(0, 0.16, -0.02), r: 0.23 },
-    { j: j.spine, o: new THREE.Vector3(0, 0.08, 0), r: 0.21 },
-    { j: j.hips, o: new THREE.Vector3(0, -0.06, -0.02), r: 0.23 },
-    { j: j.thighL, o: new THREE.Vector3(0, -0.22, 0), r: 0.11 },
-    { j: j.thighR, o: new THREE.Vector3(0, -0.22, 0), r: 0.11 },
-  ].map((c) => ({ ...c, c: new THREE.Vector3() }));
-  const colliders = () => {
-    for (const c of cols) c.c.copy(c.o).applyMatrix4(c.j.matrixWorld);
-    return cols;
-  };
   const clips = compileClips(HERO_CLIPS, HERO_STANCE, HERO_SPEC);
   const anim = new PoseAnimator(rig, clips, HERO_GAIT);
   anim.play('Idle', { fade: 0 });
   anim.update(0);
-  const cloth = new Cloth({ nx: 7, ny: 11, width: 0.42, length: 0.92, material: mat.scarf, anchors, colliders, drag: 0.975, wind: 0.6 });
-
-  return { rig, anim, cloth, sockets, height: 1.8, radius: 0.38 };
+  // No mantle: a tee and shorts have nothing to flap.
+  return { rig, anim, cloth: null, sockets, height: 1.8, radius: 0.38 };
 }
 
 // ------------------------------------------------------------------ demon king

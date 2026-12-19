@@ -666,7 +666,7 @@ export class Player {
     // Rolling or backstepping always dodges AoE runes & shockwave rings;
     // Normal difficulty adds extra grace time right after the roll ends.
     const diff = g.diffCfg;
-    const isAoe = hit.source === 'rune' || hit.source === 'ring';
+    const isAoe = hit.source === 'rune' || hit.source === 'ring' || hit.source === 'fire';
     if (isAoe) {
       const grace = diff && diff.aoeRollGrace > 0 ? diff.aoeRollGrace : 0;
       if (this.state === 'roll' || this.state === 'backstep' || (grace > 0 && this.time - this.lastRollEnd <= grace)) {
