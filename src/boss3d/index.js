@@ -140,10 +140,11 @@ async function boot(opts) {
     clothBoss: clothSet(quality === 'high' ? 512 : 256, 0.3, 133),
     bladeRunes: bladeRuneTex(),
   };
-  // Viewer lab: a less torn, heavier cape cloth (see lab.js).
-  if (LAB) tex.clothBossLab = clothSet(quality === 'high' ? 512 : 256, 0.12, 133);
+  // Viewer lab: a brighter, less torn, heavier burgundy cape with worn gold trim (see lab.js).
+  if (LAB) tex.clothBossLab = clothSet(quality === 'high' ? 512 : 256, 0.12, 133, { bright: 2.35, goldTrim: true });
   const mat = makeMaterials(tex);
   const env = buildEnvironment(scene, renderer, { quality, metalNormal: tex.metal.normalMap });
+  env.sealScale = LAB ? 0.45 : 1;
   // The way back out, behind where the hero walked in (player spawn is z = -8.5).
   const portal = new Portal(scene, new THREE.Vector3(0, 0, -11.6), new THREE.Vector3(0, 0, 0));
 
@@ -158,7 +159,7 @@ async function boot(opts) {
   const fx = new FX(scene, env.dotTex, quality);
   const input = new Input3D(host);
   const cam = new SoulsCamera(camera, env.pillars);
-  const { composer, film } = buildComposer(renderer, scene, camera, quality);
+  const { composer, bloom, film } = buildComposer(renderer, scene, camera, quality, { halfBloom: LAB });
   const fontsReady = loadHudFonts();
 
   // ---------------------------------------------------------------- game object
@@ -504,6 +505,9 @@ async function boot(opts) {
     renderer.setSize(cssW, cssH, false);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(cssW, cssH);
+    if (LAB && bloom) {
+      bloom.setSize(Math.max(1, Math.floor(cssW * pixelRatio * 0.5)), Math.max(1, Math.floor(cssH * pixelRatio * 0.5)));
+    }
     camera.aspect = cssW / cssH;
     camera.updateProjectionMatrix();
     env.setPixelRatio(pixelRatio);
@@ -565,17 +569,16 @@ async function boot(opts) {
   // Only with ?view=1 (LAB). Glow order: eyes > horn veins / seams > core, every part swelling a
   // little into each strike of the clip being shown, more in phase 2; the blade carries embers
   // and a heat halo (dark fire on top in phase 2).
-  const LAB_EYE = new THREE.Color(9, 1.0, 0.3);
-  // A soft additive halo in front of each eye slit, so the eyes stay the hottest point on him
-  // even where bloom flattens the HDR values (head joint, not the eye mesh: that one is baked).
+  const LAB_EYE = new THREE.Color(6.2, 0.72, 0.18);
+  // A tight, slit-shaped additive halo in front of each eye slit (head joint, not the baked eye mesh).
   let labEyeHalo = null;
   if (LAB && bossActor.rig && bossActor.rig.j && bossActor.rig.j.head) {
     labEyeHalo = [-1, 1].map((sx) => {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({
         map: env.dotTex, color: 0xff5010, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
       }));
-      sp.position.set(sx * 0.066, 0.176, 0.212);
-      sp.scale.setScalar(0.15);
+      sp.position.set(sx * 0.062, 0.175, 0.214);
+      sp.scale.set(0.088, 0.042, 1);
       sp.renderOrder = 3;
       bossActor.rig.j.head.add(sp);
       return sp;
@@ -603,10 +606,11 @@ async function boot(opts) {
       mat.hornVein.color.setRGB(1.1 * h, 0.24 * h, 0.07 * h);
     }
     if (labEyeHalo) {
-      const e = (0.92 + 0.08 * Math.sin(t * 5.3)) * (1 + 0.45 * a) * (1 + 0.25 * p2);
+      const e = (0.92 + 0.08 * Math.sin(t * 5.3)) * (1 + 0.35 * a) * (1 + 0.2 * p2);
+      const sc = 1 + 0.18 * a + 0.08 * p2;
       for (const sp of labEyeHalo) {
-        sp.material.color.setRGB(1.5 * e, 0.32 * e, 0.09 * e);
-        sp.scale.setScalar(0.15 * (1 + 0.25 * a + 0.1 * p2));
+        sp.material.color.setRGB(0.78 * e, 0.18 * e, 0.05 * e);
+        sp.scale.set(0.088 * sc, 0.042 * sc, 1);
       }
     }
     const rk = (1 + 0.6 * a) * (1 + 0.4 * p2);

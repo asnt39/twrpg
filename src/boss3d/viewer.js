@@ -34,6 +34,15 @@ export function createViewer(ctx) {
   let clipFlags = {};
   const _va = new THREE.Vector3();
   const _vb = new THREE.Vector3();
+  const _vc = new THREE.Vector3();
+  const _vd = new THREE.Vector3();
+  const _prevTip = new THREE.Vector3();
+  const _tipDelta = new THREE.Vector3();
+  const _extraGoal = new THREE.Vector3();
+  const _fwd = new THREE.Vector3(0, 0, 1);
+  const _col = new THREE.Color();
+  let hasPrevTip = false;
+  let capeBillow = 0.45;
 
   const v = { yaw: 0.75, pitch: 0.1, dist: 9.5, tx: 0, ty: 1.95, tz: 0 };
   const goal = { ...v };
@@ -48,10 +57,12 @@ export function createViewer(ctx) {
   const FADE_IN = LAB ? 0.32 : 0.2;
 
   // A light that rides on the camera plus a flat fill, so the armour can be inspected
-  // without the arena's moonlight hiding half of it.
-  const key = new THREE.DirectionalLight(0xfff1e0, 2.4);
-  const fill = new THREE.HemisphereLight(0xffffff, 0x404858, 1.1);
+  // without the arena's moonlight hiding half of it. Lab adds a cool back rim to separate dark steel.
+  const key = new THREE.DirectionalLight(0xfff1e0, LAB ? 2.0 : 2.4);
+  const fill = new THREE.HemisphereLight(0xffffff, 0x404858, LAB ? 0.85 : 1.1);
+  const rimKey = LAB ? new THREE.DirectionalLight(0x88b4ff, 1.85) : null;
   scene.add(key, key.target, fill);
+  if (rimKey) scene.add(rimKey, rimKey.target);
 
   const script = { pos: new THREE.Vector3(), target: new THREE.Vector3(), k: 40 };
   cam.script = script;
@@ -71,9 +82,12 @@ export function createViewer(ctx) {
     hold = 0;
     resting = false;
     clipFlags = {};
+    hasPrevTip = false;
+    capeBillow = 0.45;
     if (fx) {
       fx.bossTrail.emitting = false;
       fx.bossTrailDark.emitting = false;
+      if (LAB) fx.clearAll();
     }
     bossActor.play(name, { fade: FADE_IN, restart: true });
   }
@@ -81,6 +95,7 @@ export function createViewer(ctx) {
   function apply() {
     key.visible = st.light;
     fill.visible = st.light;
+    if (rimKey) rimKey.visible = st.light;
     if (bossActor.cloth) bossActor.cloth.mesh.visible = st.cape;
     heroActor.root.visible = st.hero;
     if (heroActor.cloth) heroActor.cloth.mesh.visible = st.hero;
@@ -238,8 +253,15 @@ export function createViewer(ctx) {
     const cp = Math.cos(v.pitch);
     script.target.set(v.tx, v.ty, v.tz);
     script.pos.set(v.tx + Math.sin(v.yaw) * cp * v.dist, v.ty + Math.sin(v.pitch) * v.dist, v.tz + Math.cos(v.yaw) * cp * v.dist);
-    key.position.copy(script.pos).add(new THREE.Vector3(2.5, 3.5, 0));
+    key.position.copy(script.pos).add(_vc.set(2.5, 3.5, 0));
     key.target.position.copy(script.target);
+    if (rimKey) {
+      _vc.subVectors(script.target, script.pos).setY(0);
+      if (_vc.lengthSq() < 1e-6) _vc.set(0, 0, -1);
+      _vc.normalize();
+      rimKey.position.set(script.target.x + _vc.x * 8 - _vc.z * 3.5, script.target.y + 4.5, script.target.z + _vc.z * 8 + _vc.x * 3.5);
+      rimKey.target.position.copy(script.target);
+    }
 
     ph += ((st.phase2 ? 1 : 0) - ph) * damp(3, dt);
     env.phase = ph;
@@ -248,65 +270,207 @@ export function createViewer(ctx) {
     if (sdt > 0) {
       bossActor.update(sdt);
       heroActor.update(sdt);
-      // Preview combat VFX for the new lab motions so timing & weight read clearly.
+      const tip = bossActor.sockets.tip.getWorldPosition(_vb);
+      const base = bossActor.sockets.base.getWorldPosition(_va);
+      if (LAB && bossActor.cloth && bossActor.cloth.cape) {
+        const cape = bossActor.cloth.cape;
+        let tipSpd = 0;
+        if (hasPrevTip) {
+          _tipDelta.subVectors(tip, _prevTip);
+          tipSpd = Math.min(28, _tipDelta.length() / Math.max(1e-4, sdt));
+          _extraGoal.copy(_tipDelta).multiplyScalar(-0.22 / Math.max(1e-4, sdt));
+          const el = _extraGoal.length();
+          if (el > 4.5) _extraGoal.multiplyScalar(4.5 / el);
+        } else {
+          _extraGoal.set(0, 0, 0);
+        }
+        _prevTip.copy(tip);
+        hasPrevTip = true;
+        const wantBillow = resting || st.clip === 'Idle' ? 0.45 : 0.65 + Math.min(2.6, tipSpd * 0.12);
+        capeBillow += (wantBillow - capeBillow) * damp(7, sdt);
+        cape.billowMul = capeBillow;
+        cape.extraForce.lerp(_extraGoal, damp(8, sdt));
+      }
+      // Preview combat VFX so timing & weight read clearly inside the viewer.
       if (fx && !resting) {
         const ct = bossActor.time;
-        const tip = bossActor.sockets.tip.getWorldPosition(_vb);
-        const base = bossActor.sockets.base.getWorldPosition(_va);
+        const root = bossActor.root.position;
+        const yaw = bossActor.root.rotation.y;
+        _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+        _vc.set(tip.x, 0.05, tip.z); // tip projected to ground
         let trailOn = false;
-        if (st.clip === 'BlinkSlash') {
-          if (ct >= 0.42 && ct <= 0.68 && Math.random() < sdt * 28) {
-            fx.dustBurst(bossActor.root.position, 2, 1.4, 0.7, [0.16, 0.05, 0.22], 1.1);
-          }
-          if (!clipFlags.glint && ct >= 0.74) {
-            clipFlags.glint = true;
-            fx.flash(tip, 1.9, new THREE.Color(6, 0.6, 0.3), 0.32);
-            fx.flashLight(tip, 0xff2a10, 14, 0.4);
-            sfx.glint();
-          }
-          if (!clipFlags.swing && ct >= 0.92) {
-            clipFlags.swing = true;
-            sfx.swing(true, true);
-          }
-          trailOn = ct >= 0.90 && ct <= 1.16;
-        } else if (st.clip === 'DragSweep') {
-          if (ct >= 0.55 && ct <= 1.12) {
-            fx.bladeFire(base, tip, 90, sdt);
-            if (Math.random() < sdt * 32) {
-              const gPt = tip.clone();
-              gPt.y = 0.05;
-              fx.sparks.emit(gPt.x, gPt.y, gPt.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.3, 1.0);
-              fx.dustBurst(gPt, 2, 0.8, 0.45, [0.18, 0.06, 0.04], 0.5);
+        let trailDarkBoost = false;
+        if (LAB) {
+          if (st.clip === 'Combo') {
+            trailOn = (ct >= 1.0 && ct <= 1.26) || (ct >= 1.68 && ct <= 1.98) || (ct >= 2.36 && ct <= 2.76);
+            if (!clipFlags.c1 && ct >= 1.17) {
+              clipFlags.c1 = true;
+              fx.crack(_vc, 2.4);
+              fx.dustBurst(_vc, 16, 1.8, 0.7);
+              fx.ring(_vc, 4.2, 0.45, _col.setRGB(2.0, 0.5, 0.18));
+              fx.flashLight(_vc, 0xff7030, 18, 0.35);
             }
-          }
-          if (!clipFlags.swing && ct >= 1.08) {
-            clipFlags.swing = true;
-            sfx.swing(true, true);
-          }
-          if (!clipFlags.fan && ct >= 1.16) {
-            clipFlags.fan = true;
-            // Preview the unparryable fan of flames bursting forward.
-            for (let k = -3; k <= 3; k++) {
-              const ang = k * 0.22;
-              const fxD = Math.sin(ang);
-              const fzD = Math.cos(ang);
-              for (let r = 1; r <= 4; r++) {
-                const p = new THREE.Vector3(fxD * (1.8 + r * 1.45), 0.12, fzD * (1.8 + r * 1.45));
+          } else if (st.clip === 'Thrust') {
+            trailOn = ct >= 0.98 && ct <= 1.26;
+            if (!clipFlags.t1 && ct >= 1.08) {
+              clipFlags.t1 = true;
+              fx.flash(tip, 1.6, _col.setRGB(3.2, 1.4, 0.6), 0.16);
+              fx.parrySparks(tip, _fwd, false);
+            }
+          } else if (st.clip === 'Leap') {
+            if (!clipFlags.l0 && ct >= 0.52) {
+              clipFlags.l0 = true;
+              fx.dustBurst(root, 12, 1.4, 0.6);
+            }
+            trailOn = ct >= 1.28 && ct <= 1.52;
+            if (!clipFlags.l1 && ct >= 1.42) {
+              clipFlags.l1 = true;
+              fx.crack(_vc, 3.2);
+              fx.ring(_vc, 6.2, 0.55, _col.setRGB(2.4, 0.45, 0.15));
+              fx.dustBurst(_vc, 24, 2.4, 0.9);
+              fx.flashLight(_vc, 0xff6020, 26, 0.45);
+            }
+          } else if (st.clip === 'Wave') {
+            trailOn = (ct >= 0.46 && ct <= 0.70) || (ct >= 1.04 && ct <= 1.28);
+            if (!clipFlags.w1 && ct >= 0.58) {
+              clipFlags.w1 = true;
+              fx.flash(tip, 1.5, _col.setRGB(2.8, 0.35, 0.2), 0.2);
+              fx.flashLight(tip, 0xff3018, 18, 0.35);
+              for (let i = 0; i < 16; i++) {
+                const sp = 5 + Math.random() * 6;
+                fx.sparks.emit(tip.x, tip.y, tip.z, _fwd.x * sp + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2.5, _fwd.z * sp + (Math.random() - 0.5) * 3, 0.3 + Math.random() * 0.2, 1.0);
+              }
+            }
+            if (!clipFlags.w2 && ct >= 1.14) {
+              clipFlags.w2 = true;
+              fx.flash(tip, 1.5, _col.setRGB(2.8, 0.35, 0.2), 0.2);
+              fx.flashLight(tip, 0xff3018, 18, 0.35);
+              for (let i = 0; i < 16; i++) {
+                const sp = 5 + Math.random() * 6;
+                fx.sparks.emit(tip.x, tip.y, tip.z, _fwd.x * sp + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2.5, _fwd.z * sp + (Math.random() - 0.5) * 3, 0.3 + Math.random() * 0.2, 1.0);
+              }
+            }
+          } else if (st.clip === 'RuneSlam') {
+            if (!clipFlags.r1 && ct >= 0.76) {
+              clipFlags.r1 = true;
+              fx.crack(_vc, 2.8);
+              fx.dustBurst(_vc, 20, 2.0, 0.85);
+              fx.ring(_vc, 4.8, 0.5, _col.setRGB(2.4, 0.32, 0.14));
+              fx.flashLight(_vc, 0xff4018, 24, 0.42);
+            }
+            if (!clipFlags.r2 && ct >= 1.45) {
+              clipFlags.r2 = true;
+              _vd.set(root.x + _fwd.x * 3.8 - _fwd.z * 1.4, 0.05, root.z + _fwd.z * 3.8 + _fwd.x * 1.4);
+              fx.explode(_vd, 1.5);
+              _vd.set(root.x + _fwd.x * 3.8 + _fwd.z * 1.4, 0.05, root.z + _fwd.z * 3.8 - _fwd.x * 1.4);
+              fx.explode(_vd, 1.5);
+            }
+          } else if (st.clip === 'BlinkSlash') {
+            if (ct >= 0.42 && ct <= 0.72) fx.blinkGather(root, sdt);
+            if (!clipFlags.glint && ct >= 0.76) {
+              clipFlags.glint = true;
+              fx.crossGlint(tip);
+              sfx.glint();
+            }
+            if (!clipFlags.swing && ct >= 1.0) {
+              clipFlags.swing = true;
+              fx.flash(tip, 1.8, _col.setRGB(4.0, 0.5, 0.25), 0.18);
+              sfx.swing(true, true);
+            }
+            trailOn = ct >= 0.94 && ct <= 1.18;
+            trailDarkBoost = trailOn;
+          } else if (st.clip === 'DragSweep') {
+            if (ct >= 0.55 && ct <= 1.08) {
+              fx.bladeFire(base, tip, 95, sdt);
+              fx.floorScrape(_vc, _fwd, sdt);
+            }
+            if (!clipFlags.crack && ct >= 0.78) {
+              clipFlags.crack = true;
+              fx.crack(_vc, 2.2);
+            }
+            if (ct >= 1.14 && ct <= 1.44) {
+              const nFan = Math.max(1, Math.floor(28 * sdt + Math.random()));
+              for (let i = 0; i < nFan; i++) {
+                const ang = yaw + (Math.random() - 0.5) * 1.3;
+                const dist = 1.6 + Math.random() * 5.2;
                 fx.glow.emit({
-                  x: p.x, y: p.y, z: p.z, vx: fxD * 2.4, vy: 2.2 + Math.random() * 2.5, vz: fzD * 2.4,
-                  life: 0.55 + Math.random() * 0.35, s0: 0.48, s1: 0.08, r: 2.8, g: 0.35, b: 0.1, drag: 2.0,
+                  x: root.x + Math.sin(ang) * dist, y: 0.12, z: root.z + Math.cos(ang) * dist,
+                  vx: Math.sin(ang) * 2.8, vy: 2.0 + Math.random() * 2.6, vz: Math.cos(ang) * 2.8,
+                  life: 0.5 + Math.random() * 0.3, s0: 0.5, s1: 0.08, r: 2.8, g: 0.35, b: 0.1, drag: 2.0,
                 });
               }
             }
-            fx.ring(bossActor.root.position, 8.5, 0.55, new THREE.Color(2.6, 0.4, 0.1));
-            fx.flashLight(tip, 0xff4010, 26, 0.45);
-            env.flare = 1.1;
-            sfx.wave();
+            if (!clipFlags.fan && ct >= 1.18) {
+              clipFlags.fan = true;
+              fx.ring(root, 8.5, 0.55, _col.setRGB(2.6, 0.4, 0.1));
+              fx.flashLight(tip, 0xff4010, 26, 0.45);
+              env.flare = 1.1;
+              sfx.swing(true, true);
+              sfx.wave();
+            }
+            trailOn = ct >= 1.06 && ct <= 1.44;
+          } else if (st.clip === 'Roar') {
+            if (!clipFlags.roar && ct >= 0.75) {
+              clipFlags.roar = true;
+              fx.ring(root, 7.5, 0.7, _col.setRGB(2.6, 0.25, 0.12));
+              _vd.set(root.x, 2.0, root.z);
+              fx.flashLight(_vd, 0xff2810, 30, 0.6);
+              env.flare = 1.6;
+            }
           }
-          trailOn = ct >= 1.04 && ct <= 1.38;
+        } else {
+          if (st.clip === 'BlinkSlash') {
+            if (ct >= 0.42 && ct <= 0.68 && Math.random() < sdt * 28) {
+              fx.dustBurst(root, 2, 1.4, 0.7, [0.16, 0.05, 0.22], 1.1);
+            }
+            if (!clipFlags.glint && ct >= 0.74) {
+              clipFlags.glint = true;
+              fx.flash(tip, 1.9, new THREE.Color(6, 0.6, 0.3), 0.32);
+              fx.flashLight(tip, 0xff2a10, 14, 0.4);
+              sfx.glint();
+            }
+            if (!clipFlags.swing && ct >= 0.92) {
+              clipFlags.swing = true;
+              sfx.swing(true, true);
+            }
+            trailOn = ct >= 0.90 && ct <= 1.16;
+          } else if (st.clip === 'DragSweep') {
+            if (ct >= 0.55 && ct <= 1.12) {
+              fx.bladeFire(base, tip, 90, sdt);
+              if (Math.random() < sdt * 32) {
+                fx.sparks.emit(_vc.x, _vc.y, _vc.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.3, 1.0);
+                fx.dustBurst(_vc, 2, 0.8, 0.45, [0.18, 0.06, 0.04], 0.5);
+              }
+            }
+            if (!clipFlags.swing && ct >= 1.08) {
+              clipFlags.swing = true;
+              sfx.swing(true, true);
+            }
+            if (!clipFlags.fan && ct >= 1.16) {
+              clipFlags.fan = true;
+              for (let k = -3; k <= 3; k++) {
+                const ang = k * 0.22;
+                const fxD = Math.sin(ang);
+                const fzD = Math.cos(ang);
+                for (let r = 1; r <= 4; r++) {
+                  fx.glow.emit({
+                    x: fxD * (1.8 + r * 1.45), y: 0.12, z: fzD * (1.8 + r * 1.45),
+                    vx: fxD * 2.4, vy: 2.2 + Math.random() * 2.5, vz: fzD * 2.4,
+                    life: 0.55 + Math.random() * 0.35, s0: 0.48, s1: 0.08, r: 2.8, g: 0.35, b: 0.1, drag: 2.0,
+                  });
+                }
+              }
+              fx.ring(root, 8.5, 0.55, new THREE.Color(2.6, 0.4, 0.1));
+              fx.flashLight(tip, 0xff4010, 26, 0.45);
+              env.flare = 1.1;
+              sfx.wave();
+            }
+            trailOn = ct >= 1.04 && ct <= 1.38;
+          }
         }
         fx.bossTrail.emitting = trailOn;
         fx.bossTrailDark.emitting = trailOn;
+        fx.bossTrailDark.mat.uniforms.uInt.value = trailDarkBoost ? 1.15 : 0.72;
         if (trailOn) fx.bossSwingSparks(base, tip, st.clip === 'DragSweep' || st.phase2);
       }
       // One-shot clips replay after a short beat so there is always something to see.

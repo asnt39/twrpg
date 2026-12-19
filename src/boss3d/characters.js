@@ -11,7 +11,7 @@ import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeom
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import {
   HERO_SPEC, HERO_CLIPS, HERO_GAIT, HERO_STANCE,
-  BOSS_SPEC, BOSS_CLIPS, BOSS_GAIT, BOSS_STANCE,
+  BOSS_SPEC, BOSS_CLIPS, BOSS_CLIPS_LAB, BOSS_GAIT, BOSS_STANCE,
 } from './clips.js';
 
 function mesh(geo, mat) {
@@ -425,8 +425,30 @@ function labMaterials(mat, tex) {
   mat.bossCape.normalMap = cb.normalMap;
   mat.bossCape.roughnessMap = cb.roughnessMap;
   mat.bossCape.normalScale = new THREE.Vector2(1.5, 1.5);
-  mat.bossCape.color.set(0x962722);
+  mat.bossCape.color.set(0xb5342d);
   mat.bossCape.needsUpdate = true;
+  if (mat.tabard) {
+    mat.tabard.color.set(0xb03028);
+    mat.tabard.needsUpdate = true;
+  }
+  if (mat.bossBlade) {
+    mat.bossBlade.color.set(0x3b3e48);
+    mat.bossBlade.metalness = 0.94;
+    mat.bossBlade.roughness = 0.54;
+    mat.bossBlade.envMapIntensity = 1.55;
+    mat.bossBlade.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          float edgeRim = pow(1.0 - clamp(abs(dot(nonPerturbedNormal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
+          totalEmissiveRadiance += vec3(0.28, 0.31, 0.38) * edgeRim + vec3(0.22, 0.04, 0.03) * edgeRim * edgeRim;
+        }`,
+      );
+    };
+    mat.bossBlade.customProgramCacheKey = () => 'bossBladeLab';
+    mat.bossBlade.needsUpdate = true;
+  }
   // Inner layer: drawn from the same simulated sheet, pushed a few cm toward the body in the
   // vertex shader, so the cape has a visible thickness at its edges and a dark inside.
   const lin = new THREE.MeshStandardMaterial({
@@ -758,7 +780,7 @@ export function buildBoss(mat) {
   // ---------------------------------------------------------------- arms
   for (const side of ['L', 'R']) {
     const sx = side === 'L' ? 1 : -1;
-    const big = side === 'R' ? 1.14 : 0.94; // sword arm carries the heavier mantle
+    const big = side === 'R' ? (LAB ? 1.04 : 1.14) : 0.94; // sword arm carries the heavier mantle
     const ua = j['uArm' + side];
     // Pauldron: a cap and descending lames, open on the inner side, faceted.
     const out = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -786,8 +808,13 @@ export function buildBoss(mat) {
     const fins = side === 'R' ? [[0.34, 0.0], [0.26, 0.13], [0.18, 0.25]] : [[0.2, 0.05]];
     fins.forEach(([h, dz]) => {
       const f = plate([[-0.07, 0], [0.07, 0], [0.03, h * 0.6], [-0.03, h], [-0.06, h * 0.45]], A, { thick: 0.02 });
-      f.position.set(sx * 0.17 * big, 0.17 * big, -0.06 + dz * 0.5);
-      f.rotation.set(-0.35, sx * 0.5, -sx * 0.55, 'YXZ');
+      if (LAB) {
+        f.position.set(sx * 0.155 * big, 0.16 * big, -0.06 + dz * 0.45);
+        f.rotation.set(-0.28, sx * 0.45, -sx * 0.44, 'YXZ');
+      } else {
+        f.position.set(sx * 0.17 * big, 0.17 * big, -0.06 + dz * 0.5);
+        f.rotation.set(-0.35, sx * 0.5, -sx * 0.55, 'YXZ');
+      }
       ua.add(f);
     });
     // Upper arm: slim under the mantle so the shoulder line reads.
@@ -825,17 +852,20 @@ export function buildBoss(mat) {
 
     // ---------------------------------------------------------------- legs
     const th = j['thigh' + side];
-    th.add((limb(S.thigh, 0.165, 0.125, U, { sz: 1.05, seg: 8 })));
-    th.add(sphere(0.168, U, { sz: 1.05, seg: 14 }));
-    seam(seams, th, SEAM, 0.168, -0.04, { sz: 1.05, w: 0.05, heat: 0.9 });
-    const cuisse = plate([[-0.15, 0.0], [0.15, 0.0], [0.125, -0.58], [0, -0.7], [-0.125, -0.58]], A, { R: 0.182, thick: 0.022, vee: 0.3, flare: -0.07 });
-    cuisse.position.set(0, -0.05, 0.182);
+    th.add((limb(S.thigh, LAB ? 0.19 : 0.165, LAB ? 0.145 : 0.125, U, { sz: LAB ? 1.08 : 1.05, seg: 8 })));
+    th.add(sphere(LAB ? 0.192 : 0.168, U, { sz: LAB ? 1.08 : 1.05, seg: 14 }));
+    seam(seams, th, SEAM, LAB ? 0.19 : 0.168, -0.04, { sz: LAB ? 1.08 : 1.05, w: 0.05, heat: 0.9 });
+    const cw = LAB ? 0.175 : 0.15;
+    const cbw = LAB ? 0.145 : 0.125;
+    const cr = LAB ? 0.205 : 0.182;
+    const cuisse = plate([[-cw, 0.0], [cw, 0.0], [cbw, -0.58], [0, -0.7], [-cbw, -0.58]], A, { R: cr, thick: 0.022, vee: 0.3, flare: -0.07 });
+    cuisse.position.set(0, -0.05, cr);
     th.add(cuisse);
     studs(th, G, [[-0.1, -0.12, 0.165], [0.1, -0.12, 0.165], [-0.08, -0.4, 0.158], [0.08, -0.4, 0.158]]);
-    strap(th, mat.bossStrap || U, 0.15, -0.62, { sz: 1.05, w: 0.05, segs: 8 });
+    strap(th, mat.bossStrap || U, LAB ? 0.17 : 0.15, -0.62, { sz: LAB ? 1.08 : 1.05, w: 0.05, segs: 8 });
     for (let k = 0; k < 2; k++) {
       const tas = plate([[-0.16, 0.0], [0.16, 0.0], [0.15, -0.24], [0, -0.32], [-0.15, -0.24]], A, { R: 0.24, thick: 0.02, flare: 0.25 });
-      tas.position.set(sx * (0.11 + k * 0.02), 0.04 - k * 0.15, -0.01);
+      tas.position.set(sx * ((LAB ? 0.125 : 0.11) + k * (LAB ? 0.025 : 0.02)), 0.04 - k * 0.15, -0.01);
       tas.rotation.y = sx * Math.PI / 2;
       th.add(tas);
     }
@@ -848,25 +878,29 @@ export function buildBoss(mat) {
     kneeWing.position.set(0, 0.0, 0.13);
     sh.add(kneeWing);
     // Greave: V-ridged down the shin, ball at the knee.
-    sh.add(ridge(limb(S.shin - 0.03, 0.128, 0.082, A, { y0: 0.03, seg: 18 }), 0.6, 0.1, Infinity, 32));
-    sh.add(sphere(0.128, U, { seg: 14 }));
-    seam(seams, sh, SEAM, 0.124, 0.045, { w: 0.06, heat: 1 });
-    const shinGuard = plate([[-0.08, 0.0], [0.08, 0.0], [0.06, -0.52], [0, -0.6], [-0.06, -0.52]], A, { R: 0.134, thick: 0.025, vee: 0.35, flare: -0.06 });
-    shinGuard.position.set(0, -0.1, 0.134);
+    sh.add(ridge(limb(S.shin - 0.03, LAB ? 0.146 : 0.128, LAB ? 0.098 : 0.082, A, { y0: 0.03, seg: 18 }), 0.6, 0.1, Infinity, 32));
+    sh.add(sphere(LAB ? 0.142 : 0.128, U, { seg: 14 }));
+    seam(seams, sh, SEAM, LAB ? 0.138 : 0.124, 0.045, { w: 0.06, heat: 1 });
+    const sgw = LAB ? 0.098 : 0.08;
+    const sgb = LAB ? 0.074 : 0.06;
+    const sgr = LAB ? 0.152 : 0.134;
+    const shinGuard = plate([[-sgw, 0.0], [sgw, 0.0], [sgb, -0.52], [0, -0.6], [-sgb, -0.52]], A, { R: sgr, thick: 0.025, vee: 0.35, flare: -0.06 });
+    shinGuard.position.set(0, -0.1, sgr);
     shinGuard.rotation.x = 0.04;
     sh.add(shinGuard);
     studs(sh, G, [[-0.05, -0.2, 0.135], [0.05, -0.2, 0.135], [-0.035, -0.5, 0.14], [0.035, -0.5, 0.14]]);
-    strap(sh, mat.bossStrap || U, 0.105, -0.45, { w: 0.045, segs: 8 });
-    sh.add(shell([[0.09, 0.02], [0.125, -0.1]], A, { segs: 8, y: -S.shin + 0.14 }));
+    strap(sh, mat.bossStrap || U, LAB ? 0.12 : 0.105, -0.45, { w: 0.045, segs: 8 });
+    sh.add(shell([[LAB ? 0.106 : 0.09, 0.02], [LAB ? 0.142 : 0.125, -0.1]], A, { segs: 8, y: -S.shin + 0.14 }));
 
     // Sabaton: overlapping lames running down to a long iron point.
+    const fw = LAB ? 1.12 : 1;
     const ft = j['foot' + side];
     ft.add(sphere(0.09, U, { seg: 12 }));
-    const heel = creased(box(0.16, 0.1, 0.17, A));
+    const heel = creased(box(0.16 * fw, 0.1, 0.17, A));
     heel.position.set(0, -0.05, -0.02);
     ft.add(heel);
     for (let k = 0; k < 3; k++) {
-      const l = creased(box(0.155 - k * 0.012, 0.06, 0.1, A));
+      const l = creased(box((0.155 - k * 0.012) * fw, 0.06, 0.1, A));
       l.position.set(0, -0.05 - k * 0.012, 0.08 + k * 0.075);
       l.rotation.x = 0.28;
       ft.add(l);
@@ -876,7 +910,7 @@ export function buildBoss(mat) {
     toe.scale.set(1, 1, 0.55);
     toe.position.set(0, -0.08, 0.28);
     ft.add(toe);
-    const sole = box(0.15, 0.025, 0.42, U);
+    const sole = box(0.15 * fw, 0.025, 0.42, U);
     sole.position.set(0, -0.09, 0.1);
     ft.add(sole);
     const spur = spike(0.025, 0.12, A);
@@ -958,10 +992,11 @@ export function buildBoss(mat) {
     box3(j.hips, [0, -0.08, 0.0], [0.36, 0.24, 0.31]),
   ];
   // Half-spaces keeping the cape strictly behind the demon king's torso & legs.
+  const zBack = LAB ? -0.22 : -0.16;
   const planes = [
-    backPlane(j.chest, -0.16, -0.8, 0.75),
-    backPlane(j.spine, -0.16, -1.0, 0.55),
-    backPlane(j.hips, -0.16, -2.2, 0.45),
+    backPlane(j.chest, zBack, -0.8, 0.75),
+    backPlane(j.spine, zBack, -1.0, 0.55),
+    backPlane(j.hips, zBack, -2.2, 0.45),
   ];
   const caps = [];
   for (const sd of ['L', 'R']) {
@@ -970,8 +1005,8 @@ export function buildBoss(mat) {
     caps.push(cap(j['uArm' + sd], [0, 0.08, 0], j['fArm' + sd], [0, 0, 0], 0.22));
     // The mantle itself, so the cape drapes over it.
     const sx = sd === 'L' ? 1 : -1;
-    const big = sd === 'R' ? 1.14 : 0.94;
-    caps.push(cap(j['uArm' + sd], [sx * 0.08, 0.12 * big, 0], j['uArm' + sd], [sx * 0.12, -0.12 * big, 0], 0.27 * big));
+    const big = sd === 'R' ? (LAB ? 1.04 : 1.14) : 0.94;
+    caps.push(cap(j['uArm' + sd], [sx * 0.08, 0.12 * big, 0], j['uArm' + sd], [sx * 0.12, -0.12 * big, 0], (LAB ? 0.31 : 0.27) * big));
   }
   const _t = new THREE.Matrix4();
   const updateBodyColliders = () => {
@@ -999,7 +1034,7 @@ export function buildBoss(mat) {
     return capeAll;
   };
 
-  const clips = compileClips(BOSS_CLIPS, BOSS_STANCE, BOSS_SPEC);
+  const clips = compileClips(LAB ? BOSS_CLIPS_LAB : BOSS_CLIPS, BOSS_STANCE, BOSS_SPEC);
   const anim = new PoseAnimator(rig, clips, BOSS_GAIT);
   anim.breath = 1.4;
   anim.play('Idle', { fade: 0 });
@@ -1016,9 +1051,9 @@ export function buildBoss(mat) {
     const a = Math.abs(u);
     // A curve that wraps the shoulders: behind the collar in the middle, tucked under
     // the pauldron caps at the ends, so the top edge never reads as a flat board.
-    const pd = LAB ? 0.07 : 0.035; // lab: deeper pleats so heavy cloth hangs in vertical folds
+    const pd = LAB ? 0.065 : 0.035; // lab: deeper pleats so heavy cloth hangs in vertical folds
     const pleat = i % 2 === 0 ? -pd : pd;
-    o.set(u * 0.58, 0.5 + a * a * 0.12, -0.32 + a * a * 0.18 + pleat * (1 - a * 0.7));
+    o.set(u * 0.58, 0.5 + a * a * 0.12, (LAB ? -0.36 + a * a * 0.14 : -0.32 + a * a * 0.18) + pleat * (1 - a * 0.7));
     j.chest.localToWorld(o);
   };
   // A heavy fur roll along the pin line hides where the cloth starts.
@@ -1047,11 +1082,11 @@ export function buildBoss(mat) {
     tube.computeVertexNormals();
     j.chest.add(mesh(tube, mat.bossFur || mat.bossCape));
   }
-  // Lab (viewer): heavier wool. Denser grid and an extra solver pass on high quality, more weight
-  // toward the hem, more damping, a softer slower billow; the lining layer only on high quality.
+  // Lab (viewer): heavier wool with balanced grid/passes so close/rear views stay responsive;
+  // dynamic billow & swing inertia are driven by viewer.js via cloth.cape.
   const labHi = LAB && labCfg.quality === 'high';
   const capeOpts = LAB
-    ? { width: 1.72, ny: labHi ? 24 : 19, drag: 0.976, wind: 0.6, billow: 4.5, weight: 0.7, ripple: 0.62, rippleAmp: 0.7, iterations: labHi ? 4 : 3 }
+    ? { width: 1.72, ny: labHi ? 20 : 17, drag: 0.974, wind: 0.45, billow: 2.2, weight: 0.85, ripple: 0.58, rippleAmp: 0.65, iterations: 3 }
     : { width: 1.9, ny: 19, drag: 0.986, wind: 1.0, billow: 11 };
   const cape = new Cloth({ nx: NX, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders: capeColliders, backOnly: true, ...capeOpts });
   // Tabard: a crimson strip hanging from the belt in front.
@@ -1063,6 +1098,7 @@ export function buildBoss(mat) {
   };
   const tabard = new Cloth({ nx: TX, ny: 10, width: 0.34, length: 0.98, material: mat.tabard || mat.cape, anchors: tabAnchors, colliders, drag: 0.978, wind: 0.5, billow: 3 });
   const cloth = new ClothSet([cape, tabard]);
+  cloth.cape = cape;
   if (labHi && mat.bossCapeLining) {
     const lining = new THREE.Mesh(cape.geo, mat.bossCapeLining);
     lining.frustumCulled = false;

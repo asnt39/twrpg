@@ -577,6 +577,7 @@ export function buildEnvironment(scene, renderer, opts) {
     fogD: [0.026, 0.032],
   };
   env.flare = 0; // brief brightening (roar, explosions)
+  env.sealScale = 1;
 
   env.setPixelRatio = (px) => {
     for (const p of [embers, ash, ...env.braziers.map((b) => b.flame)]) p.material.uniforms.uPx.value = px;
@@ -626,7 +627,7 @@ export function buildEnvironment(scene, renderer, opts) {
     embers.material.uniforms.uColor.value.setRGB(3.0, 0.9 - k * 0.45, 0.25 - k * 0.12);
     ash.material.uniforms.uTime.value = time;
     // Seal glows when the demon king is angry.
-    const glow = k * (0.55 + 0.25 * Math.sin(time * 1.6)) + env.flare * 0.6;
+    const glow = (k * (0.55 + 0.25 * Math.sin(time * 1.6)) + env.flare * 0.6) * (env.sealScale ?? 1);
     env.sealGlow.material.color.setRGB(2.4 * glow, 0.18 * glow, 0.06 * glow);
   };
 

@@ -762,6 +762,81 @@ export class FX {
     if (p2 > 0.5) this.bladeFire(base, tip, (25 + 70 * charge) * p2, dt);
   }
 
+  // Viewer lab: inward-sucking dark violet wisps & smoke just before a blink vanish.
+  blinkGather(pos, dt) {
+    const n = Math.floor(42 * dt + Math.random());
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rad = 0.9 + Math.random() * 1.2;
+      const sx = pos.x + Math.cos(a) * rad;
+      const sy = 0.4 + Math.random() * 2.2;
+      const sz = pos.z + Math.sin(a) * rad;
+      const inv = 1 / Math.max(0.4, rad);
+      const sp = 3.2 + Math.random() * 2.4;
+      const vx = (pos.x - sx) * inv * sp;
+      const vy = (1.4 - sy) * inv * sp * 0.7;
+      const vz = (pos.z - sz) * inv * sp;
+      this.glow.emit({
+        x: sx, y: sy, z: sz, vx, vy, vz,
+        life: 0.28 + Math.random() * 0.16, s0: 0.14, s1: 0.03,
+        r: 1.5, g: 0.18, b: 2.3, drag: 1.1,
+      });
+      if (Math.random() < 0.45) {
+        this.dust.emit({
+          x: sx, y: sy, z: sz, vx: vx * 0.8, vy: vy * 0.8, vz: vz * 0.8,
+          life: 0.36 + Math.random() * 0.18, s0: 0.26, s1: 0.08,
+          r: 0.09, g: 0.03, b: 0.14, a: 0.65, drag: 1.2,
+        });
+      }
+    }
+  }
+
+  // Viewer lab: sharp red cross-shaped glint flare + radiating horizontal/vertical streaks.
+  crossGlint(pos) {
+    this.flash(pos, 2.2, _flashCol.setRGB(6, 0.55, 0.25), 0.28);
+    this.flashLight(pos, 0xff2410, 22, 0.38);
+    for (let i = 0; i < 20; i++) {
+      const horiz = i < 12;
+      const sign = i % 2 === 0 ? 1 : -1;
+      const sp = 4.5 + Math.random() * 7.5;
+      if (horiz) {
+        this.sparks.emit(pos.x, pos.y, pos.z, sign * sp, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.6, 0.16 + Math.random() * 0.14, 1.3);
+      } else {
+        this.sparks.emit(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 0.5, sign * sp * 0.8, (Math.random() - 0.5) * 0.5, 0.14 + Math.random() * 0.12, 1.3);
+      }
+    }
+  }
+
+  // Viewer lab: continuous spark stream, embers, and thin dark smoke from a blade dragging the floor.
+  floorScrape(pos, forward, dt) {
+    const fxD = forward ? forward.x : 0;
+    const fzD = forward ? forward.z : 1;
+    const n = Math.floor(65 * dt + Math.random());
+    for (let i = 0; i < n; i++) {
+      const back = -1.8 - Math.random() * 3.6;
+      const side = (Math.random() - 0.5) * 2.4;
+      const vx = fxD * back - fzD * side;
+      const vz = fzD * back + fxD * side;
+      this.sparks.emit(pos.x, 0.08, pos.z, vx, 1.2 + Math.random() * 2.8, vz, 0.22 + Math.random() * 0.2, 1.15);
+      if (Math.random() < 0.55) {
+        this.glow.emit({
+          x: pos.x + (Math.random() - 0.5) * 0.2, y: 0.08, z: pos.z + (Math.random() - 0.5) * 0.2,
+          vx: vx * 0.35, vy: 0.6 + Math.random() * 1.4, vz: vz * 0.35,
+          life: 0.32 + Math.random() * 0.24, s0: 0.18, s1: 0.04,
+          r: 2.6, g: 0.38, b: 0.1, drag: 1.8,
+        });
+      }
+      if (Math.random() < 0.35) {
+        this.dust.emit({
+          x: pos.x, y: 0.12, z: pos.z,
+          vx: vx * 0.2, vy: 0.5 + Math.random() * 0.8, vz: vz * 0.2,
+          life: 0.65 + Math.random() * 0.4, s0: 0.16, s1: 0.48,
+          r: 0.07, g: 0.04, b: 0.04, a: 0.45, drag: 1.5,
+        });
+      }
+    }
+  }
+
   // Embers & shadow flecks shed along the demon king's swinging blade.
   bossSwingSparks(base, tip, phase2 = false) {
     for (let i = 0; i < (phase2 ? 4 : 2); i++) {
