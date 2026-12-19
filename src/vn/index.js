@@ -17,6 +17,8 @@ const FONT = "'Gowun Dodum', 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Not
 const NAME_FONT = "'Jua', 'Gowun Dodum', 'Apple SD Gothic Neo', sans-serif";
 
 export const LINES = [
+  // who '' = inner monologue (no name tag).
+  { who: '', text: '(…이 AI티 나는 일러는 뭐지..? 나중에 누군가 새로 그려주길 기대해야겠는데..)' },
   { who: '오로팜', text: '...일어났다. 나머지는 다음 차례에 처리하지.' },
 ];
 const CUTOFF_TEXT = '다음 업데이트를 기다려 주세요';
@@ -396,18 +398,21 @@ async function boot(opts) {
       g.lineWidth = 1;
       rr(g, x + 6 * s, y + 6 * s, boxW - 12 * s, boxH - 12 * s, 17 * s);
       g.stroke();
-      g.font = `${Math.round(18 * s)}px ${NAME_FONT}`;
-      const nw = g.measureText(line.who).width + 34 * s;
-      const nh = 34 * s;
-      const nx = x + 26 * s;
-      const ny = y - nh * 0.55;
-      g.fillStyle = '#4a2a4f';
-      rr(g, nx, ny, nw, nh, nh / 2);
-      g.fill();
-      g.fillStyle = '#fff';
+      if (line.who) {
+        g.font = `${Math.round(18 * s)}px ${NAME_FONT}`;
+        const nw = g.measureText(line.who).width + 34 * s;
+        const nh = 34 * s;
+        const nx = x + 26 * s;
+        const ny = y - nh * 0.55;
+        g.fillStyle = '#4a2a4f';
+        rr(g, nx, ny, nw, nh, nh / 2);
+        g.fill();
+        g.fillStyle = '#fff';
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillText(line.who, nx + 17 * s, ny + nh / 2 + 1);
+      }
       g.textAlign = 'left';
-      g.textBaseline = 'middle';
-      g.fillText(line.who, nx + 17 * s, ny + nh / 2 + 1);
       const size = Math.round(21 * s);
       g.font = `${size}px ${FONT}`;
       g.fillStyle = '#3a2738';

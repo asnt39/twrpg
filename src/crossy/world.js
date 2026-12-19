@@ -11,54 +11,74 @@ export const VIEW_COLS = 18; // drawn columns either side
 const U = 16; // voxels per tile
 
 // type: grass | road | air | shoulder.  Road / air lanes carry traffic settings.
-export const ROWS = [
-  { r: -5, type: 'grass' },
-  { r: -4, type: 'grass' },
-  { r: -3, type: 'grass' },
-  { r: -2, type: 'grass' },
-  { r: -1, type: 'grass' },
-  { r: 0, type: 'grass', checkpoint: true },
-  { r: 1, type: 'grass' },
-  { r: 2, type: 'road', dir: 1, speed: 3.2, gap: [8.0, 13.5] },
-  { r: 3, type: 'road', dir: -1, speed: 4.2, gap: [7.2, 12.8] },
-  { r: 4, type: 'grass', checkpoint: true },
-  { r: 5, type: 'road', dir: 1, speed: 4.8, gap: [8.0, 14.2] },
-  { r: 6, type: 'air', dir: -1, speed: 15, every: [4.0, 5.8] },
-  { r: 7, type: 'road', dir: -1, speed: 3.6, gap: [7.2, 12.0] },
-  { r: 8, type: 'grass', checkpoint: true },
-  { r: 9, type: 'road', dir: 1, speed: 5.4, gap: [8.7, 15.0] },
-  { r: 10, type: 'road', dir: -1, speed: 4.4, gap: [7.2, 12.8] },
-  { r: 11, type: 'air', dir: 1, speed: 17, every: [3.8, 5.4] },
-  { r: 12, type: 'road', dir: 1, speed: 3.8, gap: [7.2, 12.0] },
-  { r: 13, type: 'grass', checkpoint: true },
-  { r: 14, type: 'air', dir: -1, speed: 16, every: [3.6, 5.2] },
-  { r: 15, type: 'road', dir: -1, speed: 6, gap: [9.4, 15.0] },
-  { r: 16, type: 'air', dir: 1, speed: 18, every: [3.8, 5.2] },
-  { r: 17, type: 'road', dir: 1, speed: 4.2, gap: [7.2, 12.0] },
-  { r: 18, type: 'grass', checkpoint: true },
-  { r: 19, type: 'road', dir: -1, speed: 5.0, gap: [8.4, 14.0] },
-  { r: 20, type: 'air', dir: 1, speed: 16, every: [3.8, 5.4] },
-  { r: 21, type: 'road', dir: 1, speed: 4.6, gap: [7.6, 13.0] },
-  { r: 22, type: 'road', dir: -1, speed: 5.8, gap: [9.0, 15.0] },
-  { r: 23, type: 'grass', checkpoint: true },
-  { r: 24, type: 'air', dir: -1, speed: 18, every: [3.6, 5.0] },
-  { r: 25, type: 'road', dir: 1, speed: 5.2, gap: [8.0, 13.6] },
-  { r: 26, type: 'shoulder', checkpoint: true },
-  { r: 27, type: 'shoulder' },
-  { r: 28, type: 'shoulder' },
-  { r: 29, type: 'shoulder' },
-  { r: 30, type: 'grass' },
-  { r: 31, type: 'grass' },
-];
+export const ROWS = buildRows();
+
+// Row layout, hand-tuned. Rows 0..13 are the original road; the river (rows 15-19, flowing,
+// crossed on lily pads that drift sideways) sits in the middle with a grass bank each side, then the
+// second half of the road, then the shoulder. Rows are numbered in order, so insert freely.
+function buildRows() {
+  const L = [];
+  const g = (o = {}) => L.push({ type: 'grass', ...o });
+  const road = (dir, speed, gap) => L.push({ type: 'road', dir, speed, gap });
+  const air = (dir, speed, every) => L.push({ type: 'air', dir, speed, every });
+  const river = (dir, speed, pads) => L.push({ type: 'river', dir, speed, pads });
+  for (let i = 0; i < 6; i++) g(i === 5 ? { checkpoint: true } : {}); // -5..0
+  g(); // 1
+  road(1, 3.2, [8.0, 13.5]); // 2
+  road(-1, 4.2, [7.2, 12.8]);
+  g({ checkpoint: true }); // 4
+  road(1, 4.8, [8.0, 14.2]);
+  air(-1, 15, [4.0, 5.8]);
+  road(-1, 3.6, [7.2, 12.0]);
+  g({ checkpoint: true }); // 8
+  road(1, 5.4, [8.7, 15.0]);
+  road(-1, 4.4, [7.2, 12.8]);
+  air(1, 17, [3.8, 5.4]);
+  road(1, 3.8, [7.2, 12.0]);
+  g({ checkpoint: true }); // 13
+  g({ checkpoint: true, bank: true }); // 14: river bank (arrival side)
+  river(1, 1.7, 10); // 15
+  river(-1, 2.3, 11);
+  river(1, 1.4, 10);
+  river(-1, 2.6, 11);
+  river(1, 1.9, 10); // 19
+  g({ checkpoint: true, bank: true }); // 20: far bank
+  air(-1, 16, [3.6, 5.2]); // 21
+  road(-1, 6, [9.4, 15.0]);
+  air(1, 18, [3.8, 5.2]);
+  road(1, 4.2, [7.2, 12.0]);
+  g({ checkpoint: true }); // 25
+  road(-1, 5.0, [8.4, 14.0]);
+  air(1, 16, [3.8, 5.4]);
+  road(1, 4.6, [7.6, 13.0]);
+  road(-1, 5.8, [9.0, 15.0]);
+  g({ checkpoint: true }); // 30
+  air(-1, 18, [3.6, 5.0]);
+  road(1, 5.2, [8.0, 13.6]);
+  road(-1, 4.8, [8.0, 13.0]); // 33
+  air(1, 17, [3.6, 5.0]);
+  road(1, 5.6, [8.4, 14.0]);
+  g({ checkpoint: true }); // 36
+  road(-1, 6.2, [9.0, 15.0]);
+  road(1, 5.0, [7.8, 13.0]); // 38
+  L.push({ type: 'shoulder', checkpoint: true });
+  for (let i = 0; i < 3; i++) L.push({ type: 'shoulder' });
+  g();
+  g();
+  return L.map((x, i) => ({ r: i - 5, ...x }));
+}
 export const FIRST_ROW = ROWS[0].r;
 export const LAST_ROW = ROWS[ROWS.length - 1].r;
 export const SHOULDER_ROW = ROWS.find((x) => x.type === 'shoulder').r;
 export const rowAt = (r) => ROWS.find((x) => x.r === r) || null;
+export const isWater = (row) => !!row && row.type === 'river';
 export const isLane = (row) => row && (row.type === 'road' || row.type === 'air');
 
 export const GRASS_Y = 0;
 export const ROAD_Y = -0.1;
 export const SHOULDER_Y = -0.06;
+export const WATER_Y = -0.32; // river surface, below the banks
+export const PAD_Y = -0.2; // top of a lily pad (where the hero stands)
 
 // Solid scenery inside the playable columns: "r,c" -> true. Trees and rocks block hops.
 export const blocked = new Set();
@@ -200,7 +220,8 @@ function decorateGrass(v, row, r) {
   // Keep the start tile, the checkpoint lane centre and the hero's straight line mostly open;
   // put trees in the playable area only where a detour exists.
   const playableTrees = {
-    '-3': [-4, 3], '-2': [5], '1': [-5, 4], '4': [-3, 5], '8': [-5, 2], '13': [4, -2], '18': [-4, 3], '23': [5, -3],
+    '-3': [-4, 3], '-2': [5], '1': [-5, 4], '4': [-3, 5], '8': [-5, 2], '13': [4, -2], '14': [-5, 4], '20': [5, -4],
+    '25': [-4, 3], '30': [5, -3], '36': [-3, 4],
   };
   for (let c = -VIEW_COLS; c <= VIEW_COLS; c++) {
     const out = Math.abs(c) > COLS;
@@ -228,6 +249,7 @@ function decorateGrass(v, row, r) {
     }
   }
   // Signs: warning before the first air lane and on the medians.
-  if (rr === 4 || rr === 13 || rr === 18 || rr === 23) signVox(v.at(COLS + 1, 0, -rr), 0, 0);
+  if (rr === 4 || rr === 13 || rr === 25 || rr === 30 || rr === 36) signVox(v.at(COLS + 1, 0, -rr), 0, 0);
+  if (rr === 14) signVox(v.at(COLS + 1, 0, -rr), 0, 0, 0x48a8ff); // water ahead
   if (rr === 1) signVox(v.at(-COLS - 1, 0, -rr), 0, 0, 0x48a8ff);
 }

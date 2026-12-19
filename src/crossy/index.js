@@ -11,9 +11,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { initMaterials } from './voxel.js';
-import { asphaltTex, concreteTex, brushedTex, blobTex, chevronTex, dotTex } from './textures.js';
+import { asphaltTex, concreteTex, brushedTex, blobTex, chevronTex, dotTex, waterTex } from './textures.js';
 import { heroModel, wandragonModel, orofamModel, helmModel, plateModel, itemProp } from './models.js';
-import { buildWorld, ROWS, rowAt, blocked, SHOULDER_ROW, SHOULDER_Y, COLS } from './world.js';
+import { buildWorld, ROWS, rowAt, blocked, SHOULDER_ROW, SHOULDER_Y, COLS, PAD_Y, WATER_Y } from './world.js';
+import { River } from './river.js';
 import { Traffic } from './traffic.js';
 import { Hero } from './hero.js';
 import { CrossyInput } from './input.js';
@@ -117,11 +118,12 @@ async function boot(opts) {
 
   // ---------------------------------------------------------------- content
   initMaterials();
-  const tex = { asphalt: asphaltTex(256), concrete: concreteTex(128), brushed: brushedTex(256), blob: blobTex(), chevron: chevronTex(), dot: dotTex() };
+  const tex = { asphalt: asphaltTex(256), concrete: concreteTex(128), brushed: brushedTex(256), blob: blobTex(), chevron: chevronTex(), dot: dotTex(), water: waterTex(256) };
   const world = buildWorld(scene, tex);
   const audio = new CrossyAudio(opts.audioCtx || null);
   const fx = new CrossyFX(scene, tex.dot, quality);
   const traffic = new Traffic(scene, tex, fx, audio);
+  const river = new River(scene, tex, fx, audio);
 
   const heroRoot = heroModel();
   scene.add(heroRoot);
@@ -287,6 +289,22 @@ async function boot(opts) {
   }
 
   // ---------------------------------------------------------------- death / respawn
+  // Fell in the river (or was swept off the edge): a splash, then he sinks.
+  function drownHero() {
+    if (hero.dead) return;
+    hero.dead = true;
+    hero.drown = true;
+    hero.ride = null;
+    hero.fling = null;
+    stats.deaths++;
+    deadT = 0;
+    shake = Math.max(shake, 0.12);
+    audio.splash();
+    const p = heroRoot.position;
+    fx.debris(p.x, WATER_Y + 0.1, p.z, 22, [0xdff6ff, 0x8fd3f5, 0xffffff, 0x4aa8e0], 0, 4.5);
+    fx.dust(p.x, WATER_Y, p.z, 6, [0.85, 0.95, 1]);
+  }
+
   function killHero(v) {
     if (hero.dead) return;
     hero.dead = true;
@@ -304,7 +322,7 @@ async function boot(opts) {
 
   function respawn() {
     // Nearest free tile on the checkpoint row to where he was.
-    let c = Math.max(-COLS, Math.min(COLS, hero.c));
+    let c = Math.round(Math.max(-COLS, Math.min(COLS, hero.c)));
     for (let k = 0; k < COLS * 2; k++) {
       const cand = [c + k, c - k];
       const ok = cand.find((x) => hero.canStand(x, checkpoint.r));
@@ -315,8 +333,10 @@ async function boot(opts) {
     }
     hero.reset(c, checkpoint.r);
     hero.fling = null;
+    hero.drown = false;
     hero.drop = 0.6;
     heroRoot.rotation.set(0, Math.PI, 0);
+    heroRoot.scale.set(1, 1, 1);
     fx.sparkle(c, 0.2, -checkpoint.r, 8, [1, 1, 1]);
   }
 
@@ -359,6 +379,7 @@ async function boot(opts) {
     hero.yawTarget = Math.atan2(ORO.x - hero.c, hero.r - ORO.r);
     yield 1.0;
     yield say(null, '[길가에 오로팜이 쓰러져 있다. 숨은 아직 붙어 있다.]');
+    yield say(null, '(…저게 아까 그 오로팜 맞아? 아까는 분명 덩치 큰 3D 마왕이었는데. 지금은 네모네모한 도트 아가씨가 누워 있네.)');
     openItems();
   }
 
@@ -638,6 +659,9 @@ async function boot(opts) {
     updateDialog(dt, confirm && phase !== 'items');
     runDirector(dt);
 
+    // ---- river drifts first so the hero lands on where the pads are now
+    river.update(wdt, time);
+
     // ---- hero
     traffic.hero = { x: hero.x, row: hero.row };
     if (!hero.dead) {
@@ -647,10 +671,23 @@ async function boot(opts) {
           else audio.hop();
         },
         onLand: (fromDrop) => {
-          if (fromDrop) audio.drop();
+          const wet = rowAt(hero.r) && rowAt(hero.r).type === 'river';
+          if (wet) {
+            // Landing in the river: a pad under him carries him, open water drowns him.
+            const pad = river.padAt(hero.r, hero.c);
+            if (pad) {
+              hero.ride = pad;
+              hero.off = hero.c - pad.x;
+              audio.plop();
+              fx.sparkle(hero.c, PAD_Y + 0.05, -hero.r, 5, [0.8, 0.95, 1]);
+            } else {
+              drownHero();
+              return;
+            }
+          } else if (fromDrop) audio.drop();
           else audio.land();
           const p = heroRoot.position;
-          fx.dust(p.x, p.y, p.z, fromDrop ? 10 : 4);
+          if (!wet) fx.dust(p.x, p.y, p.z, fromDrop ? 10 : 4);
           // Checkpoints: grass medians and the shoulder.
           const row = rowAt(hero.r);
           if (row && row.checkpoint && hero.r > checkpoint.r) checkpoint = { c: hero.c, r: hero.r };
@@ -662,6 +699,8 @@ async function boot(opts) {
           }
         },
       });
+      // Swept past the edge of the playable bank on a pad.
+      if (!hero.dead && hero.ride && Math.abs(hero.c) > COLS + 0.6) drownHero();
       // Traffic hits (roadsters only when they are down at head height).
       if (phase === 'play' && hero.drop === 0) {
         const v = traffic.hit(hero.x, hero.row);
@@ -670,6 +709,14 @@ async function boot(opts) {
     } else {
       deadT += dt;
       const f = hero.fling;
+      if (hero.drown) {
+        // Sinks with a spin and shrinks away.
+        heroRoot.position.y -= 1.6 * wdt;
+        heroRoot.rotation.y += 7 * wdt;
+        const k = Math.max(0.05, 1 - deadT * 1.3);
+        heroRoot.scale.set(k, k, k);
+        if (deadT >= 0.8) respawn();
+      }
       if (f) {
         heroRoot.position.x += f.vx * wdt;
         f.vy -= 20 * wdt;
@@ -678,9 +725,9 @@ async function boot(opts) {
         heroRoot.rotation.x += f.spin * 0.4 * wdt;
         heroRoot.scale.set(1.15, 0.7, 1.15);
       }
-      if (deadT >= 0.45) respawn();
+      if (!hero.drown && deadT >= 0.45) respawn();
     }
-    heroBlob.position.set(heroRoot.position.x, (rowAt(hero.row) ? (rowAt(hero.row).type === 'grass' ? 0 : -0.09) : 0) + 0.012, heroRoot.position.z);
+    heroBlob.position.set(heroRoot.position.x, (rowAt(hero.row) ? (rowAt(hero.row).type === 'grass' ? 0 : rowAt(hero.row).type === 'river' ? PAD_Y : -0.09) : 0) + 0.012, heroRoot.position.z);
     heroBlob.visible = !hero.dead;
     const lift = Math.max(0, heroRoot.position.y);
     heroBlob.scale.setScalar(1 / (1 + lift * 0.6));
@@ -781,6 +828,7 @@ async function boot(opts) {
     window.removeEventListener('orientationchange', onOrient);
     input.dispose();
     traffic.dispose();
+    river.dispose();
     fx.dispose();
     world.dispose();
     const seen = new Set();
@@ -810,7 +858,7 @@ async function boot(opts) {
   requestAnimationFrame(frame);
 
   const api = {
-    scene, camera, renderer, hero, traffic, ui, stats, input, SHOULDER_ROW, ORO,
+    scene, camera, renderer, hero, traffic, river, ui, stats, input, SHOULDER_ROW, ORO,
     get phase() { return phase; },
     setPaused(v) {
       paused = !!v;

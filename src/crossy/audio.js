@@ -141,6 +141,19 @@ export class CrossyAudio {
     this.tone({ t: 0.03, type: 'square', f0: 880, f1: 220, dur: 0.12, peak: 0.05 });
   }
 
+  // Falling in the river: a wet slap, then bubbles rising.
+  splash() {
+    this.noiseHit({ dur: 0.45, type: 'bandpass', f0: 1800, f1: 500, q: 0.9, peak: 0.32, attack: 0.004 });
+    this.tone({ type: 'sine', f0: 300, f1: 90, dur: 0.22, peak: 0.25 });
+    for (let i = 0; i < 4; i++) this.tone({ t: 0.12 + i * 0.09, type: 'sine', f0: 500 + i * 160, f1: 900 + i * 220, dur: 0.07, peak: 0.05 });
+  }
+
+  // Landing on a lily pad: a soft, wet plop.
+  plop() {
+    this.tone({ type: 'sine', f0: 420, f1: 190, dur: 0.1, peak: 0.12 });
+    this.noiseHit({ dur: 0.08, type: 'bandpass', f0: 1400, f1: 700, q: 1.5, peak: 0.07 });
+  }
+
   // The big one: metal, glass, a body.
   crash() {
     this.noiseHit({ dur: 0.9, type: 'lowpass', f0: 3000, f1: 150, peak: 0.6, attack: 0.002 });

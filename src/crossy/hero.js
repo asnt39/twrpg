@@ -2,7 +2,7 @@
 // (up to 3) and the next hop starts on the landing frame, so fast tapping never drops input.
 // Squash & stretch: a short stretch in the air, a springy squash on landing.
 
-import { GRASS_Y, ROAD_Y, SHOULDER_Y, rowAt, blocked, COLS } from './world.js';
+import { GRASS_Y, ROAD_Y, SHOULDER_Y, PAD_Y, rowAt, blocked, COLS } from './world.js';
 
 export const HOP = 0.14;
 const ARC = 0.42;
@@ -19,6 +19,7 @@ export function groundY(r) {
   if (!row) return GRASS_Y;
   if (row.type === 'grass') return GRASS_Y;
   if (row.type === 'shoulder') return SHOULDER_Y;
+  if (row.type === 'river') return PAD_Y;
   return ROAD_Y;
 }
 
@@ -42,6 +43,9 @@ export class Hero {
     this.hopping = false;
     this.bump = 0;
     this.queue.length = 0;
+    this.ride = null; // lily pad he is standing on
+    this.off = 0; // his offset from the pad's centre
+    this.drown = false;
     this.sq = 0; // squash offset (negative = flatter)
     this.sqV = 0;
     this.yaw = Math.PI;
@@ -77,9 +81,10 @@ export class Hero {
   }
 
   canStand(c, r) {
-    if (Math.abs(c) > COLS) return false;
+    const ci = Math.round(c); // on a pad he sits between columns
+    if (ci > COLS || ci < -COLS) return false;
     if (r < this.minRow || r > this.maxRow) return false;
-    if (blocked.has(`${r},${c}`)) return false;
+    if (blocked.has(`${r},${ci}`)) return false;
     return !!rowAt(r);
   }
 
@@ -89,8 +94,10 @@ export class Hero {
       const d = DIRS[this.queue.shift()];
       if (!d) continue;
       this.yawTarget = d.yaw;
-      const nc = this.c + d.dc;
       const nr = this.r + d.dr;
+      // Only the river keeps fractional columns; everywhere else he snaps back to the grid.
+      const tr = rowAt(nr);
+      const nc = tr && tr.type === 'river' ? this.c + d.dc : Math.round(this.c + d.dc);
       if (this.canStand(nc, nr)) {
         this.fc = this.c;
         this.fr = this.r;
@@ -98,6 +105,7 @@ export class Hero {
         this.tr = nr;
         this.t = 0;
         this.hopping = true;
+        this.ride = null;
         this.sq = 0.1; // stretch on takeoff
         this.sqV = 0;
         this.hops++;
@@ -139,6 +147,13 @@ export class Hero {
         if (!this.locked) this._next(onHop);
       }
     } else if (!this.locked && this.drop === 0) this._next(onHop);
+    // Riding a pad: glide with it, drifting toward its centre.
+    if (this.ride && !this.hopping) {
+      this.off *= Math.exp(-dt * 7);
+      this.c = this.ride.x + this.off;
+      this.fc = this.c;
+      this.tc = this.c;
+    }
     if (this.bump > 0) this.bump = Math.max(0, this.bump - dt / 0.12);
     // Spring back to rest.
     const k = 700;
