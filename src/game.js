@@ -746,6 +746,15 @@ export class Game {
       return;
     }
 
+    // Act 2 -> Act 3 slash & ERR_GENRE_MISMATCH transition
+    if (s.scene === 'act3_glitch') {
+      s.act3GlitchTimer += dt;
+      if (s.act3GlitchTimer >= s.act3GlitchDuration) {
+        this.launchAct3();
+      }
+      return;
+    }
+
     // Ending retro terminal screen
     if (s.scene === 'act3') return; // the 3D boss overlay owns input and the screen
     if (s.scene === 'ending') {
@@ -1320,7 +1329,7 @@ export class Game {
       onClose = () => this.obtainDentures(npc);
     } else if (npc.id === 'demon_king') {
       s.flags.ruleBreaks = countRuleBreaks(s.equipment);
-      onClose = () => this.finishAct2();
+      onClose = () => this.startAct3Break();
     }
     this.openDialogue(def.name, getNpcLines(npc.id, s), def.pitch, onClose);
   }
@@ -2332,21 +2341,34 @@ export class Game {
     s.fadeLevel = 1;
   }
 
+  // Act 2 -> Act 3: diagonal slash + short ERR_GENRE_MISMATCH glitch, then straight into 3D.
+  startAct3Break() {
+    const s = this.state;
+    s.flags.act2Cleared = true;
+    s.scene = 'act3_glitch';
+    s.act3GlitchTimer = 0;
+    s.act3GlitchDuration = 1.15;
+    audio.playPortalEnter();
+    this.triggerShake(4, 0.35);
+  }
+
   // Act 3 is a separate WebGL overlay (src/boss3d/). It hides #game, so the 2D scene parks on
-  // 'act3' (update and render stop) and comes back to the terminal if WebGL/CDN is unavailable.
+  // 'act3' (update and render stop) and comes back if WebGL/CDN is unavailable.
   launchAct3() {
     const s = this.state;
-    if (s.scene !== 'ending') return;
+    const prevScene = s.scene;
+    if (prevScene !== 'ending' && prevScene !== 'act3_glitch' && prevScene !== 'title') return;
+    const fallbackScene = prevScene === 'title' ? 'title' : 'ending';
     s.scene = 'act3';
     import('./boss3d/index.js')
-      .then((m) => m.startBoss3D({ entry: 'game', gameState: getExportableGameState(s) }))
+      .then((m) => m.startBoss3D({ entry: 'game', autoIntro: true, gameState: getExportableGameState(s) }))
       .catch((e) => {
         console.error('[act3] could not start, back to the terminal', e);
         document.getElementById('boss3d')?.remove();
         const cv = document.getElementById('game');
         if (cv) cv.style.display = '';
         document.body.style.background = '';
-        s.scene = 'ending';
+        s.scene = fallbackScene;
         this.showToast('3D를 열 수 없어. 다시하기로 돌아가', PALETTE.CYAN, 2.5);
       });
   }

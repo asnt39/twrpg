@@ -507,21 +507,13 @@ export function countRuleBreaks(eq) {
   return ['head', 'weapon', 'boots'].filter((slot) => eq[slot] && eq[slot] !== TEXTBOOK_ITEM[slot]).length;
 }
 
-function demonKingLines(s) {
-  const eq = s.equipment;
-  const pages = ['드디어 왔구나, 용사여. 어디 그 차림 좀 보자.'];
-  for (const slot of ['head', 'weapon', 'boots']) {
-    pages.push(KING_SLOT_LINES[slot][eq[slot] ?? 'null'] || '기묘한 장비로군.');
-  }
-  const breaks = countRuleBreaks(eq);
-  if (breaks === 0) {
-    pages.push('...평범하다. 너무 평범해서 오히려 규칙 위반이다. 3막에서 다시 오너라.');
-  } else if (breaks < 3) {
-    pages.push('흥미롭군. 반쯤은 규칙을 무시했어. 3막에서 제대로 상대해 주마!');
-  } else {
-    pages.push('완벽하다! 이렇게 장비 규칙을 무시하는 용사는 처음이다.', '3막에서... 아니, 차라리 나와 손을 잡지 않겠나?');
-  }
-  return pages;
+function demonKingLines() {
+  return [
+    '...여기까지 올라온 건 가상하구나.',
+    '허나 이 납작한 판 위에서 끝을 낼 생각은 없다.',
+    '손바닥만 한 네모 칸 안에서 칼질하는 꼴도 여기까지다.',
+    '무대를 바꾸지. 네가 발 디딜 공간부터 새로 빚어주마.',
+  ];
 }
 
 const LINES_BY_ID = Object.freeze({

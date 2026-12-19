@@ -86,6 +86,8 @@ export const UI_LAYOUT = {
   ],
   endingAct3Btn: { x: 24, y: 150, w: 158, h: 20 },
   endingReplayBtn: { x: 194, y: 150, w: 102, h: 20 },
+  // Temporary shortcut on the title screen straight into the Act 3 boss fight.
+  titleBossBtn: { x: 88, y: 147, w: 144, h: 17 },
 };
 
 // ---------------------------------------------------------------- title
@@ -198,11 +200,14 @@ export function renderTitleScreen(ctx, state) {
     drawPixelText(ctx, slot.label[0], x + slotW / 2, sy + slotW + 2, PALETTE.SLATE, 'center', 9, false);
   }
 
-  // Blinking start prompt, then the small grey hint.
+  // Blinking start prompt, temporary Act 3 shortcut, then the small grey hint.
   if (Math.floor(state.elapsed * 2.2) % 3 !== 2) {
-    drawPixelText(ctx, '▶ 게임 시작', VIEW_W / 2, 147, PALETTE.WHITE, 'center', 9);
+    drawPixelText(ctx, '▶ 게임 시작', VIEW_W / 2, 132, PALETTE.WHITE, 'center', 9);
   }
-  drawPixelText(ctx, 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 162, PALETTE.SLATE, 'center', 9, false);
+  const tb = UI_LAYOUT.titleBossBtn;
+  drawPixelBox(ctx, tb.x, tb.y, tb.w, tb.h, PALETTE.CRIMSON, PALETTE.VOID, PALETTE.GOLD);
+  drawPixelText(ctx, '▶ 마왕 전투 바로가기', tb.x + tb.w / 2, tb.y + 4, PALETTE.WHITE, 'center', 9);
+  drawPixelText(ctx, 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 168, PALETTE.SLATE, 'center', 9, false);
 }
 
 // Phones held upright: a pixel phone tipping onto its side, and the ask.
@@ -728,6 +733,92 @@ export function renderGlitchTransition(ctx, worldCanvas, state) {
   drawPixelBox(ctx, 44, 72, 232, 34, PALETTE.VOID, PALETTE.CYAN, PALETTE.LIME);
   drawPixelText(ctx, 'ACT 2 · 마왕성 진입 중...', VIEW_W / 2, 79, PALETTE.LIME, 'center', 10);
   drawPixelText(ctx, '장비 데이터 보존 중... (ERR_SLOT_RULES)', VIEW_W / 2, 93, PALETTE.CYAN, 'center', 9);
+}
+
+// Act 2 -> Act 3 dimension break: diagonal slash splitting the 2D frame apart,
+// then a short ERR_GENRE_MISMATCH glitch. Strictly Sweetie 16, no alpha/rgba.
+export function renderAct3SlashGlitch(ctx, worldCanvas, state) {
+  const dur = state.act3GlitchDuration || 1.15;
+  const p = Math.min(1, (state.act3GlitchTimer || 0) / dur);
+
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // Split the frozen 2D frame in half along a diagonal slash that pulls apart.
+  const sep = p < 0.14 ? 0 : Math.round(Math.pow((p - 0.14) / 0.86, 1.35) * 42);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(VIEW_W, 0);
+  ctx.lineTo(VIEW_W, 44);
+  ctx.lineTo(0, 146);
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(worldCanvas, -sep, -Math.round(sep * 0.35));
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 146);
+  ctx.lineTo(VIEW_W, 44);
+  ctx.lineTo(VIEW_W, VIEW_H);
+  ctx.lineTo(0, VIEW_H);
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(worldCanvas, sep, Math.round(sep * 0.35));
+  ctx.restore();
+
+  // Horizontal noise slices & solid Sweetie 16 blocks during the glitch phase.
+  if (p > 0.22) {
+    const np = (p - 0.22) / 0.78;
+    const sliceH = 6;
+    const glitchColors = [PALETTE.CRIMSON, PALETTE.WHITE, PALETTE.PURPLE, PALETTE.GOLD];
+    for (let y = 0; y < VIEW_H; y += sliceH) {
+      if (Math.random() < 0.14 + np * 0.4) {
+        const jitter = Math.round((Math.random() * 2 - 1) * (8 + np * 36));
+        ctx.drawImage(worldCanvas, 0, y, VIEW_W, sliceH, jitter, y, VIEW_W, sliceH);
+      }
+      if (Math.random() < 0.18 + np * 0.35) {
+        ctx.fillStyle = glitchColors[Math.floor(Math.random() * glitchColors.length)];
+        const bx = Math.floor(Math.random() * VIEW_W);
+        const bw = 10 + Math.floor(Math.random() * 68);
+        ctx.fillRect(bx, y, bw, Math.random() < 0.55 ? 2 : sliceH);
+      }
+    }
+  }
+
+  // Stepped diagonal blade flash across the screen.
+  const slashX = Math.min(VIEW_W, Math.round((p / 0.22) * VIEW_W));
+  if (p < 0.78) {
+    const thickness = p < 0.28 ? 5 : p < 0.5 ? 3 : 1;
+    for (let x = 0; x < slashX; x += 2) {
+      const y = Math.round(146 - (x / VIEW_W) * 102);
+      ctx.fillStyle = PALETTE.CRIMSON;
+      ctx.fillRect(x, y - thickness, 3, thickness * 2 + 1);
+      ctx.fillStyle = p < 0.4 ? PALETTE.WHITE : PALETTE.GOLD;
+      ctx.fillRect(x, y - Math.max(0, thickness - 2), 3, Math.max(1, thickness - 1));
+    }
+  }
+
+  // CRT scanlines (solid void pixels).
+  ctx.fillStyle = PALETTE.VOID;
+  for (let y = 0; y < VIEW_H; y += 3) {
+    ctx.fillRect(0, y, VIEW_W, 1);
+  }
+
+  // ERR_GENRE_MISMATCH banner.
+  if (p > 0.34) {
+    const blink = Math.floor(p * 18) % 2 === 0;
+    drawPixelBox(ctx, 48, 72, 224, 34, PALETTE.VOID, PALETTE.CRIMSON, blink ? PALETTE.WHITE : PALETTE.CRIMSON);
+    drawPixelText(ctx, 'ERR_GENRE_MISMATCH', VIEW_W / 2, 79, PALETTE.CRIMSON, 'center', 10);
+    drawPixelText(ctx, '무대 재구성 중... (2D → 3D)', VIEW_W / 2, 93, PALETTE.WHITE, 'center', 9);
+  }
+
+  // Final solid dither wipe into black before Three.js takes over.
+  if (p > 0.84) {
+    const level = Math.min(16, Math.round(((p - 0.84) / 0.16) * 16));
+    renderFade(ctx, { fadeLevel: level / 16 });
+  }
 }
 
 export function renderEndingTerminal(ctx, state) {

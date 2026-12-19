@@ -51,7 +51,32 @@ async function boot(opts) {
   glCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
   const hudCanvas = document.createElement('canvas');
   hudCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
-  host.append(glCanvas, hudCanvas);
+  const subEl = document.createElement('div');
+  subEl.id = 'boss3d-sub';
+  subEl.style.cssText = [
+    'position:absolute',
+    'top:clamp(18px,5.5vh,46px)',
+    'left:50%',
+    'transform:translateX(-50%)',
+    'width:min(88vw,780px)',
+    'text-align:center',
+    'pointer-events:none',
+    'z-index:5',
+    'background:none',
+    'border:none',
+    'padding:0',
+    'margin:0',
+    "font-family:'Nanum Myeongjo','Noto Serif KR','Batang','AppleMyungjo',serif",
+    'font-weight:700',
+    'font-size:clamp(15px,2.2vw,24px)',
+    'line-height:1.4',
+    'letter-spacing:0.04em',
+    'color:#c42828',
+    'text-shadow:0 1px 2px rgba(0,0,0,0.92),0 0 6px rgba(0,0,0,0.6)',
+    'opacity:0',
+    'transition:opacity 0.28s ease',
+  ].join(';');
+  host.append(glCanvas, hudCanvas, subEl);
   document.body.appendChild(host);
 
   const hud = new Hud(hudCanvas);
@@ -134,6 +159,75 @@ async function boot(opts) {
   const _c = new THREE.Vector3();
   const _mv = new THREE.Vector3();
 
+  const INTRO_SUBS = [
+    '어떠냐. 이제야 좀 검을 맞댈 만하지 않느냐.',
+    '검을 쥐어라, 용사여.',
+  ];
+  const PHASE2_SUBS = [
+    '...임시로 빚은 전장치고는 제법 버티는군.',
+    '좋다. 나도 장난을 거두겠다.',
+  ];
+  const COMBAT_SUBS = {
+    parry: ['...제법이군.', '쳐냈느냐.', '그 손끝, 무뎌지지 않았구나.'],
+    hit: ['느리다.', '고작 그 정도냐.'],
+    far: ['도망만 쳐서는 아무것도 베지 못한다.', '앞으로 나와라.'],
+  };
+  const SUB_COOLDOWN = 5.5;
+  const sub = {
+    text: '',
+    until: 0,
+    lastCombatAt: -99,
+    lastPick: {},
+    queue: [],
+    farTime: 0,
+    show(text, dur = 2.4, { force = false } = {}) {
+      if (!force && time.real - this.lastCombatAt < SUB_COOLDOWN) return false;
+      if (!force) this.lastCombatAt = time.real;
+      this.text = text;
+      this.until = time.real + dur;
+      subEl.textContent = text;
+      subEl.style.opacity = '1';
+      return true;
+    },
+    combat(kind) {
+      if (mode !== 'fight' || !game.fighting || !boss.alive || !player.alive) return;
+      if (this.queue.length > 0) return;
+      const list = COMBAT_SUBS[kind];
+      if (!list || !list.length) return;
+      let idx = Math.floor(Math.random() * list.length);
+      if (list.length > 1 && idx === this.lastPick[kind]) idx = (idx + 1) % list.length;
+      this.lastPick[kind] = idx;
+      this.show(list[idx], 2.2);
+    },
+    playSeq(lines, stepDur = 1.85) {
+      if (!lines.length) return;
+      this.queue = lines.slice(1).map((line, i) => ({
+        at: time.real + stepDur * (i + 1),
+        text: line,
+        dur: stepDur,
+      }));
+      this.lastCombatAt = time.real;
+      this.show(lines[0], stepDur - 0.05, { force: true });
+    },
+    clear() {
+      this.queue.length = 0;
+      this.until = 0;
+      this.text = '';
+      this.farTime = 0;
+      subEl.style.opacity = '0';
+    },
+    update() {
+      while (this.queue.length && time.real >= this.queue[0].at) {
+        const next = this.queue.shift();
+        this.show(next.text, next.dur, { force: true });
+      }
+      if (this.text && time.real >= this.until) {
+        this.text = '';
+        subEl.style.opacity = '0';
+      }
+    },
+  };
+
   const game = {
     scene, env, fx, cam, input, quality, renderer, camera,
     player: null,
@@ -183,6 +277,7 @@ async function boot(opts) {
           cam.addTrauma(0.32);
           post.split = 0.012;
           sfx.parry();
+          sub.combat('parry');
           if (h.source === 'blade') game.boss.onDeflected(h);
           else game.boss.addPosture((h.posture || 8) * 0.6);
           break;
@@ -214,6 +309,7 @@ async function boot(opts) {
           post.hurt = 1;
           post.split = Math.max(post.split, heavy ? 0.008 : 0.004);
           stats.hitsTaken++;
+          sub.combat('hit');
           break;
         }
         default:
@@ -298,8 +394,9 @@ async function boot(opts) {
     },
 
     onPhaseTwo() {
-      // The roar itself (sound, ring, lighting) is driven by boss.js.
-      post.split = 0.006;
+      // Short roar + blade ignition + redder lighting + 2-line subtitle sequence.
+      post.split = 0.008;
+      sub.playSeq(PHASE2_SUBS, 1.75);
     },
 
     onBossDeath() {
@@ -397,6 +494,7 @@ async function boot(opts) {
     input.wantsPointerLock = !coarse;
     stats.start = time.real;
     setEyes(1);
+    sub.clear();
     sfx.startMusic(1, { fadeIn: 2.2, restart: true });
     if (!game._firstHint) {
       game._firstHint = true;
@@ -423,6 +521,7 @@ async function boot(opts) {
     mode = 'dead';
     modeT = 0;
     game.fighting = false;
+    sub.clear();
     stats.deaths++;
     game.slowmo(0.35, 0.7);
     cam.addTrauma(0.4);
@@ -435,6 +534,7 @@ async function boot(opts) {
     modeT = 0;
     game._clearAt = time.real;
     game.fighting = false;
+    sub.clear();
     game.slowmo(0.22, 1.2);
     cam.addTrauma(0.5);
     cam.fovPunch(-6);
@@ -495,32 +595,35 @@ async function boot(opts) {
 
   function updateIntro(rdt) {
     const t = modeT;
-    bossActor.setTime(Math.min(t, 4.19));
-    if (t < 2.0) shot(SHOT.a, t / 2.0);
-    else if (t < 4.5) shot(SHOT.b, (t - 2.0) / 2.5);
-    else shot(SHOT.c, Math.min(1, (t - 4.5) / 1.6));
-    // Eyes catch fire as he lifts his head.
-    const eye = t < 0.9 ? 0.02 : Math.min(1, (t - 0.9) / 0.35);
-    setEyes(0.02 + eye * (1 + Math.max(0, 1 - (t - 1.25) * 2) * 1.5));
-    if (!game._introCue1 && t >= 0.95) {
+    // Map the short 4.2s intro onto the boss stand-up animation.
+    bossActor.setTime(Math.min(4.19, t * 1.18));
+    if (t < 2.1) shot(SHOT.b, t / 2.1);
+    else shot(SHOT.c, Math.min(1, (t - 2.1) / 2.1));
+    // Eyes catch fire quickly as he rises.
+    const eye = t < 0.35 ? 0.02 : Math.min(1, (t - 0.35) / 0.35);
+    setEyes(0.02 + eye * (1 + Math.max(0, 1 - (t - 0.7) * 2) * 1.5));
+    if (!game._introCue1 && t >= 0.1) {
       game._introCue1 = true;
       sfx.glint();
+      sub.show(INTRO_SUBS[0], 2.0, { force: true });
     }
-    if (!game._introCue2 && t >= 3.35) {
+    if (!game._introCue2 && t >= 2.15) {
       game._introCue2 = true;
       sfx.swing(true, true);
       cam.addTrauma(0.25);
       env.flare = 0.6;
+      sub.show(INTRO_SUBS[1], 2.0, { force: true });
     }
     ui.letterbox = 1;
-    ui.nameCard = t < 2.9 ? 0 : t < 3.5 ? (t - 2.9) / 0.6 : t < 5.5 ? 1 : Math.max(0, 1 - (t - 5.5) / 0.6);
-    const skip = t > 0.6 && input.consume('any');
-    if (t >= 6.1 || skip) {
+    ui.nameCard = t < 1.2 ? 0 : t < 1.7 ? (t - 1.2) / 0.5 : t < 3.6 ? 1 : Math.max(0, 1 - (t - 3.6) / 0.5);
+    const skip = t > 0.5 && input.consume('any');
+    if (t >= 4.2 || skip) {
       if (skip) {
         bossActor.setTime(4.19);
         cam.snapBehind(player.pos, boss.chest(_a));
       }
       ui.nameCard = 0;
+      sub.clear();
       beginFight();
     }
     void rdt;
@@ -673,6 +776,18 @@ async function boot(opts) {
     } else if (mode === 'fight') {
       if (input.consume('lock') && boss.alive) cam.locked = !cam.locked;
       if (cam.script && time.real > cineUntil) cam.script = null;
+      if (game.fighting && boss.alive && player.alive) {
+        const d = Math.hypot(player.pos.x - boss.pos.x, player.pos.z - boss.pos.z);
+        if (d > 9.5) {
+          sub.farTime += rdt;
+          if (sub.farTime >= 4.0) {
+            sub.farTime = 0;
+            sub.combat('far');
+          }
+        } else {
+          sub.farTime = Math.max(0, sub.farTime - rdt * 1.5);
+        }
+      }
     } else if (mode === 'dead') {
       if (cam.script && time.real > cineUntil) cam.script = null;
       post.desat = Math.min(0.55, post.desat + rdt * 0.5);
@@ -834,6 +949,7 @@ async function boot(opts) {
     for (const t of input.touches.values()) if (t.kind === 'btn') held[t.btn] = true;
     ui.touchHeld = held;
     if (draw) hud.draw(ui, rdt);
+    sub.update();
 
     if (draw) adaptResolution(rdt);
   }
@@ -852,14 +968,20 @@ async function boot(opts) {
     cam.snapBehind(player.pos, boss.chest(_a));
     beginFight();
   } else {
-    mode = 'title';
+    // Enter straight into the short intro cutscene (both ?boss3d=1 and Act 2 -> 3).
+    sfx.unlock();
+    sfx.startAmbience();
+    mode = 'intro';
     modeT = 0;
+    game._introCue1 = false;
+    game._introCue2 = false;
+    input.clearEdges();
   }
   last = performance.now();
   requestAnimationFrame(frame);
 
   const api = {
-    game, renderer, scene, camera, env, fx, sfx, stats, time, ui,
+    game, renderer, scene, camera, env, fx, sfx, sub, stats, time, ui,
     get mode() { return mode; },
     get viewer() { return viewer; },
     get pixelRatio() { return pixelRatio; },
