@@ -295,13 +295,16 @@ export function rockSet(size = 512) {
 // ---------------------------------------------------------------- metal
 
 // Hammered, scratched plate. Tinted per material, so albedo stays near neutral.
-export function metalSet(size = 512) {
+// dent: depth of the hammered Voronoi dimples (the hero's beaten steel); the demon
+// king's forged plate uses almost none, so its armour reads as flat sheets with worn
+// scratches instead of a lumpy, moulded surface.
+export function metalSet(size = 512, { dent = 0.35, cells = 14, rough = 0.36, scratches = 420 } = {}) {
   const w = size;
   const h = size;
   const alb = new Float32Array(w * h * 3);
   const H = new Float32Array(w * h);
   const R = new Float32Array(w * h);
-  const dents = makeVoronoi(14, 71, 1);
+  const dents = makeVoronoi(cells, 71, 1);
   const grime = makeFbm(4, 4, 72);
   const fine = makeFbm(90, 2, 73);
   const blot = makeFbm(10, 3, 74);
@@ -309,7 +312,7 @@ export function metalSet(size = 512) {
   // Scratch buffer: random strokes, mostly along one direction.
   const scratch = new Float32Array(w * h);
   const rand = mulberry32(75);
-  for (let s = 0; s < 420; s++) {
+  for (let s = 0; s < scratches; s++) {
     let x = rand() * w;
     let y = rand() * h;
     const ang = (rand() < 0.7 ? 0.2 : 1.6) + (rand() - 0.5) * 0.6;
@@ -332,16 +335,16 @@ export function metalSet(size = 512) {
       const u = x / w;
       const i = y * w + x;
       const c = dents(u, v);
-      const dent = c.f1 * c.f1 * 0.35;
+      const dentH = c.f1 * c.f1 * dent;
       const gr = smoothstep(0.45, 0.75, grime(u, v));
       const sc = scratch[i];
       const f = fine(u, v);
-      const height = 0.6 - dent + (f - 0.5) * 0.04 - sc * 0.08;
+      const height = 0.6 - dentH + (f - 0.5) * 0.04 - sc * 0.08;
       const tone = (0.55 + (blot(u, v) - 0.5) * 0.18) * (1 - gr * 0.55) + sc * 0.25;
       alb[i * 3] = tone;
       alb[i * 3 + 1] = tone;
       alb[i * 3 + 2] = tone;
-      R[i] = clamp01(0.36 + gr * 0.4 + (f - 0.5) * 0.12 - sc * 0.22 + c.f1 * 0.06);
+      R[i] = clamp01(rough + gr * 0.4 + (f - 0.5) * 0.12 - sc * 0.22 + c.f1 * 0.06);
       H[i] = height;
     }
   }

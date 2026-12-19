@@ -101,6 +101,7 @@ async function boot(opts) {
   await say('돌바닥에 이끼를 심는 중');
   const tex = {
     metal: metalSet(quality === 'high' ? 512 : 256),
+    plate: metalSet(quality === 'high' ? 512 : 256, { dent: 0.025, cells: 5, rough: 0.26, scratches: 900 }),
     clothHero: clothSet(quality === 'high' ? 512 : 256, 0.18, 81),
     clothBoss: clothSet(quality === 'high' ? 512 : 256, 0.3, 133),
     bladeRunes: bladeRuneTex(),

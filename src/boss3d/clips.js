@@ -277,10 +277,12 @@ export const HERO_CLIPS = {
 
 // ------------------------------------------------------------------ demon king (3.4 m)
 
+// Long legs and a short, V-shaped torso: height comes from the legs, mass from the
+// shoulders.
 export const BOSS_SPEC = {
-  hipH: 1.58, hipW: 0.2, spine: 0.34, chest: 0.58, neck: 0.16, head: 0.36,
-  shoulderW: 0.5, shoulderY: 0.46, shoulderZ: -0.02, uArm: 0.6, fArm: 0.56, hand: 0.16,
-  thigh: 0.78, shin: 0.74, ankle: 0.1,
+  hipH: 1.72, hipW: 0.19, spine: 0.3, chest: 0.56, neck: 0.14, head: 0.34,
+  shoulderW: 0.5, shoulderY: 0.44, shoulderZ: -0.02, uArm: 0.6, fArm: 0.56, hand: 0.16,
+  thigh: 0.85, shin: 0.8, ankle: 0.1,
 };
 
 const B_STANCE = { footL: [0.3, 0, 0.22], footR: [-0.28, 0, -0.26] };
