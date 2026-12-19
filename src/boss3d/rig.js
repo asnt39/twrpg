@@ -11,6 +11,7 @@
 //   * the left hand can be pinned to the weapon grip by IK (two-handed swings)
 
 import * as THREE from 'three';
+import { LAB } from './lab.js';
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -96,6 +97,7 @@ export class Rig {
     this.lookTarget = new THREE.Vector3();
     this.lookWeight = 0;
     this._restHipY = s.hipH;
+    this._lastLh = 0;
   }
 
   // Applies a sampled pose (see anim.js) and solves IK.
@@ -122,6 +124,7 @@ export class Rig {
     this._lookAt();
     this._leg('R', pose.footR);
     this._leg('L', pose.footL);
+    this._lastLh = pose.lh || 0;
     if (pose.lh > 0.001) this._leftHandToGrip(pose.lh);
   }
 
@@ -209,6 +212,12 @@ export class Rig {
     const hand = this.j.handL;
     const shoulder = up.getWorldPosition(new THREE.Vector3());
     const grip = this.gripL.getWorldPosition(new THREE.Vector3());
+    if (LAB) {
+      // Align the left fist centre (at handL local y = -hand*0.5), not the wrist origin, onto gripL.
+      this.j.handR.getWorldQuaternion(_q2);
+      _v3.set(0, s.hand * 0.5, 0).applyQuaternion(_q2);
+      grip.add(_v3);
+    }
     // Partial weight: blend between where the FK hand is and the grip.
     const fkHand = hand.getWorldPosition(new THREE.Vector3());
     const target = fkHand.lerp(grip, weight);

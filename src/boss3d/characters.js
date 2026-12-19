@@ -503,7 +503,8 @@ function fist(A, G, U, back, hand) {
     const f = new THREE.Mesh(new THREE.TorusGeometry(r, 0.019, 6, 12, Math.PI * 1.55), A);
     f.castShadow = true;
     f.receiveShadow = true;
-    f.rotation.z = Math.PI * 0.725;
+    // Mirror the finger ring gap for the left fist in LAB so both hands curl inward toward the palm.
+    f.rotation.z = LAB && back > 0 ? -Math.PI * 0.275 : Math.PI * 0.725;
     f.position.set(0, gy, -0.057 + k * 0.038);
     g.add(f);
   }

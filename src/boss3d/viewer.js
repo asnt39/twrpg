@@ -6,7 +6,7 @@
 // with a mouse, a finger or a pen.
 
 import * as THREE from 'three';
-import { BOSS_CLIPS } from './clips.js';
+import { BOSS_CLIPS, BOSS_CLIPS_LAB } from './clips.js';
 import { sfx } from './audio3d.js';
 import { LAB } from './lab.js';
 
@@ -30,7 +30,8 @@ const CLIP_LABELS = {
 
 export function createViewer(ctx) {
   const { scene, cam, bossActor, heroActor, env, fx, glCanvas } = ctx;
-  const clips = Object.keys(CLIP_LABELS).filter((n) => BOSS_CLIPS[n]);
+  const clipTable = LAB ? BOSS_CLIPS_LAB : BOSS_CLIPS;
+  const clips = Object.keys(CLIP_LABELS).filter((n) => clipTable[n]);
   let clipFlags = {};
   const _va = new THREE.Vector3();
   const _vb = new THREE.Vector3();
@@ -417,6 +418,27 @@ export function createViewer(ctx) {
               fx.flashLight(_vd, 0xff2810, 30, 0.6);
               env.flare = 1.6;
             }
+          } else if (st.clip === 'Intro') {
+            if (!clipFlags.iDraw && ct >= 0.95) {
+              clipFlags.iDraw = true;
+              fx.crack(_vc, 2.2);
+              fx.dustBurst(_vc, 14, 1.4, 0.65);
+              fx.flashLight(_vc, 0xff5520, 16, 0.35);
+              sfx.swing(false, true);
+            }
+            if (ct >= 2.05 && ct <= 3.95) {
+              fx.floorScrape(_vc, _fwd, sdt);
+            }
+            for (const [k, stT] of [['iStep1', 2.45], ['iStep2', 2.85], ['iStep3', 3.25], ['iStep4', 3.65]]) {
+              if (!clipFlags[k] && ct >= stT) {
+                clipFlags[k] = true;
+                fx.dustBurst(root, 6, 0.9, 0.4);
+              }
+            }
+            if (!clipFlags.iSet && ct >= 4.15) {
+              clipFlags.iSet = true;
+              sfx.swing(false, true);
+            }
           }
         } else {
           if (st.clip === 'BlinkSlash') {
@@ -474,7 +496,7 @@ export function createViewer(ctx) {
         if (trailOn) fx.bossSwingSparks(base, tip, st.clip === 'DragSweep' || st.phase2);
       }
       // One-shot clips replay after a short beat so there is always something to see.
-      if (LAB && !BOSS_CLIPS[st.clip].loop) {
+      if (LAB && !clipTable[st.clip].loop) {
         if (!resting && bossActor.finished) {
           resting = true;
           hold = 0;
@@ -487,7 +509,7 @@ export function createViewer(ctx) {
           hold += sdt;
           if (hold > 1.1) playClip(st.clip);
         }
-      } else if (!BOSS_CLIPS[st.clip].loop && bossActor.finished) {
+      } else if (!clipTable[st.clip].loop && bossActor.finished) {
         hold += dt;
         if (hold > 0.8) playClip(st.clip);
       }
