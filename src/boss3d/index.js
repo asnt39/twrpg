@@ -397,6 +397,7 @@ async function boot(opts) {
     input.wantsPointerLock = !coarse;
     stats.start = time.real;
     setEyes(1);
+    sfx.startMusic(1, { fadeIn: 2.2, restart: true });
     if (!game._firstHint) {
       game._firstHint = true;
       showHint(coarse ? '막기를 공격 직전에 눌러 패링' : '막기(L / Shift)를 공격 직전에 눌러 패링', 4);
@@ -408,8 +409,7 @@ async function boot(opts) {
     // Skip the cinematic: he is already standing, waiting.
     bossActor.setTime(4.19);
     setEyes(1);
-    sfx.stopMusic();
-    sfx.resumeMusic();
+    sfx.stopMusic(0.5);
     placeActors();
     cam.snapBehind(player.pos, boss.chest(_a));
     beginFight();

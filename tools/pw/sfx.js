@@ -15,27 +15,30 @@ const VENDOR = process.env.THREE_DIR || 'vendor/three';
   await adv(0.3);
   const btns = () => page.evaluate(() => window.__BOSS3D__.viewer.buttons.map((b) => ({ l: b.label, d: !!b.deco, x: b.x, y: b.y, w: b.w, h: b.h })));
   await page.screenshot({ path: 'sfx_panel0.png' });
-  // click the n-th ▶ (0 swing, 1 parry, 2 slam)
-  const clickArrow = async (lab, k) => { const b = (await btns()).filter((q) => q.l === lab)[k]; await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2); await page.waitForTimeout(400); await adv(0.05); };
-  for (let k = 0; k < 3; k++) { await clickArrow('▶', k); await clickArrow('▶', k); }
-  await clickArrow('◀', 0);
-  const st = await page.evaluate(() => {
-    const V = window.__BOSS3D__.viewer;
-    return { cands: Object.fromEntries(Object.entries(V.cands).map(([k, v]) => [k, v.length])), ls: Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])) };
-  });
-  console.log(JSON.stringify(st));
+  // test shipped SFX + BGM buttons
+  for (const l of ['영웅 베기', '영웅 강타', '마왕 베기', '패링 재생', '착지 재생', '1페이즈', '2페이즈', '정지']) {
+    const b = (await btns()).find((q) => q.l === l);
+    if (!b) throw new Error('missing button: ' + l);
+    await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2);
+    await page.waitForTimeout(250);
+    await adv(0.05);
+  }
   await page.screenshot({ path: 'sfx_panel1.png' });
-  // decode every candidate
+  // decode every shipped SFX file
   const dec = await page.evaluate(async () => {
     const { sfx } = await import('/src/boss3d/audio3d.js');
-    const V = window.__BOSS3D__.viewer; const bad = []; let ok = 0;
-    for (const e of Object.keys(V.cands)) for (const c of V.cands[e]) if (c.file) { const b = await sfx._load(c.file); if (b instanceof AudioBuffer) ok++; else bad.push(c.file); }
-    return { ok, bad, state: sfx.ctx && sfx.ctx.state, sel: sfx.sel };
+    const bad = []; let ok = 0;
+    for (const e of Object.keys(sfx.sel)) {
+      const list = Array.isArray(sfx.sel[e]) ? sfx.sel[e] : [sfx.sel[e]];
+      for (const f of list.filter(Boolean)) {
+        const b = await sfx._load(f);
+        if (b instanceof AudioBuffer) ok++; else bad.push(f);
+      }
+    }
+    return { ok, bad, state: sfx.ctx && sfx.ctx.state, sel: sfx.sel, bgmPhase: sfx._bgmPhase };
   });
   console.log(JSON.stringify(dec));
-  // tests buttons
-  for (const l of ['영웅 베기', '마왕 베기', '패링 재생', '착지 재생']) { const b = (await btns()).find((q) => q.l === l); await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2); await adv(0.05); }
-  console.log('fetched', fetched.length, fetched.filter((f) => !f.startsWith('200')));
+  console.log('fetched', fetched.length, fetched.filter((f) => !f.startsWith('200') && !f.startsWith('206')));
   console.log('errors', errors);
   await browser.close();
 })();

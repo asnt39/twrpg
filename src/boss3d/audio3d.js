@@ -3,12 +3,21 @@
 // saws through a waveshaper and formant filters. Everything feeds a convolution
 // reverb built from decaying noise, so it sounds like a stone room over a drop.
 
-// Sample override: an event (swing / parry / slam) can play a recorded file instead of the
-// synth. The choice comes from DEFAULT_SAMPLES (shipped picks) or from the viewer's sound
-// panel (saved in localStorage so the fight uses it too). No choice = synth, as before.
+// Sample overrides: shipped CC0 picks live in assets/audio/boss/. If a file fails to load
+// the event falls back to the synth below.
 export const SFX_BASE = new URL('../../assets/audio/boss/', import.meta.url).href;
 export const SFX_EVENTS = ['swing', 'parry', 'slam'];
-const DEFAULT_SAMPLES = {};
+const DEFAULT_SAMPLES = {
+  swing: ['sn-sword-2.wav', 'sn-sword-4.wav'],
+  parry: ['sn-clash-2.wav', 'sn-clash-7.wav', 'sn-clash-9.wav'],
+  slam: ['sp-hammer-smash.wav'],
+};
+const BGM_TRACKS = {
+  1: 'bgm-phase1.mp3',
+  2: 'bgm-phase2.mp3',
+};
+const BGM_VOL = { 1: 0.28, 2: 0.30 };
+const MASTER_VOL = 0.95;
 const LS_KEY = 'twrpg.boss3d.sfx.';
 
 class BossAudio {
@@ -18,21 +27,42 @@ class BossAudio {
     this.started = false;
     this.sel = {};
     this.buffers = new Map();
+    this._lastParryIdx = -1;
+    this._lightSwingIdx = 0;
+    this._lastLightSwingAt = 0;
+    this._bossSwingIdx = 0;
+    this._bgm = {};
+    this._bgmFailed = {};
+    this._bgmPhase = 0;
+    this._bgmGen = 0;
+    this._bgmWanted = false;
+    this._pendingBgm = null;
     for (const e of SFX_EVENTS) {
       let v = DEFAULT_SAMPLES[e] || null;
       try {
         const saved = localStorage.getItem(LS_KEY + e);
-        if (saved !== null) v = saved || null;
+        // Drop stale audition paths from the removed candidates/ folder.
+        if (saved && saved.startsWith('candidates/')) localStorage.removeItem(LS_KEY + e);
+        else if (saved !== null) v = saved || null;
       } catch (err) { /* storage blocked: defaults only */ }
       this.sel[e] = v;
     }
   }
 
-  // file: path under assets/audio/boss/, or null for the synth. Persists for the fight.
+  _filesFor(event) {
+    const v = this.sel[event];
+    if (!v) return [];
+    return Array.isArray(v) ? v.filter(Boolean) : [v];
+  }
+
+  // file: path (or array of paths) under assets/audio/boss/, or null for the synth.
   setSample(event, file) {
     this.sel[event] = file || null;
-    try { localStorage.setItem(LS_KEY + event, file || ''); } catch (err) { /* ignore */ }
-    if (file) this._load(file);
+    try {
+      if (Array.isArray(file)) localStorage.removeItem(LS_KEY + event);
+      else localStorage.setItem(LS_KEY + event, file || '');
+    } catch (err) { /* ignore */ }
+    for (const f of this._filesFor(event)) this._load(f);
   }
 
   _load(file) {
@@ -46,9 +76,7 @@ class BossAudio {
     return p;
   }
 
-  // Plays the chosen sample for an event; false when there is none (caller falls back to synth).
-  _sample(event, { gain = 1, rate = 1, send = 0.35 } = {}) {
-    const file = this.sel[event];
+  _playFile(file, { gain = 1, rate = 1, send = 0.35, jitter = 0.03 } = {}) {
     if (!file) return false;
     const buf = this.buffers.get(file);
     if (!(buf instanceof AudioBuffer)) {
@@ -58,7 +86,7 @@ class BossAudio {
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+    src.playbackRate.value = rate * (1 - jitter + Math.random() * jitter * 2);
     const g = c.createGain();
     g.gain.value = gain;
     src.connect(g);
@@ -67,21 +95,33 @@ class BossAudio {
     return true;
   }
 
+  // Plays the chosen sample for an event; false when there is none (caller falls back to synth).
+  _sample(event, opts = {}) {
+    const files = this._filesFor(event);
+    if (!files.length) return false;
+    return this._playFile(files[0], opts);
+  }
+
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
       this._build();
-      for (const e of SFX_EVENTS) if (this.sel[e]) this._load(this.sel[e]);
+      for (const e of SFX_EVENTS) for (const f of this._filesFor(e)) this._load(f);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this._pendingBgm) {
+      const p = this._pendingBgm;
+      this._pendingBgm = null;
+      this.startMusic(p.phase, p);
+    }
   }
 
   _build() {
     const c = this.ctx;
     this.master = c.createGain();
-    this.master.gain.value = 0.9;
+    this.master.gain.value = this.muted ? 0 : MASTER_VOL;
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.knee.value = 10;
@@ -90,6 +130,11 @@ class BossAudio {
     comp.release.value = 0.2;
     this.master.connect(comp);
     comp.connect(c.destination);
+
+    // BGM bypasses the SFX compressor and reverb so sword hits never pump or wash it out.
+    this.bgmGain = c.createGain();
+    this.bgmGain.gain.value = this.muted ? 0 : 1;
+    this.bgmGain.connect(c.destination);
 
     this.dry = c.createGain();
     this.dry.gain.value = 1;
@@ -207,7 +252,15 @@ class BossAudio {
 
   parry() {
     if (!this.ok()) return;
-    if (this._sample('parry', { gain: 1.1, send: 0.45 })) return;
+    const files = this._filesFor('parry');
+    if (files.length) {
+      let idx = Math.floor(Math.random() * files.length);
+      if (files.length > 1 && idx === this._lastParryIdx) {
+        idx = (idx + 1 + Math.floor(Math.random() * (files.length - 1))) % files.length;
+      }
+      this._lastParryIdx = idx;
+      if (this._playFile(files[idx], { gain: 1.22, rate: 1, send: 0.48, jitter: 0.025 })) return;
+    }
     const b = 880 + Math.random() * 120;
     this._metal(b, { peak: 0.3, dur: 1.6, send: 0.75, bright: 1.2 });
     this._metal(b * 1.48, { peak: 0.12, dur: 0.9, send: 0.6 });
@@ -225,8 +278,41 @@ class BossAudio {
 
   swing(heavy = false, boss = false) {
     if (!this.ok()) return;
-    // One file, three weights: the king's is slower and lower, the heavy a bit lower.
-    if (this._sample('swing', { gain: boss ? 1.15 : heavy ? 1 : 0.85, rate: boss ? 0.78 : heavy ? 0.9 : 1.06, send: 0.25 })) return;
+    const files = this._filesFor('swing');
+    if (files.length >= 2) {
+      // sn-sword-2 (bright, longer sweep) on light slashes; sn-sword-4 (punchier, darker)
+      // on the 3rd combo hit, hero heavy, and most boss swings (alternating for variety).
+      const light = files[0];
+      const punch = files[1];
+      let file;
+      let gain;
+      let rate;
+      if (boss) {
+        const alt = this._bossSwingIdx++ % 2 === 1;
+        file = alt ? light : punch;
+        gain = alt ? 1.22 : 1.28;
+        rate = alt ? 0.74 : 0.76;
+      } else if (heavy) {
+        file = punch;
+        gain = 1.15;
+        rate = 0.88;
+      } else {
+        const now = this.ctx.currentTime;
+        if (now - this._lastLightSwingAt > 1.2) this._lightSwingIdx = 0;
+        this._lastLightSwingAt = now;
+        const step = this._lightSwingIdx++ % 3;
+        file = step === 2 ? punch : light;
+        gain = step === 2 ? 1.02 : step === 1 ? 0.90 : 0.95;
+        rate = step === 2 ? 1.02 : step === 1 ? 1.12 : 1.07;
+      }
+      if (this._playFile(file, { gain, rate, send: boss ? 0.3 : 0.25 })) {
+        if (boss) this._noiseBurst({ dur: 0.45, type: 'lowpass', f0: 240, f1: 100, q: 0.8, peak: 0.24, attack: 0.08, send: 0.22 });
+        else if (heavy) this._noiseBurst({ dur: 0.28, type: 'lowpass', f0: 260, f1: 110, q: 0.8, peak: 0.18, attack: 0.05, send: 0.2 });
+        return;
+      }
+    } else if (this._sample('swing', { gain: boss ? 1.15 : heavy ? 1 : 0.85, rate: boss ? 0.78 : heavy ? 0.9 : 1.06, send: 0.25 })) {
+      return;
+    }
     const f0 = boss ? 380 : heavy ? 520 : 900;
     this._noiseBurst({ dur: boss ? 0.42 : heavy ? 0.32 : 0.2, type: 'bandpass', f0, f1: f0 * 2.6, q: 2.2, peak: boss ? 0.35 : 0.22, attack: boss ? 0.08 : 0.04, send: 0.25 });
     if (boss) this._noiseBurst({ dur: 0.5, type: 'lowpass', f0: 260, f1: 120, q: 0.8, peak: 0.25, attack: 0.1, send: 0.2 });
@@ -267,9 +353,13 @@ class BossAudio {
 
   slam() {
     if (!this.ok()) return;
-    if (this._sample('slam', { gain: 1.2, send: 0.5 })) {
-      // Recordings rarely carry real sub: keep the synth's body thump under it.
-      this._tone({ type: 'sine', f0: 80, f1: 28, dur: 0.9, peak: 0.6, send: 0.3 });
+    if (this._sample('slam', { gain: 1.38, rate: 0.86, send: 0.52 })) {
+      // Heavy low-end stack under SpritePilot's hammer smash: sub drop, body punch,
+      // stone crack transient, and a low debris rumble tail.
+      this._tone({ type: 'sine', f0: 74, f1: 24, dur: 1.15, peak: 0.95, send: 0.25 });
+      this._tone({ type: 'triangle', f0: 128, f1: 38, dur: 0.34, peak: 0.48, send: 0.22 });
+      this._noiseBurst({ dur: 0.16, type: 'bandpass', f0: 920, f1: 260, q: 0.9, peak: 0.32, send: 0.35 });
+      this._noiseBurst({ t: 0.04, dur: 1.35, type: 'lowpass', f0: 360, f1: 65, q: 0.55, peak: 0.45, send: 0.72, rate: 0.45 });
       return;
     }
     this._tone({ type: 'sine', f0: 80, f1: 28, dur: 1.0, peak: 0.95, send: 0.4 });
@@ -438,27 +528,156 @@ class BossAudio {
     }, 90);
   }
 
-  // Phase 2: the pad opens up and a war drum joins.
-  setPhase(p) {
-    if (!this.ctx || !this.pad) return;
-    const t = this.ctx.currentTime;
-    if (p === 2) {
-      this.pad.gain.linearRampToValueAtTime(0.085, t + 3);
-      this.padFilter.frequency.linearRampToValueAtTime(900, t + 4);
-      if (!this._drum) {
-        let beat = 0;
-        this._drum = setInterval(() => {
-          if (!this.ok()) return;
-          const accent = beat % 4 === 0;
-          this._tone({ type: 'sine', f0: accent ? 90 : 75, f1: 38, dur: 0.5, peak: accent ? 0.38 : 0.22, send: 0.6 });
-          this._noiseBurst({ dur: 0.12, type: 'lowpass', f0: 600, f1: 150, peak: accent ? 0.2 : 0.1, send: 0.6 });
-          beat++;
-        }, 520);
+  _getBgmTrack(phase) {
+    const file = BGM_TRACKS[phase];
+    if (!file || this._bgmFailed[phase]) return null;
+    if (this._bgm[phase]) return this._bgm[phase];
+    const el = new Audio(SFX_BASE + file);
+    el.loop = true;
+    el.preload = 'auto';
+    el.muted = this.muted;
+    const tr = { el, node: null, gain: null, phase, timer: null };
+    el.addEventListener('error', () => {
+      console.warn('[bgm] could not load', file);
+      this._bgmFailed[phase] = true;
+      if (this._bgmPhase === phase) this._fallbackPad(phase);
+    });
+    if (this.ctx && this.bgmGain && typeof this.ctx.createMediaElementSource === 'function') {
+      try {
+        tr.node = this.ctx.createMediaElementSource(el);
+        tr.gain = this.ctx.createGain();
+        tr.gain.gain.value = 0.0001;
+        tr.node.connect(tr.gain);
+        tr.gain.connect(this.bgmGain);
+        el.muted = false; // mute handled by bgmGain
+      } catch (e) {
+        console.warn('[bgm] media element routing failed, using element volume', e);
+        tr.node = null;
+        tr.gain = null;
       }
+    }
+    this._bgm[phase] = tr;
+    return tr;
+  }
+
+  _rampTrack(tr, target, dur) {
+    if (tr.timer) { clearTimeout(tr.timer); tr.timer = null; }
+    if (tr.gain && this.ctx) {
+      const t = this.ctx.currentTime;
+      const g = tr.gain.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(Math.max(0.0001, g.value), t);
+      g.linearRampToValueAtTime(Math.max(0.0001, target), t + Math.max(0.02, dur));
+    } else {
+      tr.el.volume = Math.max(0, Math.min(1, target));
     }
   }
 
-  stopMusic() {
+  _fadeOutTrack(tr, dur, gen) {
+    this._rampTrack(tr, 0.0001, dur);
+    tr.timer = setTimeout(() => {
+      tr.timer = null;
+      if (this._bgmGen !== gen && this._bgmPhase === tr.phase && this._bgmWanted) return;
+      tr.el.pause();
+    }, dur * 1000 + 60);
+  }
+
+  _fallbackPad(phase) {
+    if (!this.ctx || !this.pad) return;
+    const t = this.ctx.currentTime;
+    this.pad.gain.cancelScheduledValues(t);
+    this.pad.gain.setValueAtTime(Math.max(0.0001, this.pad.gain.value), t);
+    this.pad.gain.linearRampToValueAtTime(phase === 2 ? 0.085 : 0.05, t + 2.5);
+    this.padFilter.frequency.linearRampToValueAtTime(phase === 2 ? 900 : 380, t + 3);
+    if (phase === 2 && !this._drum) {
+      let beat = 0;
+      this._drum = setInterval(() => {
+        if (!this.ok()) return;
+        const accent = beat % 4 === 0;
+        this._tone({ type: 'sine', f0: accent ? 90 : 75, f1: 38, dur: 0.5, peak: accent ? 0.38 : 0.22, send: 0.6 });
+        this._noiseBurst({ dur: 0.12, type: 'lowpass', f0: 600, f1: 150, peak: accent ? 0.2 : 0.1, send: 0.6 });
+        beat++;
+      }, 520);
+    }
+  }
+
+  startMusic(phase = 1, { fadeIn = 2.2, restart = false } = {}) {
+    if (!BGM_TRACKS[phase]) return;
+    this._bgmWanted = true;
+    this._bgmPhase = phase;
+    if (!this.ctx) {
+      this._pendingBgm = { phase, fadeIn, restart };
+      return;
+    }
+    const gen = ++this._bgmGen;
+    // Fade out any other active BGM track.
+    for (const [k, other] of Object.entries(this._bgm)) {
+      if (Number(k) !== phase && !other.el.paused) this._fadeOutTrack(other, 1.2, gen);
+    }
+    const tr = this._getBgmTrack(phase);
+    // Preload phase 2 silently once phase 1 begins so the transition is instant.
+    if (phase === 1 && !this._bgm[2] && !this._bgmFailed[2]) this._getBgmTrack(2);
+    if (!tr) {
+      this._fallbackPad(phase);
+      return;
+    }
+    // Stop synth war drum and duck the drone pad so it doesn't clash harmonically with the MP3.
+    if (this._drum) { clearInterval(this._drum); this._drum = null; }
+    if (this.pad && this.ctx) {
+      const t = this.ctx.currentTime;
+      this.pad.gain.cancelScheduledValues(t);
+      this.pad.gain.setValueAtTime(Math.max(0.0001, this.pad.gain.value), t);
+      this.pad.gain.linearRampToValueAtTime(0.0001, t + 1.8);
+    }
+    if (tr.timer) { clearTimeout(tr.timer); tr.timer = null; }
+    if (restart || tr.el.paused) {
+      try { tr.el.currentTime = 0; } catch (err) { /* ignore before metadata */ }
+      if (tr.gain && this.ctx) {
+        const t = this.ctx.currentTime;
+        tr.gain.gain.cancelScheduledValues(t);
+        tr.gain.gain.setValueAtTime(0.0001, t);
+      } else {
+        tr.el.volume = 0;
+      }
+    }
+    const target = BGM_VOL[phase] ?? 0.28;
+    const playPromise = tr.el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (this._bgmGen === gen && this._bgmWanted && this._bgmPhase === phase) {
+            this._rampTrack(tr, target, fadeIn);
+          }
+        })
+        .catch((err) => {
+          if (err && err.name === 'NotAllowedError') {
+            this._pendingBgm = { phase, fadeIn, restart };
+          } else {
+            console.warn('[bgm] play failed', BGM_TRACKS[phase], err);
+            this._bgmFailed[phase] = true;
+            this._fallbackPad(phase);
+          }
+        });
+    } else {
+      this._rampTrack(tr, target, fadeIn);
+    }
+  }
+
+  // Phase 2: crossfade to the phase 2 BGM (or open up the synth pad/drum if unavailable).
+  setPhase(p) {
+    if (p === 2) {
+      this.startMusic(2, { fadeIn: 1.4, restart: true });
+    }
+  }
+
+  stopMusic(fadeOut = 2.5) {
+    this._bgmWanted = false;
+    this._pendingBgm = null;
+    const gen = ++this._bgmGen;
+    for (const tr of Object.values(this._bgm)) {
+      if (!tr.el.paused) this._fadeOutTrack(tr, fadeOut, gen);
+      else if (tr.timer) { clearTimeout(tr.timer); tr.timer = null; }
+    }
     if (this._drum) {
       clearInterval(this._drum);
       this._drum = null;
@@ -467,12 +686,12 @@ class BossAudio {
       const t = this.ctx.currentTime;
       this.pad.gain.cancelScheduledValues(t);
       this.pad.gain.setValueAtTime(this.pad.gain.value, t);
-      this.pad.gain.linearRampToValueAtTime(0.0001, t + 3);
+      this.pad.gain.linearRampToValueAtTime(0.0001, t + Math.max(0.2, fadeOut));
     }
   }
 
   resumeMusic() {
-    if (this.pad && this.ctx) {
+    if (!this._bgmWanted && this.pad && this.ctx) {
       const t = this.ctx.currentTime;
       this.pad.gain.cancelScheduledValues(t);
       this.pad.gain.linearRampToValueAtTime(0.05, t + 3);
@@ -482,7 +701,11 @@ class BossAudio {
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.9;
+    if (this.master) this.master.gain.value = this.muted ? 0 : MASTER_VOL;
+    if (this.bgmGain) this.bgmGain.gain.value = this.muted ? 0 : 1;
+    for (const tr of Object.values(this._bgm)) {
+      if (!tr.node && tr.el) tr.el.muted = this.muted;
+    }
     return this.muted;
   }
 }
