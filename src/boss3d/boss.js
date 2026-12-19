@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { WALK_R } from './environment.js';
 import { sfx } from './audio3d.js';
 
+const _hitFrom = new THREE.Vector3();
+
 export const BOSS_CFG = {
   name: '마왕 오로팜',
   maxHp: 2500,
@@ -708,7 +710,10 @@ export class Boss {
   _updateRunes(dt) {
     const g = this.game;
     const p = g.player;
-    for (const r of this.runes) {
+    const runes = this.runes;
+    let w = 0;
+    for (let i = 0; i < runes.length; i++) {
+      const r = runes[i];
       r.t += dt;
       const u = Math.min(1, r.t / r.delay);
       const m = r.m;
@@ -716,33 +721,37 @@ export class Boss {
       const pulse = 0.6 + 0.4 * Math.sin(r.t * (8 + u * 30));
       const k = u * u * pulse * 2.4;
       m.material.color.setRGB(2.4 * k, 0.25 * k, 0.08 * k);
-      m.scale.setScalar(0.6 + 0.4 * Math.min(1, r.t * 4));
+      const sc = r.radius * (0.6 + 0.4 * Math.min(1, r.t * 4));
+      m.scale.set(sc, sc, 1);
       if (!r.exploded && r.t >= r.delay) {
         r.exploded = true;
         g.fx.explode(r.pos, r.radius);
         sfx.explosion();
         const d = Math.hypot(p.pos.x - r.pos.x, p.pos.z - r.pos.z);
         g.cam.addTrauma(0.15 + Math.max(0, 1 - d / 10) * 0.3);
-        if (d < r.radius + 0.3) g.resolveBossHit({ dmg: 28, parry: false, knock: true, from: r.pos.clone(), source: 'rune' });
+        if (d < r.radius + 0.3) g.resolveBossHit({ dmg: 28, parry: false, knock: true, from: _hitFrom.copy(r.pos), source: 'rune' });
       }
       if (r.exploded) {
         r.after = (r.after || 0) + dt;
         m.material.color.multiplyScalar(Math.exp(-dt * 8));
         if (r.after > 0.5) {
           g.scene.remove(m);
-          m.geometry.dispose();
           m.material.dispose();
           r.done = true;
         }
       }
+      if (!r.done) runes[w++] = r;
     }
-    this.runes = this.runes.filter((r) => !r.done);
+    runes.length = w;
   }
 
   _updateProjectiles(dt) {
     const g = this.game;
     const p = g.player;
-    for (const pr of this.projectiles) {
+    const projs = this.projectiles;
+    let w = 0;
+    for (let i = 0; i < projs.length; i++) {
+      const pr = projs[i];
       pr.life -= dt;
       if (pr.type === 'wave') {
         pr.t += dt;
@@ -759,7 +768,7 @@ export class Boss {
           const halfW = pr.vertical ? 0.55 : 1.95;
           if (along > -0.6 && along < 0.5 && side < halfW + 0.3) {
             pr.hit = true;
-            const out = g.resolveBossHit({ dmg: 18, parry: true, posture: 8, from: pr.pos.clone().addScaledVector(pr.dir, -2), source: 'wave' });
+            const out = g.resolveBossHit({ dmg: 18, parry: true, posture: 8, from: _hitFrom.copy(pr.pos).addScaledVector(pr.dir, -2), source: 'wave' });
             if (out === 'parried' || out === 'blocked') pr.life = 0;
           }
         }
@@ -783,7 +792,7 @@ export class Boss {
           const ang = Math.abs(angDiff(pr.yaw, Math.atan2(dx, dz)));
           if (Math.abs(d - pr.R) < 0.75 && ang <= half + Math.atan2(0.38, Math.max(0.4, d))) {
             pr.hit = true;
-            g.resolveBossHit({ dmg: pr.dmg, parry: false, knock: true, from: pr.center.clone(), source: 'fire' });
+            g.resolveBossHit({ dmg: pr.dmg, parry: false, knock: true, from: _hitFrom.copy(pr.center), source: 'fire' });
           }
         }
       } else if (pr.type === 'ring') {
@@ -792,12 +801,13 @@ export class Boss {
           const d = Math.hypot(p.pos.x - pr.center.x, p.pos.z - pr.center.z);
           if (Math.abs(d - R) < 0.55 && R > 3.2) {
             pr.hit = true;
-            g.resolveBossHit({ dmg: pr.dmg, parry: false, knock: false, from: pr.center.clone(), source: 'ring' });
+            g.resolveBossHit({ dmg: pr.dmg, parry: false, knock: false, from: _hitFrom.copy(pr.center), source: 'ring' });
           }
         }
       }
+      if (pr.life > 0) projs[w++] = pr;
     }
-    this.projectiles = this.projectiles.filter((x) => x.life > 0);
+    projs.length = w;
   }
 
   _toIdle(wait) {
@@ -928,7 +938,10 @@ export class Boss {
   }
 
   dispose() {
-    for (const r of this.runes) this.game.scene.remove(r.m);
+    for (const r of this.runes) {
+      this.game.scene.remove(r.m);
+      r.m.material.dispose();
+    }
     this.runes.length = 0;
   }
 }

@@ -36,6 +36,8 @@ export class Cloth {
     this.prev = new Float32Array(this.n * 3);
     this.restX = width / (nx - 1);
     this.restY = length / (ny - 1);
+    this.restDiag = Math.hypot(this.restX, this.restY);
+    this.restY2 = this.restY * 2;
     this.time = 0;
     this.extraForce = new THREE.Vector3();
 
@@ -174,9 +176,9 @@ export class Cloth {
           const i = y * nx + x;
           if (x < nx - 1) this._satisfy(i, i + 1, this.restX, y === 0);
           if (y < ny - 1) this._satisfy(i, i + nx, this.restY, y === 0);
-          if (x < nx - 1 && y < ny - 1) this._satisfy(i, i + nx + 1, Math.hypot(this.restX, this.restY), y === 0);
-          if (x > 0 && y < ny - 1) this._satisfy(i, i + nx - 1, Math.hypot(this.restX, this.restY), y === 0);
-          if (y < ny - 2) this._satisfy(i, i + nx * 2, this.restY * 2, y === 0, 0.5);
+          if (x < nx - 1 && y < ny - 1) this._satisfy(i, i + nx + 1, this.restDiag, y === 0);
+          if (x > 0 && y < ny - 1) this._satisfy(i, i + nx - 1, this.restDiag, y === 0);
+          if (y < ny - 2) this._satisfy(i, i + nx * 2, this.restY2, y === 0, 0.5);
         }
       }
       // Body + ground.
