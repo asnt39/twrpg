@@ -714,9 +714,11 @@ export class Boss {
 
   takeHit(dmg, posture) {
     if (!this.hittable) return;
-    this.hp = Math.max(0, this.hp - dmg);
+    const mult = this.state === 'stagger' ? 0.5 : 1;
+    const dealt = dmg * mult;
+    this.hp = Math.max(0, this.hp - dealt);
     this.lastDmgAt = this.time;
-    this.dmgSum += Math.round(dmg);
+    this.dmgSum += Math.round(dealt);
     this.addPosture(posture);
     this.actor.flinch(Math.random() < 0.5 ? -1 : 1, 0.55);
     if (this.hp <= 0) {

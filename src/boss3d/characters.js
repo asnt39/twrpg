@@ -903,10 +903,17 @@ export function buildBoss(mat) {
   // Colliders follow the new body: boxes for the torso, capsules for the limbs.
   const box3 = (jt, c, h) => ({ jt, c: new THREE.Vector3(...c), h: new THREE.Vector3(...h), m: new THREE.Matrix4(), inv: new THREE.Matrix4() });
   const cap = (ja, oa, jb, ob, r) => ({ ja, oa: new THREE.Vector3(...oa), jb, ob: new THREE.Vector3(...ob), a: new THREE.Vector3(), b: new THREE.Vector3(), r });
+  const backPlane = (jt, zMax, yMin, yMax, xSpan = 0) => ({ plane: true, jt, zMax, yMin, yMax, xSpan, m: new THREE.Matrix4(), inv: new THREE.Matrix4() });
   const boxes = [
     box3(j.chest, [0, 0.27, -0.01], [0.42, 0.3, 0.3]),
     box3(j.spine, [0, 0.15, -0.01], [0.27, 0.2, 0.22]),
     box3(j.hips, [0, -0.08, 0.0], [0.36, 0.24, 0.31]),
+  ];
+  // Half-spaces keeping the cape strictly behind the demon king's torso & legs.
+  const planes = [
+    backPlane(j.chest, -0.16, -0.8, 0.75),
+    backPlane(j.spine, -0.16, -1.0, 0.55),
+    backPlane(j.hips, -0.16, -2.2, 0.45),
   ];
   const caps = [];
   for (const sd of ['L', 'R']) {
@@ -919,7 +926,7 @@ export function buildBoss(mat) {
     caps.push(cap(j['uArm' + sd], [sx * 0.08, 0.12 * big, 0], j['uArm' + sd], [sx * 0.12, -0.12 * big, 0], 0.27 * big));
   }
   const _t = new THREE.Matrix4();
-  const colliders = () => {
+  const updateBodyColliders = () => {
     for (const b of boxes) {
       b.m.copy(b.jt.matrixWorld).multiply(_t.makeTranslation(b.c.x, b.c.y, b.c.z));
       b.inv.copy(b.m).invert();
@@ -928,9 +935,21 @@ export function buildBoss(mat) {
       c.a.copy(c.oa).applyMatrix4(c.ja.matrixWorld);
       c.b.copy(c.ob).applyMatrix4(c.jb.matrixWorld);
     }
-    return all;
   };
   const all = [...boxes, ...caps];
+  const capeAll = [...boxes, ...caps, ...planes];
+  const colliders = () => {
+    updateBodyColliders();
+    return all;
+  };
+  const capeColliders = () => {
+    updateBodyColliders();
+    for (const pl of planes) {
+      pl.m.copy(pl.jt.matrixWorld);
+      pl.inv.copy(pl.m).invert();
+    }
+    return capeAll;
+  };
 
   const clips = compileClips(BOSS_CLIPS, BOSS_STANCE, BOSS_SPEC);
   const anim = new PoseAnimator(rig, clips, BOSS_GAIT);
@@ -950,7 +969,7 @@ export function buildBoss(mat) {
     // A curve that wraps the shoulders: behind the collar in the middle, tucked under
     // the pauldron caps at the ends, so the top edge never reads as a flat board.
     const pleat = i % 2 === 0 ? -0.035 : 0.035;
-    o.set(u * 0.58, 0.5 + a * a * 0.12, -0.3 + a * a * 0.3 + pleat * (1 - a * 0.7));
+    o.set(u * 0.58, 0.5 + a * a * 0.12, -0.32 + a * a * 0.18 + pleat * (1 - a * 0.7));
     j.chest.localToWorld(o);
   };
   // A heavy fur roll along the pin line hides where the cloth starts.
@@ -979,7 +998,7 @@ export function buildBoss(mat) {
     tube.computeVertexNormals();
     j.chest.add(mesh(tube, mat.bossFur || mat.bossCape));
   }
-  const cape = new Cloth({ nx: NX, ny: 19, width: 1.9, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders, drag: 0.986, wind: 1.0, billow: 11 });
+  const cape = new Cloth({ nx: NX, ny: 19, width: 1.9, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders: capeColliders, drag: 0.986, wind: 1.0, billow: 11, backOnly: true });
   // Tabard: a crimson strip hanging from the belt in front.
   const TX = 5;
   const tabAnchors = (i, o) => {
