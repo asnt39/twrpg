@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { setMaxAnisotropy, metalSet, mailSet, clothSet, bladeRuneTex } from './textures.js';
-import { makeMaterials } from './characters.js';
+import { makeMaterials, BOSS_AURA } from './characters.js';
 import { loadActor } from './models.js';
 import { buildEnvironment } from './environment.js';
 import { FX } from './fx.js';
@@ -707,32 +707,20 @@ async function boot(opts) {
         if (bossActor.cloth) bossActor.cloth.mesh.visible = false;
         fx.bossTrail.clear();
       }
-      const a = modeT < 2.2 ? 0 : modeT < 2.9 ? (modeT - 2.2) / 0.7 : modeT < 6.6 ? 1 : Math.max(0, 1 - (modeT - 6.6) / 0.8);
-      banner = a > 0 ? { text: '마왕 토벌', sub: '', color: '#d6b25e', alpha: a, grow: (modeT - 2.2) * 0.01 } : null;
-      if (modeT > 7.6) {
-        const lines = [
-          { t: '> act3.battle.resolve()', c: '#8a9a8c' },
-          { t: `  status    : "VICTORY"   time: ${fmtTime(game._clearAt - stats.start)}`, c: '#cfd8c8' },
-          { t: `  deaths    : ${stats.deaths}   parries: ${stats.parries}   ripostes: ${stats.ripostes}`, c: '#cfd8c8' },
-          { t: '> act4.load()', c: '#8a9a8c' },
-          { t: '  ERR_GENRE_MISMATCH', c: '#d8574a' },
-          { t: '  expected  : "soulslike"', c: '#cfd8c8' },
-          { t: '  received  : "visual_novel"', c: '#cfd8c8' },
-          { t: '  마왕: "...이번엔 연애 시뮬레이션이라고?"', c: '#e6d6b0' },
-          { t: '> _', c: '#8a9a8c' },
-        ];
-        const shown = Math.min(lines.length, Math.floor((modeT - 7.6) / 0.28) + 1);
-        endCard = { alpha: Math.min(1, (modeT - 7.6) / 0.6), lines: lines.slice(0, shown) };
-        if (shown === lines.length) fireHook();
-      }
-      if (modeT > 11 && input.consume('any') && !opts.onGenreMismatch) {
-        endCard = null;
+      // Just the word, held: no result card for now (Act 4 isn't built yet). The hook still fires
+      // so the 2D game can pick the run up later.
+      const a = modeT < 2.2 ? 0 : Math.min(1, (modeT - 2.2) / 0.7);
+      const canRetry = modeT > 5;
+      banner = a > 0 ? { text: '승리', sub: canRetry ? (coarse ? '화면을 눌러 다시 도전' : '아무 키나 눌러 다시 도전') : '', color: '#d6b25e', alpha: a, grow: Math.min(1, (modeT - 2.2) / 6) * 0.05 } : null;
+      endCard = null;
+      if (modeT > 3) fireHook();
+      if (canRetry && input.consume('any') && !opts.onGenreMismatch) {
         hooked = false;
         bossActor.root.visible = true;
         if (bossActor.cloth) bossActor.cloth.mesh.visible = true;
         mode = 'fadeout';
         modeT = 0;
-      } else if (modeT <= 11) input.clearEdges();
+      } else if (!canRetry) input.clearEdges();
     } else if (mode === 'fadein') {
       post.fade = Math.max(0, 1 - modeT / 0.6);
       if (modeT >= 0.6) mode = 'fight';
@@ -774,6 +762,12 @@ async function boot(opts) {
       seamPts.length = bossActor.seams.length;
       fx.smoulder(seamPts, rate, simDt);
     }
+    // Violet rim: breathes slowly, swells in phase 2, drains away as he dies.
+    {
+      const want = mode === 'victory' ? 0 : (boss.phase === 2 ? 1.2 : 0.85) * (0.88 + 0.12 * Math.sin(time.real * 1.7));
+      const cur = BOSS_AURA.uAuraStrength.value;
+      BOSS_AURA.uAuraStrength.value = mode === 'victory' ? cur * Math.exp(-rdt * 1.5) : want;
+    }
     if (mat.emberSeam) {
       const t = time.real;
       const fl = 0.78 + 0.12 * Math.sin(t * 7.3) + 0.08 * Math.sin(t * 13.1 + 1.7) + 0.06 * Math.sin(t * 2.1);
@@ -790,7 +784,7 @@ async function boot(opts) {
 
     // ---- post
     post.hurt *= Math.exp(-rdt * 2.2);
-    const lowHp = mode === 'fight' && player.hp / 100 < 0.3 ? 0.25 + 0.1 * Math.sin(time.real * 5) : 0;
+    const lowHp = mode === 'fight' && player.hp / PLAYER_CFG.maxHp < 0.3 ? 0.25 + 0.1 * Math.sin(time.real * 5) : 0;
     film.uniforms.uHurt.value = Math.max(post.hurt * 0.8, lowHp);
     post.split *= Math.exp(-rdt * 9);
     film.uniforms.uSplit.value = post.split;
@@ -810,10 +804,11 @@ async function boot(opts) {
     ui.letterbox += ((mode === 'intro' ? 1 : 0) - ui.letterbox) * damp(4, rdt);
     ui.showHud += ((inFight && mode !== 'dead' ? 1 : mode === 'dead' ? 0.35 : 0) - ui.showHud) * damp(5, rdt);
     ui.player = {
-      hp: player.hp, maxHp: 100, hpLag: player.hpLag, st: player.st, maxSt: 100, stLag: player.stLag,
+      hp: player.hp, maxHp: PLAYER_CFG.maxHp, hpLag: player.hpLag, st: player.st, maxSt: 100, stLag: player.stLag,
       // 0 = ready, 1 = just used.
       parryCd: Math.max(0, Math.min(1, (player.parryReadyAt - player.time) / PLAYER_CFG.parryCooldown)),
       rollCd: Math.max(0, Math.min(1, (player.rollReadyAt - player.time) / PLAYER_CFG.rollCooldown)),
+      heavyCd: Math.max(0, Math.min(1, (player.heavyReadyAt - player.time) / PLAYER_CFG.heavyCooldown)),
     };
     ui.boss = {
       name: BOSS_CFG.name, visible: mode !== 'intro' && mode !== 'title', hp: boss.hp, maxHp: BOSS_CFG.maxHp,

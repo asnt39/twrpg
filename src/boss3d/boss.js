@@ -10,7 +10,7 @@ import { sfx } from './audio3d.js';
 
 export const BOSS_CFG = {
   name: '심심한 마왕, 말레키스',
-  maxHp: 1250,
+  maxHp: 2500,
   maxPosture: 100,
   radius: 0.85,
   walkSpeed: 2.1,

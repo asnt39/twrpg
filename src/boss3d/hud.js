@@ -259,6 +259,7 @@ export class Hud {
     if (!ui.touch) {
       cdPip(g, x + 5 * s, y + 31 * s, 5 * s, p.parryCd, '막기', s);
       cdPip(g, x + 62 * s, y + 31 * s, 5 * s, p.rollCd, '구르기', s);
+      cdPip(g, x + 128 * s, y + 31 * s, 5 * s, p.heavyCd || 0, '강타', s);
     }
   }
 
@@ -323,15 +324,8 @@ export class Hud {
       g.strokeStyle = 'rgba(255,210,190,0.9)';
       g.lineWidth = 1;
       g.stroke();
-      return;
     }
-    const r = 4.2 * s;
-    g.fillStyle = 'rgba(0,0,0,0.55)';
-    diamond(g, x, y, r + 1.6);
-    g.fill();
-    g.fillStyle = '#f2efe8';
-    diamond(g, x, y, r);
-    g.fill();
+    // Plain lock-on draws nothing on his body: the camera framing already says who is locked.
   }
 
   _nameCard(ui, s) {
@@ -436,7 +430,7 @@ export class Hud {
       g.font = `${Math.round(Math.max(11, b.r * 0.34))}px ${SERIF}`;
       g.fillText(b.label, b.x, b.y + 1);
       g.textBaseline = 'alphabetic';
-      const cd = b.id === 'parry' ? ui.player.parryCd : b.id === 'roll' ? ui.player.rollCd : 0;
+      const cd = b.id === 'parry' ? ui.player.parryCd : b.id === 'roll' ? ui.player.rollCd : b.id === 'heavy' ? ui.player.heavyCd || 0 : 0;
       if (cd > 0) {
         // Recovering: dark veil, and a pale arc that closes as it comes back.
         g.beginPath();
