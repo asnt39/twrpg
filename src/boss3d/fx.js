@@ -12,7 +12,7 @@ const _v2 = new THREE.Vector3();
 // ------------------------------------------------------------------ ribbon trail
 
 export class Trail {
-  constructor(scene, { color, life = 0.14, max = 90, intensity = 1, baseFade = 0.15 }) {
+  constructor(scene, { color, coreColor = null, life = 0.14, max = 90, intensity = 1, baseFade = 0.15, additive = true, wobble = 0 }) {
     this.life = life;
     this.max = max;
     this.base = [];
@@ -42,27 +42,44 @@ export class Trail {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      uniforms: { uColor: { value: color.clone() }, uInt: { value: intensity }, uBaseFade: { value: baseFade } },
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: {
+        uColor: { value: color.clone() },
+        uCore: { value: (coreColor || color).clone() },
+        uInt: { value: intensity },
+        uBaseFade: { value: baseFade },
+        uWobble: { value: wobble },
+        uTime: { value: 0 },
+        uAdditive: { value: additive ? 1 : 0 },
+      },
       vertexShader: /* glsl */ `
         attribute float aAlpha; attribute float aSide;
-        varying float vA; varying float vS;
-        void main() { vA = aAlpha; vS = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor; uniform float uInt; uniform float uBaseFade;
-        varying float vA; varying float vS;
+        varying float vA; varying float vS; varying vec3 vW;
         void main() {
-          // Faint wash toward the hilt, a hot thin line where the tip passed.
-          float edge = smoothstep(uBaseFade, 1.0, vS);
-          float core = pow(edge, 6.0);
-          float a = vA * vA * vA * edge * edge;
-          vec3 c = uColor * (0.22 + core * 1.5);
-          gl_FragColor = vec4(c * a * uInt, 1.0);
+          vA = aAlpha; vS = aSide;
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vW = w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor; uniform vec3 uCore; uniform float uInt; uniform float uBaseFade;
+        uniform float uWobble; uniform float uTime; uniform float uAdditive;
+        varying float vA; varying float vS; varying vec3 vW;
+        void main() {
+          float n = 0.0;
+          if (uWobble > 0.0) {
+            n = (sin(vW.x * 7.0 + vW.y * 5.0 + uTime * 18.0) * 0.5 + sin(vW.z * 9.0 - vW.y * 6.0 - uTime * 13.0) * 0.5) * uWobble;
+          }
+          float edge = smoothstep(uBaseFade, 1.0, clamp(vS + n * (1.0 - vS), 0.0, 1.0));
+          float core = pow(smoothstep(0.62, 1.0, vS), 4.0);
+          float a = vA * vA * edge * (0.6 + 0.4 * vA);
+          vec3 c = mix(uColor, uCore, core) * (uAdditive > 0.5 ? (0.35 + core * 1.75) : 1.0);
+          gl_FragColor = uAdditive > 0.5 ? vec4(c * a * uInt, 1.0) : vec4(c, a * uInt);
         }`,
     });
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 5;
+    this.mesh.renderOrder = additive ? 5 : 4;
     scene.add(this.mesh);
   }
 
@@ -121,6 +138,7 @@ export class Trail {
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.aAlpha.needsUpdate = true;
     this.geo.setDrawRange(0, Math.max(0, (n - 1) * 6));
+    this.mat.uniforms.uTime.value += dt;
   }
 
   clear() {
@@ -319,8 +337,17 @@ export class FX {
     this.dust = new PuffPool(scene, dotTex, quality === 'high' ? 500 : 260, false);
     this.glow = new PuffPool(scene, dotTex, quality === 'high' ? 600 : 320, true);
     this.sparks = new SparkPool(scene, quality === 'high' ? 360 : 200);
-    this.heroTrail = new Trail(scene, { color: new THREE.Color(0.75, 0.85, 1.0), life: 0.14, intensity: 0.9, baseFade: 0.3 });
-    this.bossTrail = new Trail(scene, { color: new THREE.Color(1.6, 0.18, 0.06), life: 0.2, intensity: 1.0, baseFade: 0.05 });
+    this.heroTrail = new Trail(scene, { color: new THREE.Color(0.75, 0.85, 1.0), coreColor: new THREE.Color(1.6, 1.8, 2.2), life: 0.14, intensity: 0.95, baseFade: 0.3 });
+    this.bossTrail = new Trail(scene, {
+      color: new THREE.Color(1.5, 0.12, 0.08),
+      coreColor: new THREE.Color(2.9, 1.15, 0.45),
+      life: 0.28, max: 110, intensity: 1.35, baseFade: 0.06, wobble: 0.14,
+    });
+    this.bossTrailDark = new Trail(scene, {
+      color: new THREE.Color(0.08, 0.01, 0.04),
+      coreColor: new THREE.Color(0.32, 0.03, 0.08),
+      life: 0.34, max: 110, intensity: 0.72, baseFade: 0.04, additive: false, wobble: 0.18,
+    });
     this.dotTex = dotTex;
 
     // Pre-allocated flash lights.
@@ -634,6 +661,47 @@ export class FX {
     }
   }
 
+  // Embers & shadow flecks shed along the demon king's swinging blade.
+  bossSwingSparks(base, tip, phase2 = false) {
+    for (let i = 0; i < (phase2 ? 4 : 2); i++) {
+      const u = 0.35 + Math.random() * 0.65;
+      _v.lerpVectors(base, tip, u);
+      this.sparks.emit(
+        _v.x, _v.y, _v.z,
+        (Math.random() - 0.5) * 4.5, 0.8 + Math.random() * 2.5, (Math.random() - 0.5) * 4.5,
+        0.22 + Math.random() * 0.26, phase2 ? 1.15 : 0.9,
+      );
+      this.glow.emit({
+        x: _v.x, y: _v.y, z: _v.z,
+        vx: (Math.random() - 0.5) * 1.4, vy: 0.6 + Math.random() * 1.3, vz: (Math.random() - 0.5) * 1.4,
+        life: 0.28 + Math.random() * 0.24, s0: phase2 ? 0.2 : 0.14, s1: 0.02,
+        r: phase2 ? 2.4 : 1.7, g: phase2 ? 0.18 : 0.14, b: phase2 ? 0.36 : 0.08, drag: 2.2,
+      });
+    }
+  }
+
+  // Rising golden-white motes as the fallen hero dissolves into light.
+  dissolveLight(points, count) {
+    for (let i = 0; i < count; i++) {
+      const p = points[Math.floor(Math.random() * points.length)];
+      const ox = (Math.random() - 0.5) * 0.55;
+      const oz = (Math.random() - 0.5) * 0.55;
+      this.glow.emit({
+        x: p.x + ox, y: Math.max(0.06, p.y + (Math.random() - 0.5) * 0.25), z: p.z + oz,
+        vx: ox * 0.7 + (Math.random() - 0.5) * 0.35, vy: 1.0 + Math.random() * 2.6, vz: oz * 0.7 + (Math.random() - 0.5) * 0.35,
+        life: 0.9 + Math.random() * 1.1, s0: 0.09 + Math.random() * 0.1, s1: 0.01,
+        r: 2.4, g: 2.15 + Math.random() * 0.35, b: 1.45 + Math.random() * 0.5, drag: 0.85,
+      });
+      if (Math.random() < 0.35) {
+        this.sparks.emit(
+          p.x + ox, Math.max(0.08, p.y), p.z + oz,
+          ox * 1.2, 1.8 + Math.random() * 2.4, oz * 1.2,
+          0.45 + Math.random() * 0.45, 0.95,
+        );
+      }
+    }
+  }
+
   // Ash peeling off a dying body.
   ashFrom(points, count) {
     for (let i = 0; i < count; i++) {
@@ -689,6 +757,7 @@ export class FX {
     this.sparks.update(dt);
     this.heroTrail.update(dt);
     this.bossTrail.update(dt);
+    this.bossTrailDark.update(dt);
     for (const f of this.flashLights) {
       f.t += dt;
       const u = Math.min(1, f.t / f.dur);
@@ -746,6 +815,7 @@ export class FX {
     this.sparks.clear();
     this.heroTrail.clear();
     this.bossTrail.clear();
+    this.bossTrailDark.clear();
     for (const r of this.runes) this.scene.remove(r.m);
     this.runes.length = 0;
     for (const c of this.crescents) c.g.visible = false;

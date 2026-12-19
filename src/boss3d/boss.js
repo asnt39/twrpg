@@ -472,6 +472,7 @@ export class Boss {
       });
     }
     g.fx.bossTrail.emitting = !!(a.trail && a.trail.some((w) => this._inWin(w, ct)));
+    g.fx.bossTrailDark.emitting = g.fx.bossTrail.emitting;
 
     // Thrust warning glint.
     if (a.glint && !this.glinted && ct >= a.glint) {
@@ -529,6 +530,7 @@ export class Boss {
 
     if (ct >= a.dur) {
       g.fx.bossTrail.emitting = false;
+      g.fx.bossTrailDark.emitting = false;
       this.y = 0;
       this.solid = true;
       // Phase 2 chains: some attacks roll straight into another.
@@ -699,6 +701,8 @@ export class Boss {
   _startRoar() {
     this.pendingPhase = false;
     this.phase = 2;
+    this.hp = BOSS_CFG.maxHp;
+    this.hpLag = BOSS_CFG.maxHp;
     this.state = 'roar';
     this.t = 0;
     this.roared = false;
@@ -754,6 +758,7 @@ export class Boss {
     this.solid = true;
     this.posture = BOSS_CFG.maxPosture;
     this.game.fx.bossTrail.emitting = false;
+    this.game.fx.bossTrailDark.emitting = false;
     this.actor.play('Stagger', { fade: 0.12, manual: true });
     this.game.onBossStagger();
   }
@@ -779,6 +784,8 @@ export class Boss {
     this.y = 0;
     this.solid = false;
     this.game.fx.bossTrail.emitting = false;
+    this.game.fx.bossTrailDark.emitting = false;
+    this.ignited = false;
     this.actor.play('Death', { fade: 0.15, manual: true });
     for (const pr of this.projectiles) if (pr.vis) pr.vis.g.visible = false;
     this.projectiles.length = 0;
