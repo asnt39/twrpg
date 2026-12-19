@@ -1501,8 +1501,8 @@ async function boot(opts) {
       }
     } else if (mode === 'dead') {
       if (cam.script && time.real > cineUntil) cam.script = null;
-      // After hitting the stones, dissolve the fallen hero into golden-white light.
-      if (modeT > 0.72 && modeT < 2.25 && heroActor.rig) {
+      // After crumpling face-down onto the stones, dissolve the fallen hero into golden-white light.
+      if (modeT > 1.05 && modeT < 2.35 && heroActor.rig) {
         const j = heroActor.rig.j;
         const list = [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR];
         let n = 0;
@@ -1514,21 +1514,21 @@ async function boot(opts) {
           _heroJointPts[n++] = v;
         }
         _heroJointPts.length = n;
-        fx.dissolveLight(_heroJointPts, Math.max(1, Math.round((quality === 'high' ? 85 : 50) * rdt * (modeT > 1.25 ? 2 : 1))));
+        fx.dissolveLight(_heroJointPts, Math.max(1, Math.round((quality === 'high' ? 85 : 50) * rdt * (modeT > 1.55 ? 2 : 1))));
       }
-      if (modeT >= 1.55 && !game._heroDissolved) {
+      if (modeT >= 1.90 && !game._heroDissolved) {
         game._heroDissolved = true;
         const p = player.chest(_a);
-        p.y = 0.35;
+        p.y = 0.25;
         fx.dissolveLight([p, _b.copy(p).setX(p.x + 0.3), _c.copy(p).setZ(p.z + 0.3)], quality === 'high' ? 120 : 70);
         fx.flash(p, 2.0, new THREE.Color(2.4, 2.1, 1.4), 0.32);
         fx.flashLight(p, 0xffe4b0, 18, 0.55);
       }
       post.desat = Math.min(0.55, post.desat + rdt * 0.5);
-      const a = modeT < 1.0 ? 0 : Math.min(1, (modeT - 1.0) / 0.8);
+      const a = modeT < 1.25 ? 0 : Math.min(1, (modeT - 1.25) / 0.8);
       banner = { text: '사망', sub: '', color: '#8e1b14', alpha: a, grow: Math.min(1, modeT / 6) * 0.05 };
-      if (modeT > 1.8) {
-        ui.diffChoice = { visible: true, selected: diffChoiceSel, alpha: Math.min(1, (modeT - 1.8) / 0.35), rects: ui.diffChoice?.rects || [] };
+      if (modeT > 2.05) {
+        ui.diffChoice = { visible: true, selected: diffChoiceSel, alpha: Math.min(1, (modeT - 2.05) / 0.35), rects: ui.diffChoice?.rects || [] };
         input.clearEdges();
         if (diffChoicePick) {
           mode = 'fadeout';
