@@ -211,6 +211,31 @@ function isPathTile(t) {
   return t === 'path' || t === 'path_scratched';
 }
 
+const ANIMATED_TILE_ENTRIES = Object.entries(ANIMATED_TILES);
+const _frameKeys = {};
+const _cliffDitherCache = new Map();
+
+function getCliffDither(color, density) {
+  const key = `${color}|${density}`;
+  let c = _cliffDitherCache.get(key);
+  if (c) return c;
+  if (typeof document === 'undefined') return null;
+  c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = color;
+  for (let dy = 0; dy < 16; dy++) {
+    for (let dx = 0; dx < 16; dx++) {
+      const keep = density === 1 ? (dx + dy) % 4 === 0 : density === 2 ? (dx + dy) % 2 === 0 : (dx + dy) % 2 === 0 || dx % 2 === 0;
+      if (keep) g.fillRect(dx, dy, 1, 1);
+    }
+  }
+  _cliffDitherCache.set(key, c);
+  return c;
+}
+
 function drawTiles(ctx, s, map, camX, camY, layers) {
   const startCol = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
   const endCol = Math.min(map.cols - 1, Math.ceil((camX + VIEW_W) / TILE_SIZE) + 1);
@@ -219,9 +244,9 @@ function drawTiles(ctx, s, map, camX, camY, layers) {
   const sheetArt = assets.hasSheet('tiles');
   const ground = sheetArt ? SHEET_GROUND : FALLBACK_GROUND;
 
-  const frameKeys = {};
-  for (const [key, fps] of Object.entries(ANIMATED_TILES)) {
-    frameKeys[key] = `${key}_${Math.floor(s.elapsed * fps) % 2}`;
+  for (let i = 0; i < ANIMATED_TILE_ENTRIES.length; i++) {
+    const [key, fps] = ANIMATED_TILE_ENTRIES[i];
+    _frameKeys[key] = `${key}_${Math.floor(s.elapsed * fps) % 2}`;
   }
 
   const foamPhase = Math.floor(s.elapsed * 2) % 2;
@@ -246,7 +271,7 @@ function drawTiles(ctx, s, map, camX, camY, layers) {
         continue;
       }
 
-      assets.drawTile(ctx, frameKeys[tileKey] || tileKey, x, y);
+      assets.drawTile(ctx, _frameKeys[tileKey] || tileKey, x, y);
       if (tileKey === 'water') drawShore(ctx, map, tx, ty, foamPhase);
       else if (isPathTile(tileKey)) drawPathEdges(ctx, map, tx, ty, ground);
       else if (tileKey === 'cliff_wall') drawCliff(ctx, map, tx, ty, ground);
@@ -273,22 +298,39 @@ function drawBlobShadow(ctx, cx, cy, rx, ry, color) {
   ctx.fillStyle = color;
   for (let dy = -ry; dy <= ry; dy++) {
     const half = Math.round(rx * Math.sqrt(1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5))));
-    for (let dx = -half; dx <= half; dx++) {
-      const rim = dx <= -half + 1 || dx >= half - 1 || Math.abs(dy) === ry;
-      if (rim && (dx + dy) % 2 !== 0) continue;
-      ctx.fillRect(cx + dx, cy + dy, 1, 1);
+    if (half < 0) continue;
+    if (Math.abs(dy) === ry) {
+      for (let dx = -half; dx <= half; dx++) {
+        if ((dx + dy) % 2 === 0) ctx.fillRect(cx + dx, cy + dy, 1, 1);
+      }
+      continue;
+    }
+    const leftEnd = Math.min(half, -half + 1);
+    for (let dx = -half; dx <= leftEnd; dx++) {
+      if ((dx + dy) % 2 === 0) ctx.fillRect(cx + dx, cy + dy, 1, 1);
+    }
+    const coreL = -half + 2;
+    const coreR = half - 2;
+    if (coreL <= coreR) ctx.fillRect(cx + coreL, cy + dy, coreR - coreL + 1, 1);
+    for (let dx = Math.max(-half + 2, half - 1); dx <= half; dx++) {
+      if ((dx + dy) % 2 === 0) ctx.fillRect(cx + dx, cy + dy, 1, 1);
     }
   }
 }
 
 function drawRectShadow(ctx, x, y, w, h, color) {
+  if (w <= 0 || h <= 0) return;
   ctx.fillStyle = color;
   for (let dy = 0; dy < h; dy++) {
-    for (let dx = 0; dx < w; dx++) {
-      const rim = dx === 0 || dy === h - 1 || dx === w - 1 || dy === 0;
-      if (rim && (dx + dy) % 2 !== 0) continue;
-      ctx.fillRect(x + dx, y + dy, 1, 1);
+    if (dy === 0 || dy === h - 1) {
+      for (let dx = 0; dx < w; dx++) {
+        if ((dx + dy) % 2 === 0) ctx.fillRect(x + dx, y + dy, 1, 1);
+      }
+      continue;
     }
+    if (dy % 2 === 0) ctx.fillRect(x, y + dy, 1, 1);
+    if (w > 2) ctx.fillRect(x + 1, y + dy, w - 2, 1);
+    if (w > 1 && (w - 1 + dy) % 2 === 0) ctx.fillRect(x + w - 1, y + dy, 1, 1);
   }
 }
 
@@ -362,12 +404,17 @@ function drawCliff(ctx, map, tx, ty, ground) {
   // Deeper rows fade towards black through a dither so the foot of the wall
   // recedes instead of competing with the gate.
   if (depth > 0) {
-    ctx.fillStyle = ground.cliffDeep;
     const density = Math.min(3, depth);
-    for (let dy = 0; dy < 16; dy++) {
-      for (let dx = 0; dx < 16; dx++) {
-        const keep = density === 1 ? (dx + dy) % 4 === 0 : density === 2 ? (dx + dy) % 2 === 0 : (dx + dy) % 2 === 0 || dx % 2 === 0;
-        if (keep) ctx.fillRect(x + dx, y + dy, 1, 1);
+    const cached = getCliffDither(ground.cliffDeep, density);
+    if (cached) {
+      ctx.drawImage(cached, x, y);
+    } else {
+      ctx.fillStyle = ground.cliffDeep;
+      for (let dy = 0; dy < 16; dy++) {
+        for (let dx = 0; dx < 16; dx++) {
+          const keep = density === 1 ? (dx + dy) % 4 === 0 : density === 2 ? (dx + dy) % 2 === 0 : (dx + dy) % 2 === 0 || dx % 2 === 0;
+          if (keep) ctx.fillRect(x + dx, y + dy, 1, 1);
+        }
       }
     }
   } else {

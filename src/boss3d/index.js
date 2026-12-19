@@ -168,7 +168,16 @@ async function boot(opts) {
   const _a = new THREE.Vector3();
   const _b = new THREE.Vector3();
   const _c = new THREE.Vector3();
+  const _d = new THREE.Vector3();
   const _mv = new THREE.Vector3();
+  const _titlePos = new THREE.Vector3();
+  const _titleTarget = new THREE.Vector3(0, 1.8, 6);
+  const _titleScript = { pos: _titlePos, target: _titleTarget, k: 2 };
+  const _bossJointVecs = [];
+  const _bossJointPts = [];
+  const _heroJointVecs = [];
+  const _heroJointPts = [];
+  const _held = {};
 
   const INTRO_SUBS = [
     '어떠냐. 이제야 좀 검을 맞댈 만하지 않느냐.',
@@ -313,7 +322,7 @@ async function boot(opts) {
           break;
         case 'guardbreak':
           fx.blockSparks(contact, dir);
-          fx.hitBurst(contact, dir.clone().negate(), 'hero', false);
+          fx.hitBurst(contact, _d.copy(dir).negate(), 'hero', false);
           sfx.block();
           sfx.hurt();
           game.hitstop(0.07);
@@ -323,7 +332,7 @@ async function boot(opts) {
           break;
         case 'hit': {
           const heavy = h.knock || h.dmg >= 30;
-          fx.hitBurst(contact, dir.clone().negate(), 'hero', heavy);
+          fx.hitBurst(contact, _d.copy(dir).negate(), 'hero', heavy);
           sfx.hit(heavy, false);
           sfx.hurt();
           game.hitstop(heavy ? 0.09 : 0.06);
@@ -501,7 +510,11 @@ async function boot(opts) {
     fx.setPixelRatio(pixelRatio);
     input.computeLayout(cssW, cssH);
   };
-  const onOrient = () => setTimeout(resize, 120);
+  let orientTimer = 0;
+  const onOrient = () => {
+    clearTimeout(orientTimer);
+    orientTimer = setTimeout(resize, 120);
+  };
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', onOrient);
   resize();
@@ -690,15 +703,16 @@ async function boot(opts) {
       diffChoicePick = hit.id;
     }
   };
-  host.addEventListener('pointerdown', onDeathPointer, { capture: true });
-  window.addEventListener('keydown', (e) => {
+  const onDeathKey = (e) => {
     if (mode !== 'dead' || modeT <= 1.8) return;
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') diffChoiceSel = 'normal';
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') diffChoiceSel = 'hard';
     else if (e.code === 'Digit1') diffChoicePick = 'normal';
     else if (e.code === 'Digit2') diffChoicePick = 'hard';
     else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyJ') diffChoicePick = diffChoiceSel;
-  });
+  };
+  host.addEventListener('pointerdown', onDeathPointer, { capture: true });
+  window.addEventListener('keydown', onDeathKey);
 
   function enterDeath() {
     mode = 'dead';
@@ -778,9 +792,31 @@ async function boot(opts) {
   // walked in. Walking into it ends Act 3.
   function bossPoints() {
     const j = bossActor.rig && bossActor.rig.j;
-    if (j) return [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
-    const c = boss.chest(new THREE.Vector3());
-    return [c, c.clone().setY(0.6), c.clone().setY(2.2)];
+    if (j) {
+      _bossJointPts.length = 0;
+      const list = [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR];
+      let n = 0;
+      for (let i = 0; i < list.length; i++) {
+        const o = list[i];
+        if (!o) continue;
+        const v = _bossJointVecs[n] || (_bossJointVecs[n] = new THREE.Vector3());
+        o.getWorldPosition(v);
+        _bossJointPts[n++] = v;
+      }
+      _bossJointPts.length = n;
+      return _bossJointPts;
+    }
+    const v0 = _bossJointVecs[0] || (_bossJointVecs[0] = new THREE.Vector3());
+    const v1 = _bossJointVecs[1] || (_bossJointVecs[1] = new THREE.Vector3());
+    const v2 = _bossJointVecs[2] || (_bossJointVecs[2] = new THREE.Vector3());
+    boss.chest(v0);
+    v1.copy(v0).setY(0.6);
+    v2.copy(v0).setY(2.2);
+    _bossJointPts.length = 3;
+    _bossJointPts[0] = v0;
+    _bossJointPts[1] = v1;
+    _bossJointPts[2] = v2;
+    return _bossJointPts;
   }
 
   function smoke(p, n, spread, up, life) {
@@ -970,8 +1006,11 @@ async function boot(opts) {
   function teardown() {
     if (stopped) return;
     stopped = true;
+    clearTimeout(orientTimer);
     window.removeEventListener('resize', resize);
     window.removeEventListener('orientationchange', onOrient);
+    window.removeEventListener('keydown', onDeathKey);
+    host.removeEventListener('pointerdown', onDeathPointer, { capture: true });
     input.dispose();
     portal.dispose();
     disposeScene(scene);
@@ -1083,7 +1122,12 @@ async function boot(opts) {
   let perfAcc = 0;
   let perfN = 0;
   let perfLastChange = 0;
-  const frameTimes = [];
+  const FRAME_CAP = 120;
+  const frameTimes = new Float64Array(FRAME_CAP);
+  let frameHead = 0;
+  let frameCount = 0;
+  let frameSum = 0;
+  const avgFrameDt = () => (frameCount ? frameSum / frameCount : 1 / 60);
 
   function adaptResolution(rdt) {
     if (!dynRes || mode === 'title' || document.hidden) return;
@@ -1131,8 +1175,15 @@ async function boot(opts) {
   function tick(rdt, draw) {
     if (stopped) return;
     time.real += rdt;
-    frameTimes.push(rdt);
-    if (frameTimes.length > 120) frameTimes.shift();
+    if (frameCount < FRAME_CAP) {
+      frameTimes[frameHead] = rdt;
+      frameSum += rdt;
+      frameCount++;
+    } else {
+      frameSum += rdt - frameTimes[frameHead];
+      frameTimes[frameHead] = rdt;
+    }
+    frameHead = (frameHead + 1) % FRAME_CAP;
 
     input.poll();
     // Never show a rotate prompt: portrait touch devices are force-rotated via CSS.
@@ -1164,11 +1215,8 @@ async function boot(opts) {
     if (mode === 'title') {
       // Slow drift past the kneeling king.
       const a = -0.55 + Math.sin(time.real * 0.12) * 0.35;
-      cam.script = {
-        pos: new THREE.Vector3(Math.sin(a) * 8.5, 2.1 + Math.sin(time.real * 0.2) * 0.2, 6 - Math.cos(a) * 8.5),
-        target: new THREE.Vector3(0, 1.8, 6),
-        k: 2,
-      };
+      _titlePos.set(Math.sin(a) * 8.5, 2.1 + Math.sin(time.real * 0.2) * 0.2, 6 - Math.cos(a) * 8.5);
+      cam.script = _titleScript;
       if (modeT > 0.4 && input.consume('any')) {
         sfx.unlock();
         sfx.startAmbience();
@@ -1202,8 +1250,17 @@ async function boot(opts) {
       // After hitting the stones, dissolve the fallen hero into golden-white light.
       if (modeT > 0.72 && modeT < 2.25 && heroActor.rig) {
         const j = heroActor.rig.j;
-        const pts = [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
-        fx.dissolveLight(pts, Math.max(1, Math.round((quality === 'high' ? 85 : 50) * rdt * (modeT > 1.25 ? 2 : 1))));
+        const list = [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR];
+        let n = 0;
+        for (let i = 0; i < list.length; i++) {
+          const o = list[i];
+          if (!o) continue;
+          const v = _heroJointVecs[n] || (_heroJointVecs[n] = new THREE.Vector3());
+          o.getWorldPosition(v);
+          _heroJointPts[n++] = v;
+        }
+        _heroJointPts.length = n;
+        fx.dissolveLight(_heroJointPts, Math.max(1, Math.round((quality === 'high' ? 85 : 50) * rdt * (modeT > 1.25 ? 2 : 1))));
       }
       if (modeT >= 1.55 && !game._heroDissolved) {
         game._heroDissolved = true;
@@ -1265,7 +1322,7 @@ async function boot(opts) {
 
     // ---- simulation
     if (mode === 'view') {
-      viewer.update(rdt, ui, { w: cssW, h: cssH }, `${(1 / Math.max(1e-3, frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length)).toFixed(0)} fps · draw ${renderer.info.render.calls} · 해상도 ${pixelRatio.toFixed(2)}x`);
+      viewer.update(rdt, ui, { w: cssW, h: cssH }, `${(1 / Math.max(1e-3, avgFrameDt())).toFixed(0)} fps · draw ${renderer.info.render.calls} · 해상도 ${pixelRatio.toFixed(2)}x`);
     } else simulate(simDt);
     if (mode === 'title') {
       // Hold him kneeling; cloth and idle sway still breathe.
@@ -1384,9 +1441,9 @@ async function boot(opts) {
     ui.touchLayout = input.layout;
     ui.stick = input.stick;
     ui.locked = cam.locked;
-    const held = {};
-    for (const t of input.touches.values()) if (t.kind === 'btn') held[t.btn] = true;
-    ui.touchHeld = held;
+    for (const k in _held) delete _held[k];
+    for (const t of input.touches.values()) if (t.kind === 'btn') _held[t.btn] = true;
+    ui.touchHeld = _held;
     if (draw) hud.draw(ui, rdt);
     sub.update();
 
@@ -1465,8 +1522,7 @@ async function boot(opts) {
     get pixelRatio() { return pixelRatio; },
     reveal,
     fps() {
-      const s = frameTimes.reduce((a, b) => a + b, 0);
-      return frameTimes.length ? frameTimes.length / s : 0;
+      return frameCount ? frameCount / frameSum : 0;
     },
     setMode(m) {
       mode = m;

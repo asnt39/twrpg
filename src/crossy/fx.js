@@ -16,6 +16,9 @@ export class CrossyFX {
     const max = quality === 'low' ? 260 : 480;
     this.max = max;
     this.p = [];
+    this._pPool = [];
+    this._lastPuff = -1;
+    this._lastDebris = -1;
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(max * 3);
     this.col = new Float32Array(max * 4);
@@ -43,6 +46,7 @@ export class CrossyFX {
     // Debris cubes.
     this.dmax = 160;
     this.d = [];
+    this._dPool = [];
     this.cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.2 }), this.dmax);
     this.cubes.castShadow = true;
     this.cubes.count = 0;
@@ -57,8 +61,13 @@ export class CrossyFX {
   }
 
   puff(o) {
-    if (this.p.length >= this.max) this.p.shift();
-    this.p.push({ x: o.x, y: o.y, z: o.z, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, life: o.life, t: 0, s0: o.s0, s1: o.s1, r: o.r, g: o.g, b: o.b, a: o.a ?? 0.6, grav: o.grav || 0, drag: o.drag ?? 2 });
+    const q = this.p.length >= this.max ? this.p.shift() : (this._pPool.pop() || {});
+    q.x = o.x; q.y = o.y; q.z = o.z;
+    q.vx = o.vx || 0; q.vy = o.vy || 0; q.vz = o.vz || 0;
+    q.life = o.life; q.t = 0; q.s0 = o.s0; q.s1 = o.s1;
+    q.r = o.r; q.g = o.g; q.b = o.b; q.a = o.a ?? 0.6;
+    q.grav = o.grav || 0; q.drag = o.drag ?? 2;
+    this.p.push(q);
   }
 
   wind(x, y, z, dir, speed, hot = false) {
@@ -94,15 +103,14 @@ export class CrossyFX {
   // Voxel chunks: { x, y, z, vx, vy, vz, size, color }
   debris(x, y, z, n, colors, dir = 0, force = 6) {
     for (let i = 0; i < n; i++) {
-      if (this.d.length >= this.dmax) this.d.shift();
+      const b = this.d.length >= this.dmax ? this.d.shift() : (this._dPool.pop() || {});
       const a = Math.random() * Math.PI * 2;
       const sp = force * (0.3 + Math.random());
-      this.d.push({
-        x, y: y + Math.random() * 0.8, z,
-        vx: Math.cos(a) * sp * 0.6 + dir * force, vy: 2 + Math.random() * force, vz: Math.sin(a) * sp * 0.6,
-        rx: Math.random() * 6, ry: Math.random() * 6, wx: (Math.random() - 0.5) * 20, wy: (Math.random() - 0.5) * 20,
-        s: 0.06 + Math.random() * 0.1, c: colors[Math.floor(Math.random() * colors.length)], t: 0, life: 2 + Math.random(),
-      });
+      b.x = x; b.y = y + Math.random() * 0.8; b.z = z;
+      b.vx = Math.cos(a) * sp * 0.6 + dir * force; b.vy = 2 + Math.random() * force; b.vz = Math.sin(a) * sp * 0.6;
+      b.rx = Math.random() * 6; b.ry = Math.random() * 6; b.wx = (Math.random() - 0.5) * 20; b.wy = (Math.random() - 0.5) * 20;
+      b.s = 0.06 + Math.random() * 0.1; b.c = colors[Math.floor(Math.random() * colors.length)]; b.t = 0; b.life = 2 + Math.random();
+      this.d.push(b);
     }
   }
 
@@ -113,7 +121,10 @@ export class CrossyFX {
     for (let i = 0; i < arr.length; i++) {
       const q = arr[i];
       q.t += dt;
-      if (q.t >= q.life) continue;
+      if (q.t >= q.life) {
+        this._pPool.push(q);
+        continue;
+      }
       const k = Math.exp(-q.drag * dt);
       q.vx *= k;
       q.vy = q.vy * k - q.grav * dt;
@@ -124,27 +135,29 @@ export class CrossyFX {
       arr[w++] = q;
     }
     arr.length = w;
-    for (let i = 0; i < this.max; i++) {
-      if (i < arr.length) {
+    if (w > 0 || this._lastPuff !== 0) {
+      this._lastPuff = w;
+      const pos = this.pos;
+      const col = this.col;
+      const size = this.size;
+      for (let i = 0; i < w; i++) {
         const q = arr[i];
         const u = q.t / q.life;
-        this.pos[i * 3] = q.x;
-        this.pos[i * 3 + 1] = q.y;
-        this.pos[i * 3 + 2] = q.z;
-        this.col[i * 4] = q.r;
-        this.col[i * 4 + 1] = q.g;
-        this.col[i * 4 + 2] = q.b;
-        this.col[i * 4 + 3] = q.a * (1 - u) * Math.min(1, u * 8);
-        this.size[i] = q.s0 + (q.s1 - q.s0) * u;
-      } else {
-        this.size[i] = 0;
-        this.col[i * 4 + 3] = 0;
+        pos[i * 3] = q.x;
+        pos[i * 3 + 1] = q.y;
+        pos[i * 3 + 2] = q.z;
+        col[i * 4] = q.r;
+        col[i * 4 + 1] = q.g;
+        col[i * 4 + 2] = q.b;
+        col[i * 4 + 3] = q.a * (1 - u) * Math.min(1, u * 8);
+        size[i] = q.s0 + (q.s1 - q.s0) * u;
       }
+      const g = this.points.geometry;
+      g.setDrawRange(0, w);
+      g.attributes.position.needsUpdate = true;
+      g.attributes.aCol.needsUpdate = true;
+      g.attributes.aSize.needsUpdate = true;
     }
-    const g = this.points.geometry;
-    g.attributes.position.needsUpdate = true;
-    g.attributes.aCol.needsUpdate = true;
-    g.attributes.aSize.needsUpdate = true;
 
     // Debris: gravity, bounce, settle, shrink out.
     let n = 0;
@@ -153,7 +166,10 @@ export class CrossyFX {
     for (let i = 0; i < d.length; i++) {
       const b = d[i];
       b.t += dt;
-      if (b.t > b.life) continue;
+      if (b.t > b.life) {
+        this._dPool.push(b);
+        continue;
+      }
       b.vy -= 22 * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -176,9 +192,12 @@ export class CrossyFX {
       d[wd++] = b;
     }
     d.length = wd;
-    this.cubes.count = n;
-    this.cubes.instanceMatrix.needsUpdate = true;
-    if (this.cubes.instanceColor) this.cubes.instanceColor.needsUpdate = true;
+    if (n > 0 || this._lastDebris !== 0) {
+      this._lastDebris = n;
+      this.cubes.count = n;
+      this.cubes.instanceMatrix.needsUpdate = true;
+      if (this.cubes.instanceColor) this.cubes.instanceColor.needsUpdate = true;
+    }
   }
 
   dispose() {

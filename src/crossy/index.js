@@ -166,7 +166,14 @@ async function boot(opts) {
   const fontsReady = loadCrossyFonts();
 
   // ---------------------------------------------------------------- sizing
-  function frameCamera() {
+  let _camW = -1;
+  let _camH = -1;
+  let _camZoom = -1;
+  function frameCamera(force = false) {
+    if (!force && cssW === _camW && cssH === _camH && Math.abs(zoom - _camZoom) < 1e-5) return;
+    _camW = cssW;
+    _camH = cssH;
+    _camZoom = zoom;
     const aspect = cssW / cssH;
     // Enough columns on a phone held upright, enough rows ahead in landscape.
     const halfH = Math.max(4.7, 6.6 / aspect) / zoom;
@@ -184,9 +191,13 @@ async function boot(opts) {
     renderer.setSize(cssW, cssH, false);
     hud.resize(cssW, cssH, Math.min(window.devicePixelRatio || 1, 2));
     input.layout(cssW, cssH);
-    frameCamera();
+    frameCamera(true);
   };
-  const onOrient = () => setTimeout(resize, 120);
+  let orientTimer = 0;
+  const onOrient = () => {
+    clearTimeout(orientTimer);
+    orientTimer = setTimeout(resize, 120);
+  };
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', onOrient);
   resize();
@@ -824,6 +835,7 @@ async function boot(opts) {
   function teardown() {
     if (stopped) return;
     stopped = true;
+    clearTimeout(orientTimer);
     window.removeEventListener('resize', resize);
     window.removeEventListener('orientationchange', onOrient);
     input.dispose();
