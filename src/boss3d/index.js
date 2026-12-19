@@ -587,38 +587,83 @@ async function boot(opts) {
   const labAtk = {};
   for (const a of Object.values(ATTACKS)) labAtk[a.clip] = a;
   let labA = 0;
+  let hasPrevBossTip = false;
+  let fightCapeBillow = 0.45;
   const _la = new THREE.Vector3();
   const _lb = new THREE.Vector3();
-  function labLook(rdt) {
-    const st = viewer.st;
-    const p2 = viewer.phase;
-    const want = viewer.resting ? 0 : attackPulse(labAtk[st.clip], bossActor.time);
-    if (!st.paused) labA += (want - labA) * (1 - Math.exp(-rdt * (st.slow ? 2.5 : 10)));
+  const _lc = new THREE.Vector3();
+  const _lPrevTip = new THREE.Vector3();
+  const _lTipDelta = new THREE.Vector3();
+  const _lExtraGoal = new THREE.Vector3();
+  const _lFwd = new THREE.Vector3();
+  function labLook(rdt, simDt) {
+    const inView = !!viewer;
+    const pausedView = inView && viewer.st.paused;
+    const slowView = inView && viewer.st.slow;
+    const p2 = inView ? viewer.phase : (boss.phase === 2 ? 1 : 0);
+    const alive = inView || boss.alive;
+    const want = !alive ? 0 : inView
+      ? (viewer.resting ? 0 : attackPulse(labAtk[viewer.st.clip], bossActor.time))
+      : (boss.state === 'attack' && boss.atk ? attackPulse(boss.atk, bossActor.time) : 0);
+    if (!pausedView) labA += (want - labA) * (1 - Math.exp(-rdt * (slowView ? 2.5 : 10)));
     const a = labA;
     const t = time.real;
     const fl = 0.78 + 0.12 * Math.sin(t * 7.3) + 0.08 * Math.sin(t * 13.1 + 1.7) + 0.06 * Math.sin(t * 2.1);
-    mat.eye.color.copy(LAB_EYE).multiplyScalar((0.94 + 0.06 * Math.sin(t * 5.3)) * (1 + 0.28 * a) * (1 + 0.15 * p2));
-    const k = fl * (1 + 0.35 * p2) * (1 + 0.12 * a);
+    const cineEyes = !inView && (mode === 'intro' || mode === 'title' || mode === 'standby');
+    if (!cineEyes) {
+      mat.eye.color.copy(LAB_EYE).multiplyScalar(alive ? (0.94 + 0.06 * Math.sin(t * 5.3)) * (1 + 0.28 * a) * (1 + 0.15 * p2) : 0.05);
+    }
+    const k = fl * (1 + 0.35 * p2) * (1 + 0.12 * a) * (alive ? 1 : 0.25);
     if (mat.emberSeam) mat.emberSeam.color.setRGB(3.0 * k, 0.72 * k, 0.18 * k);
-    if (mat.emberCore) mat.emberCore.emissiveIntensity = 0.6 * (0.85 + 0.3 * (fl - 0.78)) * (1 + 0.4 * p2) * (1 + 0.14 * a);
+    if (mat.emberCore) mat.emberCore.emissiveIntensity = 0.6 * (0.85 + 0.3 * (fl - 0.78)) * (1 + 0.4 * p2) * (1 + 0.14 * a) * (alive ? 1 : 0.2);
     if (mat.hornVein) {
-      const h = (0.85 + 0.15 * fl) * (1 + 0.3 * p2) * (1 + 0.2 * a);
+      const h = (0.85 + 0.15 * fl) * (1 + 0.3 * p2) * (1 + 0.2 * a) * (alive ? 1 : 0.15);
       mat.hornVein.color.setRGB(1.1 * h, 0.24 * h, 0.07 * h);
     }
     if (labEyeHalo) {
       const e = (0.92 + 0.08 * Math.sin(t * 5.3)) * (1 + 0.35 * a) * (1 + 0.2 * p2);
       const sc = 1 + 0.18 * a + 0.08 * p2;
+      const showHalo = alive && (!cineEyes || mode === 'intro');
       for (const sp of labEyeHalo) {
-        sp.material.color.setRGB(0.78 * e, 0.18 * e, 0.05 * e);
+        sp.visible = showHalo;
+        if (!showHalo) continue;
+        const introFade = mode === 'intro' ? Math.max(0, Math.min(1, (modeT - 0.3) / 0.45)) : 1;
+        sp.material.color.setRGB(0.78 * e * introFade, 0.18 * e * introFade, 0.05 * e * introFade);
         sp.scale.set(0.088 * sc, 0.042 * sc, 1);
       }
     }
-    const rk = (1 + 0.6 * a) * (1 + 0.4 * p2);
+    const rk = (1 + 0.6 * a) * (1 + 0.4 * p2) * (alive ? 1 : 0.25);
     mat.rune.color.setRGB(2.2 * rk, 0.35 * rk, 0.12 * rk);
-    BOSS_AURA.uAuraStrength.value = (0.85 + 0.35 * p2) * (0.88 + 0.12 * Math.sin(t * 1.7)) * (1 + 0.15 * a);
-    const dt = st.paused ? 0 : rdt * (st.slow ? 0.25 : 1);
-    if (dt > 0 && bossActor.root.visible) {
-      fx.bladeAura(bossActor.sockets.base.getWorldPosition(_la), bossActor.sockets.tip.getWorldPosition(_lb), a, p2, dt);
+    if (alive) {
+      BOSS_AURA.uAuraStrength.value = (0.85 + 0.35 * p2) * (0.88 + 0.12 * Math.sin(t * 1.7)) * (1 + 0.15 * a);
+    } else {
+      BOSS_AURA.uAuraStrength.value *= Math.exp(-rdt * 1.5);
+    }
+    const dt = inView ? (pausedView ? 0 : rdt * (slowView ? 0.25 : 1)) : simDt;
+    if (dt > 0 && bossActor.root.visible && alive) {
+      const bBase = bossActor.sockets.base.getWorldPosition(_la);
+      const bTip = bossActor.sockets.tip.getWorldPosition(_lb);
+      fx.bladeAura(bBase, bTip, a, p2, dt, inView || !boss.ignited);
+      if (!inView && bossActor.cloth && bossActor.cloth.cape) {
+        const cape = bossActor.cloth.cape;
+        let tipSpd = 0;
+        if (hasPrevBossTip) {
+          _lTipDelta.subVectors(bTip, _lPrevTip);
+          tipSpd = Math.min(28, _lTipDelta.length() / Math.max(1e-4, dt));
+          _lExtraGoal.copy(_lTipDelta).multiplyScalar(-0.22 / Math.max(1e-4, dt));
+          const el = _lExtraGoal.length();
+          if (el > 4.5) _lExtraGoal.multiplyScalar(4.5 / el);
+        } else {
+          _lExtraGoal.set(0, 0, 0);
+        }
+        _lPrevTip.copy(bTip);
+        hasPrevBossTip = true;
+        const active = boss.state === 'attack' || mode === 'intro';
+        const wantBillow = active ? 0.65 + Math.min(2.6, tipSpd * 0.12) : 0.45;
+        fightCapeBillow += (wantBillow - fightCapeBillow) * damp(7, dt);
+        cape.billowMul = fightCapeBillow;
+        cape.extraForce.lerp(_lExtraGoal, damp(8, dt));
+      }
     }
   }
 
@@ -635,6 +680,10 @@ async function boot(opts) {
     placeActors();
     cam.locked = true;
     game.fighting = false;
+    game._introDraw = false;
+    game._introSteps = 0;
+    hasPrevBossTip = false;
+    fightCapeBillow = 0.45;
   }
 
   // Entering the arena: start from black and fade in (~0.5 s). The intro cutscene has no
@@ -683,7 +732,7 @@ async function boot(opts) {
     ui.diffChoice = null;
     stageIntro();
     // Skip the cinematic: he is already standing, waiting.
-    bossActor.setTime(4.19);
+    bossActor.setTime(LAB ? 4.59 : 4.19);
     setEyes(1);
     sfx.stopMusic(0.5);
     placeActors();
@@ -1047,8 +1096,8 @@ async function boot(opts) {
 
   function updateIntro(rdt) {
     const t = modeT;
-    // Map the short 4.2s intro onto the boss stand-up animation.
-    bossActor.setTime(Math.min(4.19, t * 1.18));
+    // Map the short 4.2s intro onto the boss stand-up / blade-drag animation.
+    bossActor.setTime(Math.min(LAB ? 4.59 : 4.19, t * (LAB ? 1.095 : 1.18)));
     if (t < 2.1) shot(SHOT.b, t / 2.1);
     else shot(SHOT.c, Math.min(1, (t - 2.1) / 2.1));
     // Eyes catch fire quickly as he rises.
@@ -1058,6 +1107,25 @@ async function boot(opts) {
       game._introCue1 = true;
       sfx.glint();
       sub.show(INTRO_SUBS[0], 2.0, { force: true });
+    }
+    if (LAB) {
+      const tip = bossActor.sockets.tip.getWorldPosition(_lb);
+      _lc.set(tip.x, 0.05, tip.z);
+      const yaw = bossActor.root.rotation.y;
+      _lFwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+      if (!game._introDraw && t >= 0.88) {
+        game._introDraw = true;
+        fx.crack(_lc, 2.2);
+        fx.dustBurst(_lc, 14, 1.4, 0.65);
+        fx.flashLight(_lc, 0xff5520, 16, 0.35);
+        sfx.swing(false, true);
+      }
+      if (t >= 1.85 && t <= 3.6) fx.floorScrape(_lc, _lFwd, rdt);
+      const stepTimes = [2.2, 2.58, 2.95, 3.32];
+      while ((game._introSteps || 0) < stepTimes.length && t >= stepTimes[game._introSteps || 0]) {
+        game._introSteps = (game._introSteps || 0) + 1;
+        fx.dustBurst(bossActor.root.position, 6, 0.9, 0.4);
+      }
     }
     if (!game._introCue2 && t >= 2.15) {
       game._introCue2 = true;
@@ -1373,7 +1441,7 @@ async function boot(opts) {
       mat.emberSeam.color.setRGB(2.6 * k, 0.62 * k, 0.16 * k);
       if (mat.emberCore) mat.emberCore.emissiveIntensity = 0.45 * (0.85 + 0.3 * (fl - 0.78)) * (boss.phase === 2 ? 1.4 : 1);
     }
-    if (LAB && viewer) labLook(rdt);
+    if (LAB) labLook(rdt, simDt);
     fx.update(simDt);
     env.update(simDt, time.real);
     portal.update(rdt, mode === 'warp' ? null : camera.position);
@@ -1470,7 +1538,7 @@ async function boot(opts) {
   } else if (params.get('view') === '1') applyViewMode();
   else if (poseParam) applyPoseMode();
   else if (params.get('skip') === '1') {
-    bossActor.setTime(4.19);
+    bossActor.setTime(LAB ? 4.59 : 4.19);
     placeActors();
     cam.snapBehind(player.pos, boss.chest(_a));
     beginFight();
@@ -1500,7 +1568,7 @@ async function boot(opts) {
     sfx.unlock();
     sfx.startAmbience();
     if (params.get('skip') === '1') {
-      bossActor.setTime(4.19);
+      bossActor.setTime(LAB ? 4.59 : 4.19);
       placeActors();
       cam.snapBehind(player.pos, boss.chest(_a));
       beginFight();
@@ -1540,7 +1608,7 @@ async function boot(opts) {
       }
     },
     skipToFight() {
-      bossActor.setTime(4.19);
+      bossActor.setTime(LAB ? 4.59 : 4.19);
       cam.snapBehind(player.pos, boss.chest(_a));
       beginFight();
     },

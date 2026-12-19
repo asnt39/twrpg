@@ -1,13 +1,9 @@
-// Lab switches for the model viewer (?boss3d=1&view=1).
-//
-// New looks for the demon king (heavier double-layer cape, stronger glow hierarchy with an
-// attack pulse, a more armour-like plate, blade aura, horn veins) are tried out in the
-// viewer first. LAB is false everywhere else, so the fight renders exactly as before.
-// `&lab=0` turns them off inside the viewer too, for a before/after comparison.
+// Feature switch for the upgraded demon king (cape, grip, clipping-free clips, FX, half-res bloom).
+// Enabled everywhere (viewer + live fight); pass `&lab=0` to compare with the legacy look.
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
-export const LAB = q.get('view') === '1' && q.get('lab') !== '0';
+export const LAB = q.get('lab') !== '0';
 
 // Filled in by index.js before the actors are built.
 export const labCfg = { quality: 'high' };

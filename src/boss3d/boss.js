@@ -5,10 +5,13 @@
 // in a way you can learn but not metronome.
 
 import * as THREE from 'three';
+import { LAB } from './lab.js';
 import { WALK_R } from './environment.js';
 import { sfx } from './audio3d.js';
 
 const _hitFrom = new THREE.Vector3();
+const _fwd = new THREE.Vector3();
+const _fxPt = new THREE.Vector3();
 
 export const BOSS_CFG = {
   name: '마왕 오로팜',
@@ -512,7 +515,10 @@ export class Boss {
       }
     }
 
-    // 일섬: vanish in a burst of dark dust and reappear at the player's flank, facing them.
+    // 일섬: gather dark violet wisps before vanishing, then reappear at the player's flank.
+    if (LAB && a.blink && !this.blinked && ct >= 0.42 && ct <= a.blink) {
+      g.fx.blinkGather(this.pos, dt);
+    }
     if (a.blink && !this.blinked && ct >= a.blink) {
       this.blinked = true;
       g.fx.dustBurst(this.pos, 22, 2.0, 0.9, [0.16, 0.05, 0.22], 1.1);
@@ -539,9 +545,13 @@ export class Boss {
     }
     // 바닥 화염: blade scraping the stones throws sparks and fire.
     if (a.scrape && ct >= a.scrape[0] && ct <= a.scrape[1]) {
-      const tip = this.actor.sockets.tip.getWorldPosition(new THREE.Vector3());
+      const tip = this.actor.sockets.tip.getWorldPosition(_fxPt);
       tip.y = 0.05;
-      if (Math.random() < dt * 30) {
+      if (LAB) {
+        _fwd.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+        g.fx.bladeFire(this.actor.sockets.base.getWorldPosition(_hitFrom), tip, 75, dt);
+        g.fx.floorScrape(tip, _fwd, dt);
+      } else if (Math.random() < dt * 30) {
         g.fx.sparks.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.3, 1.0);
         g.fx.dustBurst(tip, 2, 0.8, 0.45, [0.18, 0.06, 0.04], 0.5);
       }
@@ -568,12 +578,16 @@ export class Boss {
     g.fx.bossTrail.emitting = !!(a.trail && a.trail.some((w) => this._inWin(w, ct)));
     g.fx.bossTrailDark.emitting = g.fx.bossTrail.emitting;
 
-    // Thrust warning glint.
+    // Thrust / blink warning glint.
     if (a.glint && !this.glinted && ct >= a.glint) {
       this.glinted = true;
-      const tip = this.actor.sockets.tip.getWorldPosition(new THREE.Vector3());
-      g.fx.flash(tip, 1.8, new THREE.Color(6, 0.6, 0.3), 0.32);
-      g.fx.flashLight(tip, 0xff2a10, 12, 0.4);
+      const tip = this.actor.sockets.tip.getWorldPosition(_fxPt);
+      if (LAB && this.atkName === 'blinkSlash') {
+        g.fx.crossGlint(tip);
+      } else {
+        g.fx.flash(tip, 1.8, new THREE.Color(6, 0.6, 0.3), 0.32);
+        g.fx.flashLight(tip, 0xff2a10, 12, 0.4);
+      }
       sfx.glint();
     }
 
