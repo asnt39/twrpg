@@ -7,7 +7,7 @@ import { WALK_R } from './environment.js';
 import { sfx } from './audio3d.js';
 
 export const PLAYER_CFG = {
-  maxHp: 100,
+  maxHp: 200,
   maxSt: 100,
   stRegen: 52,
   stDelay: 0.5,
@@ -20,6 +20,8 @@ export const PLAYER_CFG = {
   parryCooldown: 2,
   // Roll / backstep can start at most once per this many seconds.
   rollCooldown: 1,
+  // Heavy can start at most once per this many seconds (the deathblow ignores it).
+  heavyCooldown: 2,
   bufferTime: 0.32,
 };
 
@@ -73,6 +75,7 @@ export class Player {
     this.lastRollEnd = -9;
     this.parryReadyAt = 0;
     this.rollReadyAt = 0;
+    this.heavyReadyAt = 0;
     this.rollDir = new THREE.Vector3();
     this.invuln = false;
     this.knockDir = new THREE.Vector3();
@@ -108,6 +111,7 @@ export class Player {
     // Held in the buffer (not dropped) while the roll recovers, so a press just
     // before it comes back still goes off.
     if (a === 'roll' && this.time < this.rollReadyAt) return false;
+    if (a === 'heavy' && this.time < this.heavyReadyAt && !this._canRiposteNow()) return false;
     if (this.buffer && this.buffer.a === a && this.time - this.buffer.t <= PLAYER_CFG.bufferTime) {
       this.buffer = null;
       return true;
@@ -159,6 +163,7 @@ export class Player {
       if (d.lengthSq() > 0.01) this.yaw = Math.atan2(d.x, d.z);
       else if (g.boss && this.pos.distanceTo(g.boss.pos) < 6) this._faceBoss(1.2);
     }
+    if (name === 'heavy') this.heavyReadyAt = this.time + PLAYER_CFG.heavyCooldown;
     this._set('attack', a.clip, { fade: name === 'light1' || name === 'heavy' ? 0.1 : 0.06, dur: a.dur });
     return true;
   }
@@ -592,6 +597,11 @@ export class Player {
     g.onPlayerHitBoss({ dmg, posture, contact, heavy: !!a.heavy || this.atkName === 'light3', name: this.atkName });
   }
 
+  _canRiposteNow() {
+    const b = this.game.boss;
+    return !!b && b.canBeRiposted() && Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z) <= 3.4;
+  }
+
   _tryRiposte() {
     const g = this.game;
     const b = g.boss;
@@ -615,8 +625,10 @@ export class Player {
   // Called by the boss for each of its active hits. Returns what happened.
   receive(hit) {
     if (this.state === 'dead' || this.state === 'cine') return 'none';
-    if (this.invuln) return 'dodged';
     const g = this.game;
+    // The king is down: whatever of his is still in the air can't hurt any more.
+    if (g.boss && (g.boss.hp <= 0 || g.boss.state === 'dead')) return 'none';
+    if (this.invuln) return 'dodged';
     const src = hit.from;
     const toSrc = Math.atan2(src.x - this.pos.x, src.z - this.pos.z);
     const facing = Math.cos(angDiff(this.yaw, toSrc)) > -0.1;

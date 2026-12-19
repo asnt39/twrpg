@@ -89,16 +89,22 @@
   `import('./src/boss3d/index.js').then((m) => m.startBoss3D({ gameState, onGenreMismatch }))` — it hides `#game`
   and draws into its own full-screen WebGL canvas + HUD canvas. Wired into the Act 2 ending: the terminal's `▶ ACT 3 시작` (Z / tap) calls `game.launchAct3()` (scene `'act3'` parks the 2D loop; WebGL/CDN failure returns to the terminal). 다시하기 is ESC / its button.
 - **Flow:** loading → title (any key / tap unlocks audio) → ~6 s intro (three cut shots, eyes ignite, name card,
-  skippable) → fight → `사망` + retry (skips the intro) or `마왕 토벌` → terminal card → hook.
+  skippable) → fight → `사망` + retry (skips the intro) or a held `승리` banner (hook fires at 3 s, any key retries after 5 s;
+  the old result/terminal card is removed until Act 4 exists).
 - **Hook:** on victory `opts.onGenreMismatch(result)` is called and `window` gets
   `CustomEvent('twrpg:genre-mismatch', { detail: result })`; `result = { error: 'ERR_GENRE_MISMATCH', outcome,
   clearTime, deaths, parries, ripostes, hitsTaken, expectedGenre: 'soulslike', nextGenre: 'visual_novel', gameState }`.
-- **Player:** light combo x3 (R→L, rising L→R, spin), charged overhead heavy, roll (~3.4 m, i-frames 0.03–0.4 s, 20 stamina,
+- **Player** (`PLAYER_CFG`, 200 HP): light combo x3 (R→L, rising L→R, spin), charged overhead heavy (2 s cooldown from its start so it can't be spammed; a heavy press on a
+  posture-broken king still goes into the deathblow), roll (~3.4 m, i-frames 0.03–0.4 s, 20 stamina,
   1 s cooldown shared with the backstep; a press during it stays buffered) → roll thrust, backstep, parry (0.2 s
   window, 0.09 s if mashed; hold = guard; a clean deflect locks the next one out for 2 s of game time, during which
-  the button only guards), riposte on a posture-broken king. HUD: two diamonds under stamina (touch: arc on the button).
+  the button only guards), riposte on a posture-broken king. HUD: three diamonds under stamina — 막기/구르기/강타 (touch: arc on the button).
+  Once the king's HP hits 0 the player takes no more damage (`Player.receive` returns 'none'), so a wave or rune
+  still in flight can't kill you after the win. Plain lock-on draws no marker on his body; only the red deathblow
+  diamond shows on a broken king.
   Parry = sparks + 0.09 s hitstop + 0.25 s at 0.25x + FOV punch + clang + posture damage.
-- **Demon king** (`BOSS_CFG`, 1250 HP, posture 100): delayed 3-hit combo (all parryable), red-glint charge thrust,
+- **Demon king** (`BOSS_CFG`, 2500 HP, posture 100; dark violet rim aura = fresnel emissive patched into his materials
+  via `BOSS_AURA` in `characters.js`, strength driven from `index.js`, fades on death): delayed 3-hit combo (all parryable), red-glint charge thrust,
   leap slam + shockwave ring (roll through it), two dark crescents (flat, vertical), sword-planted rune field.
   Wind-ups are stretched by a random hold so the timing can't be learned by rhythm. Phase 2 at 50%: roar,
   red lighting, burning blade, faster chaining.
@@ -129,3 +135,18 @@
 3. **Graphics polish (left):** pond inner corners are still square, guard has one sleep pose, castle torches
    cast no light, farmer/elder have no walk frames (they don't move yet).
 4. **Audio:** there is no music, only SFX.
+
+## Handoff — next agent (e.g. Antigravity) picks up here
+State on `main` after the Act 3 balance pass (2× HP, heavy cooldown, death immunity, rim aura, victory banner):
+- **How to look:** `index.html?boss3d=1` (fight), `&skip=1` (no intro), `&view=1` (model viewer). From the 2D game:
+  reach the Act 2 ending terminal → `▶ ACT 3 시작`. `window.__BOSS3D__` has `advance(sec)`, `setPaused`, `killBoss`,
+  `game` (player/boss/resolveBossHit) and `ui` for scripted checks.
+- **Rules that still hold:** don't edit Act 1–2 rendering, the `ERR_SLOT_RULES` effect or `getExportableGameState()`;
+  `src/boss3d/` imports nothing from the 2D modules (see CLAUDE.md rule 6).
+- **Checks used:** `node --check src/boss3d/*.js`; Playwright with SwiftShader (three served from a local copy) for a
+  scripted fight: parry, combo, heavy, cooldown, riposte, each boss attack, phase 2, death/retry, victory.
+- **Open items:** (1) SFX are synthesized in `audio3d.js` and judged too weak — plan: optional sample override from
+  `assets/audio/boss/<name>.ogg` with the synth as fallback; CC0 candidates: OpenGameArt "Medieval sound effects –
+  Weapon impacts/Textures" (StillNorthMedia), SFXMint heavy slams, Riclmbr melee pack (itch.io). (2) BGM file support
+  (user will provide music). (3) Act 4 visual novel after `twrpg:genre-mismatch`. (4) Real-device FPS unchecked
+  (scene ≈ 110k tris after plate tessellation). (5) Hero death pose / 2D king sprite to match the 3D design.

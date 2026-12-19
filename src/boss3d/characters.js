@@ -353,6 +353,34 @@ function spike(r, h, mat) {
   return creased(cone(r, h, mat, 4), 0.1);
 }
 
+// Dark violet aura on the demon king: an emissive rim at grazing angles only, so it outlines
+// the silhouette (and feeds the bloom) without washing over the armour you need to read.
+// Driven from index.js (fades out when he dies, swells in phase 2).
+export const BOSS_AURA = {
+  uAuraColor: { value: new THREE.Color(0.2, 0.03, 0.46) },
+  uAuraStrength: { value: 1 },
+};
+
+function withAura(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uAuraColor = BOSS_AURA.uAuraColor;
+    sh.uniforms.uAuraStrength = BOSS_AURA.uAuraStrength;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAuraColor;\nuniform float uAuraStrength;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        // Geometry normal, not the normal-mapped one: the hammered dents would otherwise
+        // light up all over the plate instead of only along the silhouette.
+        float auraF = 1.0 - clamp(abs(dot(nonPerturbedNormal, normalize(vViewPosition))), 0.0, 1.0);
+        auraF *= auraF;
+        // ^6: only the last sliver before the silhouette edge lights up.
+        totalEmissiveRadiance += uAuraColor * (auraF * auraF * auraF * uAuraStrength);
+      }`);
+  };
+  m.customProgramCacheKey = () => 'bossAura';
+  return m;
+}
+
 export function bossMaterials(mat, tex) {
   if (mat.bossPlate) return mat;
   const t = tex.forged || tex.metal;
@@ -389,6 +417,7 @@ export function bossMaterials(mat, tex) {
     color: 0x8a2622, metalness: 0, roughness: 1, map: tex.clothBoss.map, normalMap: tex.clothBoss.normalMap,
     roughnessMap: tex.clothBoss.roughnessMap, side: THREE.DoubleSide, alphaTest: 0.5,
   });
+  for (const k of ['bossPlate', 'bossUnder', 'bossTrim', 'bossStrap', 'bossFur', 'bossHorn']) withAura(mat[k]);
   return mat;
 }
 
