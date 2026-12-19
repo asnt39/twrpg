@@ -1329,8 +1329,8 @@ async function boot(opts) {
     boss.pos.set(0, 0, 0);
     boss.y = 0;
     boss.yaw = 0;
-    player.pos.set(-2.7, 0, 1.9);
-    player.yaw = Math.atan2(2.7, -1.9);
+    player.pos.set(-3.2, 0, 2.2);
+    player.yaw = Math.atan2(3.2, -2.2);
     bossActor.play('Idle', { fade: 0 });
     heroActor.play('Idle', { fade: 0 });
     placeActors();

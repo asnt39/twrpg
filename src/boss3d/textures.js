@@ -731,41 +731,38 @@ export function softDotTex(size = 64) {
 // ---------------------------------------------------------------- hero PBR sets
 // Grounded fabric, skin, and hair textures matched to assets/hero/twrpg_hero_eyes_fixed_160x128.png
 // (tee #f8f8fa, shorts #81c5f0/#5896c6, skin #fec398/#e29878, hair #14121c/#282634).
+// Uses smooth multi-octave FBM grain (zero high-frequency sine stripes) to eliminate moire aliasing.
 export function heroTexSets(size = 256) {
   const w = size;
   const h = size;
   const n = w * h;
 
-  // 1) White cotton jersey t-shirt (muted ivory-white so ACES bloom never clips it).
+  // 1) White cotton jersey t-shirt (soft matte off-white cotton, zero moire striping).
   const tee = (() => {
     const alb = new Float32Array(n * 3);
     const H = new Float32Array(n);
     const R = new Float32Array(n);
-    const fold = makeFbm(5, 3, 701);
-    const micro = makeFbm(36, 3, 702);
-    const grime = makeFbm(8, 3, 703);
+    const fold = makeFbm(4, 3, 701);
+    const micro = makeFbm(28, 3, 702);
+    const fine = makeFbm(64, 2, 704);
     for (let y = 0; y < h; y++) {
       const v = y / h;
       for (let x = 0; x < w; x++) {
         const u = x / w;
         const i = y * w + x;
-        const kx = Math.sin(u * w * 1.4);
-        const ky = Math.sin(v * h * 1.7 + Math.sin(u * w * 1.4) * 0.4);
-        const knit = kx * 0.5 + ky * 0.5;
-        const f = fold(u * 2.0, v * 0.8);
+        const f = fold(u * 1.5, v * 0.7);
         const m = micro(u, v);
-        const gr = grime(u, v);
-        // Subtle dusty darkening near the lower hem & soft natural cotton tonal variation.
-        const hemWear = smoothstep(0.25, 0.0, v) * 0.07;
-        const shade = 0.84 + (f - 0.5) * 0.09 + (m - 0.5) * 0.035 + weaveClamp(knit) * 0.014 - gr * 0.035 - hemWear;
+        const fn = fine(u, v);
+        const hemWear = smoothstep(0.2, 0.0, v) * 0.05;
+        const shade = 0.83 + (f - 0.5) * 0.065 + (m - 0.5) * 0.028 + (fn - 0.5) * 0.014 - hemWear;
         alb[i * 3] = shade * 0.99;
-        alb[i * 3 + 1] = shade * 0.995;
-        alb[i * 3 + 2] = shade * 0.975;
-        H[i] = 0.5 + knit * 0.14 + (f - 0.5) * 0.18 + (m - 0.5) * 0.08;
-        R[i] = 0.88 + (m - 0.5) * 0.08 + (1 - f) * 0.04;
+        alb[i * 3 + 1] = shade * 0.992;
+        alb[i * 3 + 2] = shade * 0.978;
+        H[i] = 0.5 + (f - 0.5) * 0.14 + (m - 0.5) * 0.09 + (fn - 0.5) * 0.06;
+        R[i] = 0.90 + (m - 0.5) * 0.06;
       }
     }
-    return finishSet(bake(w, h, alb, H, R, 1.4), [2, 2]);
+    return finishSet(bake(w, h, alb, H, R, 0.85), [2, 2]);
   })();
 
   // 2) Blue cotton-twill shorts sampled from the 2D RPG sprite (#81c5f0 base / #5896c6 shadow).
@@ -773,10 +770,9 @@ export function heroTexSets(size = 256) {
     const alb = new Float32Array(n * 3);
     const H = new Float32Array(n);
     const R = new Float32Array(n);
-    const fold = makeFbm(5, 3, 711);
-    const micro = makeFbm(42, 3, 712);
-    const grain = makeFbm(90, 2, 713);
-    // Grounded sRGB targets preserving the exact hue/value identity of #81c5f0 & #5896c6 in 3D PBR.
+    const fold = makeFbm(4, 3, 711);
+    const micro = makeFbm(30, 3, 712);
+    const grain = makeFbm(64, 2, 713);
     const baseR = 0x72 / 255, baseG = 0xb5 / 255, baseB = 0xe2 / 255;
     const shdR = 0x4b / 255, shdG = 0x82 / 255, shdB = 0xb0 / 255;
     for (let y = 0; y < h; y++) {
@@ -784,30 +780,29 @@ export function heroTexSets(size = 256) {
       for (let x = 0; x < w; x++) {
         const u = x / w;
         const i = y * w + x;
-        const twill = Math.sin((u * w + v * h) * 0.95);
-        const f = fold(u * 1.6, v * 1.2);
+        const f = fold(u * 1.4, v * 1.0);
         const m = micro(u, v);
         const g = grain(u, v);
-        const mix = clamp01(0.22 + (1 - f) * 0.34 + (m - 0.5) * 0.12 + smoothstep(0.18, 0.0, v) * 0.25);
-        const texVar = 1 + twill * 0.022 + (g - 0.5) * 0.04;
+        const mix = clamp01(0.20 + (1 - f) * 0.28 + (m - 0.5) * 0.10 + smoothstep(0.15, 0.0, v) * 0.20);
+        const texVar = 1 + (g - 0.5) * 0.03;
         alb[i * 3] = lerp(baseR, shdR, mix) * texVar;
         alb[i * 3 + 1] = lerp(baseG, shdG, mix) * texVar;
         alb[i * 3 + 2] = lerp(baseB, shdB, mix) * texVar;
-        H[i] = 0.5 + twill * 0.18 + (f - 0.5) * 0.16 + (g - 0.5) * 0.08;
-        R[i] = 0.84 + (m - 0.5) * 0.09 + mix * 0.05;
+        H[i] = 0.5 + (f - 0.5) * 0.14 + (m - 0.5) * 0.10 + (g - 0.5) * 0.06;
+        R[i] = 0.87 + (m - 0.5) * 0.07 + mix * 0.04;
       }
     }
-    return finishSet(bake(w, h, alb, H, R, 1.85), [2, 2]);
+    return finishSet(bake(w, h, alb, H, R, 0.95), [2, 2]);
   })();
 
-  // 3) Natural human skin (grounded from #fec398 / #e29878 with subtle warmth and pore micro-normal).
+  // 3) Natural human skin (grounded from #fec398 / #e29878, soft warm matte-satin shading).
   const skin = (() => {
     const alb = new Float32Array(n * 3);
     const H = new Float32Array(n);
     const R = new Float32Array(n);
-    const mottle = makeFbm(7, 3, 721);
+    const mottle = makeFbm(6, 3, 721);
     const blush = makeFbm(3, 3, 722);
-    const pores = makeFbm(80, 2, 723);
+    const pores = makeFbm(54, 2, 723);
     for (let y = 0; y < h; y++) {
       const v = y / h;
       for (let x = 0; x < w; x++) {
@@ -816,21 +811,21 @@ export function heroTexSets(size = 256) {
         const mo = mottle(u, v);
         const bl = blush(u, v);
         const po = pores(u, v);
-        const tone = 0.92 + (mo - 0.5) * 0.08 + (po - 0.5) * 0.02;
+        const tone = 0.93 + (mo - 0.5) * 0.055 + (po - 0.5) * 0.015;
         const r = lerp(0.86, 0.82, bl) * tone;
-        const g = lerp(0.67, 0.59, bl) * tone;
-        const b = lerp(0.54, 0.46, bl) * tone;
+        const g = lerp(0.67, 0.60, bl) * tone;
+        const b = lerp(0.55, 0.48, bl) * tone;
         alb[i * 3] = r;
         alb[i * 3 + 1] = g;
         alb[i * 3 + 2] = b;
-        H[i] = 0.5 + (po - 0.5) * 0.28 + (mo - 0.5) * 0.08;
-        R[i] = 0.58 + (mo - 0.5) * 0.1 + (po - 0.5) * 0.06;
+        H[i] = 0.5 + (po - 0.5) * 0.16 + (mo - 0.5) * 0.06;
+        R[i] = 0.64 + (mo - 0.5) * 0.08;
       }
     }
-    return finishSet(bake(w, h, alb, H, R, 0.7), [2, 2]);
+    return finishSet(bake(w, h, alb, H, R, 0.4), [2, 2]);
   })();
 
-  // 4) Combed dark hair strands (from #14121c / #282634).
+  // 4) Soft dark charcoal-black hair (from #14121c / #282634, calm satin sheen without noisy sparkles).
   const hair = (() => {
     const sw = Math.max(64, size >> 1);
     const sh = Math.max(64, size >> 1);
@@ -838,25 +833,24 @@ export function heroTexSets(size = 256) {
     const alb = new Float32Array(sn * 3);
     const H = new Float32Array(sn);
     const R = new Float32Array(sn);
-    const strand = makeFbm(26, 3, 731);
-    const sheen = makeFbm(6, 2, 732);
+    const strand = makeFbm(18, 3, 731);
+    const sheen = makeFbm(5, 2, 732);
     for (let y = 0; y < sh; y++) {
       const v = y / sh;
       for (let x = 0; x < sw; x++) {
         const u = x / sw;
         const i = y * sw + x;
-        const s1 = Math.sin(u * Math.PI * 38 + strand(u * 2, v * 0.4) * 2.2);
-        const s2 = strand(u * 4.0, v * 0.35);
-        const shv = sheen(u * 2.0, v * 0.6);
-        const k = clamp01(0.45 + s1 * 0.2 + (s2 - 0.5) * 0.35);
-        alb[i * 3] = lerp(0x14 / 255, 0x30 / 255, k);
-        alb[i * 3 + 1] = lerp(0x12 / 255, 0x2d / 255, k);
-        alb[i * 3 + 2] = lerp(0x1c / 255, 0x3e / 255, k);
-        H[i] = 0.5 + s1 * 0.32 + (s2 - 0.5) * 0.25;
-        R[i] = 0.46 + (1 - k) * 0.16 + (shv - 0.5) * 0.08;
+        const s2 = strand(u * 2.5, v * 0.4);
+        const shv = sheen(u * 1.5, v * 0.5);
+        const k = clamp01(0.38 + (s2 - 0.5) * 0.45);
+        alb[i * 3] = lerp(0x13 / 255, 0x26 / 255, k);
+        alb[i * 3 + 1] = lerp(0x12 / 255, 0x24 / 255, k);
+        alb[i * 3 + 2] = lerp(0x1b / 255, 0x33 / 255, k);
+        H[i] = 0.5 + (s2 - 0.5) * 0.24;
+        R[i] = 0.68 + (1 - k) * 0.14 + (shv - 0.5) * 0.06;
       }
     }
-    return finishSet(bake(sw, sh, alb, H, R, 1.8), [1, 1]);
+    return finishSet(bake(sw, sh, alb, H, R, 0.65), [1, 1]);
   })();
 
   return { tee, shorts, skin, hair };
