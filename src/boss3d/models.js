@@ -18,7 +18,7 @@ import { eulerQuat } from './rig.js';
 import { HERO_CLIPS, BOSS_CLIPS } from './clips.js';
 import { LAB } from './lab.js';
 
-export const HERO_ANIMS = ['Idle', 'Walk', 'Run', 'Roll', 'Backstep', 'Attack1', 'Attack2', 'Attack3', 'Heavy', 'RollAttack', 'Parry', 'Guard', 'Deflect', 'GuardHit', 'Riposte', 'Hit', 'Knockdown', 'Death'];
+export const HERO_ANIMS = ['Idle', 'Walk', 'Run', 'Roll', 'Backstep', 'Attack1', 'Attack2', 'Attack3', 'Heavy', 'HeavyEmpowered', 'RollAttack', 'Parry', 'Guard', 'Deflect', 'GuardHit', 'Riposte', 'Hit', 'Knockdown', 'Death'];
 export const BOSS_ANIMS = ['Idle', 'Walk', 'Combo', 'Thrust', 'Leap', 'Wave', 'RuneSlam', 'BlinkSlash', 'DragSweep', 'Roar', 'Stagger', 'Riposted', 'Death', 'Intro'];
 const LOOPING = new Set(['Idle', 'Walk', 'Run', 'Guard']);
 const LOCO_BASE = new Set(['Idle', 'Guard']);
@@ -61,6 +61,15 @@ class RigActor {
     this.flinchV = 0;
     this.flinchSide = 1;
     this.tremble = 0;
+    this.role = built.role || (built.groundBlade ? 'boss' : 'hero');
+    this._weaponHomePos = this.rig.weapon ? this.rig.weapon.position.clone() : null;
+    this._dropCaptured = false;
+    this._dropStartPos = new THREE.Vector3();
+    this._dropStartQuat = new THREE.Quaternion();
+    this._dropEndQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.02, 0.36, Math.PI * 0.5, 'YXZ'));
+    this._dropRootInv = new THREE.Matrix4();
+    this._dropLocalM = new THREE.Matrix4();
+    this._dropScl = new THREE.Vector3();
     const q = new THREE.Quaternion();
     this.anim.additive = (out, time) => {
       if (this.flinchV > 0.001) {
@@ -90,6 +99,11 @@ class RigActor {
 
   setTime(t) {
     this.anim.t = t;
+    if (this.role === 'boss') {
+      this.anim.update(0);
+      const dropped = this._updateDeathWeaponDrop();
+      if (!dropped && this.groundBlade) this._groundBlade();
+    }
   }
 
   get time() {
@@ -117,13 +131,49 @@ class RigActor {
   update(dt) {
     this.flinchV *= Math.exp(-dt * 9);
     this.anim.update(dt);
-    if (this.groundBlade) this._groundBlade();
+    const dropped = this._updateDeathWeaponDrop();
+    if (!dropped && this.groundBlade) this._groundBlade();
     if (this.cloth) {
       // Pins and colliders read joint world matrices: bring them up to this frame's
       // pose first, or the cloth lags a frame behind and fast swings cut through it.
       this.root.updateMatrixWorld(true);
       this.cloth.update(dt);
     }
+  }
+
+  // On boss Death, detach the greatsword early (t >= 0.28) so it hits the stones before he kneels.
+  _updateDeathWeaponDrop() {
+    const w = this.rig && this.rig.weapon;
+    if (!w) return false;
+    const dropAt = 0.28;
+    const shouldDrop = this.role === 'boss' && this.clipName === 'Death' && this.anim.t >= dropAt;
+    if (shouldDrop) {
+      this.root.updateMatrixWorld(true);
+      if (!this._dropCaptured) {
+        this._dropRootInv.copy(this.root.matrixWorld).invert();
+        this._dropLocalM.multiplyMatrices(this._dropRootInv, w.matrixWorld);
+        this._dropLocalM.decompose(this._dropStartPos, this._dropStartQuat, this._dropScl);
+        this._dropCaptured = true;
+      }
+      if (w.parent !== this.root) this.root.add(w);
+      const t = this.anim.t;
+      const u = Math.min(1, (t - dropAt) / 0.36);
+      const bounce = t > 0.64 && t < 0.78 ? Math.sin(((t - 0.64) / 0.14) * Math.PI) * 0.065 : 0;
+      w.position.set(
+        this._dropStartPos.x + (-0.78 - this._dropStartPos.x) * u,
+        this._dropStartPos.y + (0.06 - this._dropStartPos.y) * (u * u) + bounce,
+        this._dropStartPos.z + (0.38 - this._dropStartPos.z) * u,
+      );
+      w.quaternion.slerpQuaternions(this._dropStartQuat, this._dropEndQuat, u);
+      return true;
+    }
+    if (w.parent !== this.rig.j.handR) {
+      this.rig.j.handR.add(w);
+      if (this._weaponHomePos) w.position.copy(this._weaponHomePos);
+      w.quaternion.identity();
+    }
+    this._dropCaptured = false;
+    return false;
   }
 
   // The poses are authored on flat ground in the actor's frame; when the torso bends or

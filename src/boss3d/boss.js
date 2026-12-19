@@ -26,7 +26,7 @@ export const BOSS_CFG = {
 // Clip-time based attack data. hold: [from, to, extraMin, extraMax].
 export const ATTACKS = {
   combo: {
-    clip: 'Combo', dur: 3.3, range: [0, 5.5], weight: 3,
+    clip: 'Combo', dur: 3.3, range: [0, 5.5], weight: 2.2,
     hold: [0.55, 1.05, 0.05, 0.6],
     track: [[0, 1.0, 3.6], [1.25, 1.72, 2.6], [1.95, 2.4, 2.4]],
     lunge: [[1.02, 1.17, 1.7], [1.72, 1.9, 1.3], [2.4, 2.72, 1.6]],
@@ -39,7 +39,7 @@ export const ATTACKS = {
     ],
   },
   thrust: {
-    clip: 'Thrust', dur: 2.3, range: [4, 13], weight: 2,
+    clip: 'Thrust', dur: 2.3, range: [0, 13], weight: 2.0,
     hold: [0.6, 0.95, 0.12, 0.7],
     track: [[0, 0.96, 5.0]],
     dash: [0.96, 1.26],
@@ -49,7 +49,7 @@ export const ATTACKS = {
     hits: [{ t: [0.98, 1.26], type: 'line', reach: 3.7, width: 0.95, dmg: 30, parry: true, posture: 22, knock: true }],
   },
   leap: {
-    clip: 'Leap', dur: 2.7, range: [3.5, 14], weight: 2,
+    clip: 'Leap', dur: 2.7, range: [0, 14], weight: 1.7,
     track: [[0, 0.5, 4.0]],
     jump: [0.5, 1.42, 5.8],
     trail: [[1.34, 1.5]],
@@ -58,36 +58,36 @@ export const ATTACKS = {
     ring: { at: 1.42, r1: 12, dur: 1.0, dmg: 16 },
   },
   wave: {
-    clip: 'Wave', dur: 2.3, range: [5, 16], weight: 2,
+    clip: 'Wave', dur: 2.3, range: [2.2, 16], weight: 1.8,
     track: [[0, 0.5, 4.0], [0.64, 1.06, 4.0]],
     trail: [[0.44, 0.64], [1.02, 1.2]],
     swings: [0.44, 1.02],
     shots: [{ at: 0.57, vertical: false }, { at: 1.14, vertical: true }],
   },
   rune: {
-    clip: 'RuneSlam', dur: 2.9, range: [0, 9], weight: 1.5,
+    clip: 'RuneSlam', dur: 2.9, range: [0, 9], weight: 1.6,
     track: [[0, 0.62, 3.0]],
     plantAt: 0.75,
   },
-  // 일섬: crouch, vanish, reappear at your flank with a red glint, then one wide cleave. Parryable.
+  // 일섬: crouch, vanish for 1.5s, reappear at your flank with a red glint, then one wide cleave. Parryable.
   blink: {
-    clip: 'BlinkSlash', dur: 2.35, range: [3.5, 14], weight: 1.6,
+    clip: 'BlinkSlash', dur: 2.35, range: [0, 14], weight: 1.8,
     track: [[0, 0.42, 4.0], [0.7, 0.93, 9.0]],
     blink: 0.62,
+    vanishDur: 1.5,
     glint: 0.76,
     trail: [[0.9, 1.16]],
     swings: [0.92],
     hits: [{ t: [0.96, 1.12], type: 'arc', range: 4.6, arc: 150, dmg: 28, parry: true, posture: 20 }],
   },
-  // 바닥 화염 (phase 2 only): the blade scrapes the floor, then rips up a fan of fire.
-  // The cut itself can be parried; the fire fan cannot (roll through it or stay out of the cone).
+  // 바닥 화염 (phase 2 only): parrying the sweep cancels the flame fan and negates all damage.
   flame: {
-    clip: 'DragSweep', dur: 2.95, range: [0, 9], weight: 1.8, minPhase: 2,
+    clip: 'DragSweep', dur: 2.95, range: [0, 9], weight: 2.0, minPhase: 2,
     track: [[0, 0.55, 3.2], [0.55, 0.9, 1.4]],
     scrape: [0.55, 1.12],
     trail: [[1.04, 1.38]],
     swings: [1.08],
-    hits: [{ t: [1.1, 1.22], type: 'arc', range: 4.2, arc: 110, dmg: 22, parry: true, posture: 16 }],
+    hits: [{ t: [1.06, 1.28], type: 'arc', range: 5.0, arc: 150, dmg: 22, parry: true, posture: 20 }],
     fan: { at: 1.16, arc: 80, r1: 9, speed: 15, dmg: 24 },
   },
 };
@@ -144,9 +144,21 @@ export class Boss {
     this.time = 0;
     this.chainNext = null;
     this.finisherActive = false;
+    this.vanished = false;
+    this.vanishTimer = 0;
+    this.vanishDone = false;
+    this.flameParried = false;
+    this._deathSwordHit = false;
+    this._deathKneeHit = false;
     this.solid = true;
+    this._setVisible(true);
     this.actor.play('Intro', { fade: 0, manual: true });
     this.actor.setTime(0);
+  }
+
+  _setVisible(v) {
+    this.actor.root.visible = v;
+    if (this.actor.cloth) this.actor.cloth.mesh.visible = v;
   }
 
   get alive() {
@@ -154,7 +166,7 @@ export class Boss {
   }
 
   get hittable() {
-    return this.state !== 'dead' && this.state !== 'intro' && this.state !== 'riposted' && this.state !== 'roar';
+    return this.state !== 'dead' && this.state !== 'intro' && this.state !== 'riposted' && this.state !== 'roar' && !this.vanished;
   }
 
   canBeRiposted() {
@@ -192,10 +204,12 @@ export class Boss {
       if (d < a.range[0] || d > a.range[1]) continue;
       if (a.minPhase && this.phase < a.minPhase) continue;
       let w = a.weight;
-      const recent = this.history.slice(-3);
-      if (recent[recent.length - 1] === name) w *= 0.15;
-      else if (recent.includes(name)) w *= 0.55;
-      if (name === 'combo' && d < 3.5) w *= 1.6;
+      const recent4 = this.history.slice(-4);
+      const recent3 = recent4.slice(-3);
+      if (recent4[recent4.length - 1] === name) w *= 0.04;
+      else if (recent4[recent4.length - 2] === name) w *= 0.25;
+      else if (recent4.includes(name)) w *= 0.6;
+      if (!recent3.includes(name)) w *= 1.25;
       if (name === 'rune' && p.state === 'guard') w *= 2;
       if (this.phase === 2 && (name === 'wave' || name === 'rune')) w *= 1.3;
       opts.push([name, w]);
@@ -226,6 +240,10 @@ export class Boss {
     this.planted = false;
     this.glinted = false;
     this.blinked = false;
+    this.vanished = false;
+    this.vanishTimer = 0;
+    this.vanishDone = false;
+    this.flameParried = false;
     this.fanDone = false;
     if (a.hold) {
       const [h0, h1, e0, e1] = a.hold;
@@ -351,7 +369,7 @@ export class Boss {
 
       case 'riposted': {
         this.actor.setTime(this.t);
-        if (this.t >= 2.1) {
+        if (this.t >= 2.2) {
           this.posture = 0;
           if (this.hp <= 0) this._die();
           else this._toIdle(0.5);
@@ -382,6 +400,21 @@ export class Boss {
 
       case 'dead': {
         this.actor.setTime(Math.min(this.t, 4.2));
+        if (!this._deathSwordHit && this.t >= 0.64) {
+          this._deathSwordHit = true;
+          sfx.block();
+          sfx.step(true);
+          const tip = this.actor.sockets.tip.getWorldPosition(_fxPt);
+          tip.y = 0.05;
+          g.fx.dustBurst(tip, 10, 1.2, 0.5);
+          g.cam.addTrauma(0.18);
+        }
+        if (!this._deathKneeHit && this.t >= 1.25) {
+          this._deathKneeHit = true;
+          sfx.step(true);
+          g.fx.dustBurst(this.pos, 12, 1.3, 0.55);
+          g.cam.addTrauma(0.15);
+        }
         break;
       }
       default:
@@ -429,11 +462,17 @@ export class Boss {
     const lookW = this.state === 'idle' || this.state === 'attack' ? 0.9 : this.state === 'intro' ? 0 : 0.3;
     this.actor.setLook(p.chest(_v), lookW);
 
-    // Phase 2 blade fire.
-    if (this.ignited && this.state !== 'dead') {
-      const base = this.actor.sockets.base.getWorldPosition(new THREE.Vector3());
-      const tip = this.actor.sockets.tip.getWorldPosition(new THREE.Vector3());
-      g.fx.bladeFire(base, tip, g.quality === 'high' ? 90 : 50, dt);
+    // Boss blade fire: warm orange-red by default in phase 1, darker crimson in phase 2.
+    if (this.state !== 'dead' && this.actor.root.visible) {
+      if (this.ignited) {
+        const base = this.actor.sockets.base.getWorldPosition(_hitFrom);
+        const tip = this.actor.sockets.tip.getWorldPosition(_fxPt);
+        g.fx.bladeFire(base, tip, g.quality === 'high' ? 90 : 50, dt, 1);
+      } else if (!LAB) {
+        const base = this.actor.sockets.base.getWorldPosition(_hitFrom);
+        const tip = this.actor.sockets.tip.getWorldPosition(_fxPt);
+        g.fx.bladeFire(base, tip, g.quality === 'high' ? 36 : 22, dt, 0);
+      }
     }
   }
 
@@ -441,6 +480,40 @@ export class Boss {
     const g = this.game;
     const p = g.player;
     const a = this.atk;
+    // Hold vanished for 1.5s during BlinkSlash before reappearing at the player's flank.
+    if (this.vanished) {
+      this.vanishTimer -= dt;
+      this.actor.setTime(a.blink);
+      if (this.vanishTimer > 0) return { move: 0, mvx: 0, mvz: 0 };
+      this.vanished = false;
+      this.vanishDone = true;
+      this.blinked = true;
+      const away = Math.atan2(this.pos.x - p.pos.x, this.pos.z - p.pos.z);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      let best = null;
+      for (const turn of [1.75 * side, -1.75 * side, 1.2 * side, -1.2 * side, 0]) {
+        const ang = away + turn;
+        const x = p.pos.x + Math.sin(ang) * 3.1;
+        const z = p.pos.z + Math.cos(ang) * 3.1;
+        if (Math.hypot(x, z) > WALK_R - 1.6) continue;
+        if (g.env.pillars.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + this.radius + 0.2)) continue;
+        best = { x, z };
+        break;
+      }
+      if (best) {
+        this.pos.x = best.x;
+        this.pos.z = best.z;
+      }
+      this.yaw = Math.atan2(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
+      this.actor.root.position.set(this.pos.x, this.y, this.pos.z);
+      this.actor.root.rotation.y = this.yaw;
+      if (this.actor.resetCloth) this.actor.resetCloth();
+      this._setVisible(true);
+      this.solid = true;
+      g.fx.dustBurst(this.pos, 18, 1.6, 0.8, [0.16, 0.05, 0.22], 1.0);
+      sfx.step(true);
+      g.cam.addTrauma(0.18);
+    }
     this.at += dt * this.speedMul;
     const ct = this._clipTime(this.at);
     this.actor.setTime(ct);
@@ -479,7 +552,7 @@ export class Boss {
     if (a.dash && ct >= a.dash[0] && ct <= a.dash[1]) {
       if (!this.dashFrom) {
         this.dashFrom = this.pos.clone();
-        this.dashLen = THREE.MathUtils.clamp(dist - 1.6, 2.5, 9.5);
+        this.dashLen = THREE.MathUtils.clamp(dist - 1.5, 0.8, 9.5);
       }
       const u = (ct - a.dash[0]) / (a.dash[1] - a.dash[0]);
       const e = 1 - Math.pow(1 - u, 3);
@@ -515,33 +588,22 @@ export class Boss {
       }
     }
 
-    // 일섬: gather dark violet wisps before vanishing, then reappear at the player's flank.
-    if (LAB && a.blink && !this.blinked && ct >= 0.42 && ct <= a.blink) {
+    // 일섬: gather dark violet wisps before vanishing for 1.5s, then reappear at the player's flank.
+    if (LAB && a.blink && !this.vanishDone && !this.vanished && ct >= 0.42 && ct <= a.blink) {
       g.fx.blinkGather(this.pos, dt);
     }
-    if (a.blink && !this.blinked && ct >= a.blink) {
-      this.blinked = true;
+    if (a.blink && !this.vanishDone && !this.vanished && ct >= a.blink) {
+      this.vanished = true;
+      this.vanishTimer = a.vanishDur || 1.5;
+      this.at = a.blink;
       g.fx.dustBurst(this.pos, 22, 2.0, 0.9, [0.16, 0.05, 0.22], 1.1);
-      const away = Math.atan2(this.pos.x - p.pos.x, this.pos.z - p.pos.z);
-      const side = Math.random() < 0.5 ? -1 : 1;
-      let best = null;
-      for (const turn of [1.75 * side, -1.75 * side, 1.2 * side, -1.2 * side, 0]) {
-        const ang = away + turn;
-        const x = p.pos.x + Math.sin(ang) * 3.1;
-        const z = p.pos.z + Math.cos(ang) * 3.1;
-        if (Math.hypot(x, z) > WALK_R - 1.6) continue;
-        if (g.env.pillars.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + this.radius + 0.2)) continue;
-        best = { x, z };
-        break;
-      }
-      if (best) {
-        this.pos.x = best.x;
-        this.pos.z = best.z;
-      }
-      this.yaw = Math.atan2(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
-      g.fx.dustBurst(this.pos, 18, 1.6, 0.8, [0.16, 0.05, 0.22], 1.0);
-      sfx.step(true);
-      g.cam.addTrauma(0.15);
+      sfx.teleport();
+      g.fx.bossTrail.emitting = false;
+      g.fx.bossTrailDark.emitting = false;
+      this._setVisible(false);
+      this.solid = false;
+      if (g.onBossBlinkVanish) g.onBossBlinkVanish();
+      return { move: 0, mvx: 0, mvz: 0 };
     }
     // 바닥 화염: blade scraping the stones throws sparks and fire.
     if (a.scrape && ct >= a.scrape[0] && ct <= a.scrape[1]) {
@@ -556,7 +618,7 @@ export class Boss {
         g.fx.dustBurst(tip, 2, 0.8, 0.45, [0.18, 0.06, 0.04], 0.5);
       }
     }
-    if (a.fan && !this.fanDone && ct >= a.fan.at) {
+    if (a.fan && !this.fanDone && !this.flameParried && ct >= a.fan.at) {
       this.fanDone = true;
       const tip = this.actor.sockets.tip.getWorldPosition(new THREE.Vector3());
       g.fx.flashLight(tip, 0xff4010, 26, 0.45);
@@ -582,7 +644,7 @@ export class Boss {
     if (a.glint && !this.glinted && ct >= a.glint) {
       this.glinted = true;
       const tip = this.actor.sockets.tip.getWorldPosition(_fxPt);
-      if (LAB && this.atkName === 'blinkSlash') {
+      if (LAB && this.atkName === 'blink') {
         g.fx.crossGlint(tip);
       } else {
         g.fx.flash(tip, 1.8, new THREE.Color(6, 0.6, 0.3), 0.32);
@@ -608,7 +670,16 @@ export class Boss {
         if (this.hitFlags[i] || ct < h.t[0] || ct > h.t[1]) return;
         if (this._overlaps(h, p)) {
           this.hitFlags[i] = true;
-          g.resolveBossHit({ ...h, from: this.pos.clone(), yaw: this.yaw, source: 'blade' });
+          const out = g.resolveBossHit({ ...h, from: this.pos.clone(), yaw: this.yaw, source: 'blade' });
+          if (this.atkName === 'flame' && out === 'parried') {
+            this.flameParried = true;
+            for (const pr of this.projectiles) {
+              if (pr.type === 'fan') {
+                pr.hit = true;
+                pr.life = Math.min(pr.life, 0.12);
+              }
+            }
+          }
         }
       });
     }
@@ -830,6 +901,8 @@ export class Boss {
     this.idleFor = wait;
     this.atk = null;
     this.y = 0;
+    this.vanished = false;
+    this._setVisible(true);
     this.solid = true;
     this.game.fx.bossTrail.emitting = false;
     this.actor.play('Idle', { fade: 0.35 });
@@ -896,6 +969,8 @@ export class Boss {
     this.state = 'stagger';
     this.t = 0;
     this.y = 0;
+    this.vanished = false;
+    this._setVisible(true);
     this.solid = true;
     this.posture = BOSS_CFG.maxPosture;
     this.game.fx.bossTrail.emitting = false;
@@ -923,6 +998,8 @@ export class Boss {
     this.state = 'stagger';
     this.t = 0;
     this.y = 0;
+    this.vanished = false;
+    this._setVisible(true);
     this.solid = true;
     this.game.fx.bossTrail.emitting = false;
     this.game.fx.bossTrailDark.emitting = false;
@@ -941,7 +1018,11 @@ export class Boss {
     this.state = 'dead';
     this.t = 0;
     this.y = 0;
+    this.vanished = false;
+    this._setVisible(true);
     this.solid = false;
+    this._deathSwordHit = false;
+    this._deathKneeHit = false;
     this.game.fx.bossTrail.emitting = false;
     this.game.fx.bossTrailDark.emitting = false;
     this.ignited = false;

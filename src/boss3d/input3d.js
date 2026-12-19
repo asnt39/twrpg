@@ -84,7 +84,7 @@ export class Input3D {
     } else this.keys.delete(k);
     const map = {
       KeyJ: 'light', KeyK: 'heavy', KeyL: 'parry', ShiftLeft: 'parry', KeyF: 'parry', Space: 'roll',
-      KeyR: 'lock', Tab: 'lock', KeyQ: 'lock', Enter: 'any',
+      Enter: 'any',
     };
     const a = map[k];
     if (!a) {
@@ -132,9 +132,6 @@ export class Input3D {
     } else if (e.button === 2) {
       this.edges.heavy = true;
       this.mouseHeld.heavy = true;
-    } else if (e.button === 1) {
-      this.edges.lock = true;
-      e.preventDefault();
     } else if (e.button === 3 || e.button === 4) {
       this.edges.parry = true;
     }
@@ -180,7 +177,6 @@ export class Input3D {
         R(0.42, 0.13, 0.075, 'heavy', '강타'),
         R(0.38, 0.36, 0.075, 'parry', '막기'),
         R(0.15, 0.46, 0.075, 'roll', '구르기'),
-        { id: 'lock', label: '주시', x: w - 0.08 * b, y: 0.16 * b, r: 0.05 * b },
       ],
       stickR: 0.11 * b,
     };
@@ -251,7 +247,7 @@ export class Input3D {
     const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
     const map = [
       [5, 'light'], [2, 'light'], [7, 'heavy'], [3, 'heavy'], [4, 'parry'], [6, 'parry'],
-      [1, 'roll'], [0, 'roll'], [11, 'lock'], [9, 'any'],
+      [1, 'roll'], [0, 'roll'], [9, 'any'],
     ];
     const now = {};
     for (const [i, a] of map) {
@@ -287,6 +283,19 @@ export class Input3D {
 
   clearEdges() {
     for (const a of ACTIONS) this.edges[a] = false;
+  }
+
+  clearHeld() {
+    this.keys.clear();
+    for (const k of Object.keys(this.held)) this.held[k] = false;
+    this.mouseHeld.light = false;
+    this.mouseHeld.heavy = false;
+    this._padHeld = {};
+    this.touches.clear();
+    this.stick.active = false;
+    this.move.x = 0;
+    this.move.y = 0;
+    this.clearEdges();
   }
 
   dispose() {
