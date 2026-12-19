@@ -663,11 +663,13 @@ export class Player {
     // The king is down: whatever of his is still in the air can't hurt any more.
     if (g.boss && (g.boss.hp <= 0 || g.boss.state === 'dead')) return 'none';
     if (this.invuln) return 'dodged';
-    // Normal difficulty gives generous roll/backstep invulnerability against AoE rings & runes.
+    // Rolling or backstepping always dodges AoE runes & shockwave rings;
+    // Normal difficulty adds extra grace time right after the roll ends.
     const diff = g.diffCfg;
     const isAoe = hit.source === 'rune' || hit.source === 'ring';
-    if (diff && diff.aoeRollGrace > 0 && isAoe) {
-      if (this.state === 'roll' || this.state === 'backstep' || this.time - this.lastRollEnd <= diff.aoeRollGrace) {
+    if (isAoe) {
+      const grace = diff && diff.aoeRollGrace > 0 ? diff.aoeRollGrace : 0;
+      if (this.state === 'roll' || this.state === 'backstep' || (grace > 0 && this.time - this.lastRollEnd <= grace)) {
         return 'dodged';
       }
     }
