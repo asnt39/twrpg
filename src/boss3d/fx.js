@@ -733,7 +733,7 @@ export class FX {
   // Viewer lab: the demon king's blade is never cold. Embers drift up off the edge and a dim
   // heat halo hugs it; charge (0..1, rises into each strike) feeds both, and phase 2 (p2 0..1)
   // turns it crimson, thicker, and adds the dark fire on top.
-  bladeAura(base, tip, charge, p2, dt) {
+  bladeAura(base, tip, charge, p2, dt, emitFire = true) {
     const rate = (10 + 40 * charge) * (1 + 1.6 * p2);
     const n = Math.floor(rate * dt + Math.random());
     for (let i = 0; i < n; i++) {
@@ -759,7 +759,7 @@ export class FX {
         r: 0.5 * (1 + 0.7 * charge), g: 0.11 * (1 + 0.4 * charge) * (1 - 0.4 * p2), b: 0.04 + 0.06 * p2, drag: 3,
       });
     }
-    if (p2 > 0.5) this.bladeFire(base, tip, (25 + 70 * charge) * p2, dt);
+    if (emitFire && p2 > 0.5) this.bladeFire(base, tip, (25 + 70 * charge) * p2, dt);
   }
 
   // Viewer lab: inward-sucking dark violet wisps & smoke just before a blink vanish.
