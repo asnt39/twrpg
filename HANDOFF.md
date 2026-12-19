@@ -50,6 +50,14 @@
 - Colors: new art uses the sheet's muted tones when `assets.hasSheet('tiles')`, Sweetie 16 otherwise.
   The committed sheets themselves are not Sweetie 16, so CLAUDE.md rule 3 was updated to allow sheet tones via named constants.
 
+## Inventory drag & choice prompts
+- Inventory: press-and-drag a bag item onto a slot to equip; drag a worn item to another slot (swap) or onto the bag (unequip).
+  A press that doesn't move still works as tap-to-select. Pointer press/move/release come from `input.consumePointerEvents()`
+  and are handled by `Game.handleInventoryPointer` (inventory taps are no longer taken from `consumeViewportTaps`).
+- Dialogue choices: `openDialogue(speaker, pages, pitch, onClose, choices)`; choices show after the last page, Up/Down + action, or tap.
+- Every pick-up-by-interact (pig, sword, pot, beehive, haybale) goes through `openPickupChoice` (examine / take). Hitting the
+  beehive/haybale with a weapon still collects instantly. Dentures still come from the elder's dialogue.
+
 ## Verified
 - Playwright (1280x720), scripted with real key input where it matters: house doors in/out (no re-entry
   bounce), pot pickup + empty stove, gate x3 → glitch → castle, bare-headed rock bonk + respawn, pot helmet

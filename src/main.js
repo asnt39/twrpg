@@ -10,6 +10,7 @@ import {
   renderTitleScreen,
   renderHud,
   renderDialogue,
+  getChoiceRects,
   renderInventory,
   renderGlitchTransition,
   renderEndingTerminal,
@@ -90,6 +91,17 @@ if (document.fonts && document.fonts.ready) {
   document.fonts.ready.catch(() => {});
 }
 
+function handleInventoryPointers() {
+  const events = input.consumePointerEvents();
+  const s = game.state;
+  if (!s.inventoryOpen || s.dialogue || s.scene !== 'playing') {
+    s.ui.drag = null;
+    return;
+  }
+  const layout = { closeBtn: UI_LAYOUT.invCloseBtn, invRects: UI_LAYOUT.invRects, slotRects: UI_LAYOUT.slotRects };
+  for (const ev of events) game.handleInventoryPointer(ev, layout);
+}
+
 function handleViewportTaps() {
   const taps = input.consumeViewportTaps();
   if (taps.length === 0) return;
@@ -113,18 +125,23 @@ function handleViewportTaps() {
     if (s.scene !== 'playing') continue;
 
     if (s.dialogue) {
+      if (s.dialogue.choices) {
+        // Choice rows are tappable once the text has finished; taps elsewhere only skip the typing.
+        if (game.dialogueAwaitsChoice()) {
+          const rects = getChoiceRects(bufCtx, s.dialogue);
+          const hit = rects.findIndex((r) => rectOverlaps(tap.x, tap.y, 1, 1, r.x, r.y, r.w, r.h));
+          if (hit !== -1) game.selectDialogueChoice(hit);
+        } else {
+          game.advanceDialogue();
+        }
+        continue;
+      }
       game.advanceDialogue();
       continue;
     }
 
-    if (s.inventoryOpen) {
-      game.handleInventoryTap(tap.x, tap.y, {
-        closeBtn: UI_LAYOUT.invCloseBtn,
-        invRects: UI_LAYOUT.invRects,
-        slotRects: UI_LAYOUT.slotRects,
-      });
-      continue;
-    }
+    // Inventory presses are handled as pointer events (drag & drop), see handleInventoryPointers.
+    if (s.inventoryOpen) continue;
 
     // Top-right HUD Bag button tap/click
     const bag = UI_LAYOUT.hudBagBtn;
@@ -204,6 +221,7 @@ function loop(now) {
   while (accumulator >= FIXED_DT) {
     input.pollFrame();
     handleViewportTaps();
+    handleInventoryPointers();
     game.update(FIXED_DT, input);
     accumulator -= FIXED_DT;
   }

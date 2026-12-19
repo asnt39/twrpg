@@ -37,6 +37,8 @@ export class InputManager {
 
     // Pending screen taps/clicks inside the 320x180 game viewport
     this.viewportTaps = [];
+    // Raw press/move/release inside the 320x180 viewport (logical coords); used for drag & drop.
+    this.pointerEvents = [];
 
     // Active touch/pointer map: id -> { role: 'dpad' | 'a' | 'b' | 'viewport', dir?: string }
     this.activePointers = new Map();
@@ -170,6 +172,11 @@ export class InputManager {
     const endHandler = (e) => {
       if (!this.activePointers.has(e.pointerId)) return;
       e.preventDefault();
+      const entry = this.activePointers.get(e.pointerId);
+      if (entry && entry.role === 'viewport') {
+        const l = this._clientToLogical(e.clientX, e.clientY);
+        this.pointerEvents.push({ type: e.type === 'pointercancel' ? 'cancel' : 'up', id: e.pointerId, x: l.x, y: l.y });
+      }
       this.activePointers.delete(e.pointerId);
       this._recomputeTouchHeld();
     };
@@ -196,6 +203,12 @@ export class InputManager {
       x: (clientX - rect.left) * sx,
       y: (clientY - rect.top) * sy,
     };
+  }
+
+  _clientToLogical(clientX, clientY) {
+    const pt = this._clientToCanvas(clientX, clientY);
+    const vp = this.viewportRect;
+    return { x: (pt.x - vp.x) / vp.scale, y: (pt.y - vp.y) / vp.scale };
   }
 
   _hitRect(px, py, r, pad = 0) {
@@ -255,12 +268,18 @@ export class InputManager {
       const lx = (pt.x - vp.x) / vp.scale;
       const ly = (pt.y - vp.y) / vp.scale;
       this.viewportTaps.push({ x: lx, y: ly });
+      this.pointerEvents.push({ type: 'down', id, x: lx, y: ly });
       this.activePointers.set(id, { role: 'viewport' });
     }
   }
 
   _handlePointerMove(id, clientX, clientY) {
     const entry = this.activePointers.get(id);
+    if (entry && entry.role === 'viewport') {
+      const l = this._clientToLogical(clientX, clientY);
+      this.pointerEvents.push({ type: 'move', id, x: l.x, y: l.y });
+      return;
+    }
     if (!entry || entry.role !== 'dpad' || !this.padLayout) return;
     const pt = this._clientToCanvas(clientX, clientY);
     entry.dirs = this._evalDpadDirs(pt.x, pt.y, this.padLayout.dpad);
@@ -301,6 +320,13 @@ export class InputManager {
       this.prevHeld[k] = now;
     }
     this.pressLatch = {};
+  }
+
+  consumePointerEvents() {
+    if (this.pointerEvents.length === 0) return [];
+    const copy = this.pointerEvents.slice();
+    this.pointerEvents.length = 0;
+    return copy;
   }
 
   consumeViewportTaps() {

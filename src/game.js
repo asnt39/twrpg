@@ -283,7 +283,9 @@ export class Game {
 
   // ------------------------------------------------------------- dialogue
 
-  openDialogue(speaker, pages, pitch = 390, onClose = null) {
+  // `choices` ([{ label, onSelect }]) appear once the last page has finished
+  // typing; the dialogue stays open until one is picked.
+  openDialogue(speaker, pages, pitch = 390, onClose = null, choices = null) {
     this.state.dialogue = {
       speaker,
       pages,
@@ -292,7 +294,23 @@ export class Game {
       charTimer: 0,
       pitch,
       onClose,
+      choices,
+      choiceIndex: 0,
     };
+  }
+
+  dialogueAwaitsChoice() {
+    const dlg = this.state.dialogue;
+    if (!dlg || !dlg.choices) return false;
+    return dlg.pageIndex === dlg.pages.length - 1 && dlg.charCount >= dlg.pages[dlg.pageIndex].length;
+  }
+
+  selectDialogueChoice(index) {
+    const dlg = this.state.dialogue;
+    if (!dlg || !dlg.choices || !dlg.choices[index]) return;
+    this.state.dialogue = null;
+    audio.playUiOpen();
+    dlg.choices[index].onSelect();
   }
 
   advanceDialogue() {
@@ -309,6 +327,7 @@ export class Game {
       dlg.charTimer = 0;
       audio.playBlip(dlg.pitch);
     } else {
+      if (dlg.choices) return; // waits for a choice instead of closing
       this.state.dialogue = null;
       audio.playUiMove();
       if (dlg.onClose) dlg.onClose();
@@ -319,6 +338,7 @@ export class Game {
     if (this.state.scene !== 'playing' || this.state.dialogue) return;
     this.state.inventoryOpen = !this.state.inventoryOpen;
     this.state.ui.selectedItemId = null;
+    this.state.ui.drag = null;
     this.state.ui.statusMsg = '';
     if (this.state.inventoryOpen) {
       this.state.ui.focusArea = this.state.inventory.length > 0 ? 'inventory' : 'slots';
@@ -431,6 +451,89 @@ export class Game {
     }
 
     return false;
+  }
+
+  // Pointer-driven inventory: press-and-drag an item onto an equipment slot,
+  // drag a worn item to another slot (swap) or back onto the bag (unequip).
+  // A press that never moves falls back to the tap-to-select flow.
+  handleInventoryPointer(ev, layout) {
+    const s = this.state;
+    const ui = s.ui;
+    const inRect = (r) => ev.x >= r.x && ev.x <= r.x + r.w && ev.y >= r.y && ev.y <= r.y + r.h;
+
+    if (ev.type === 'down') {
+      ui.drag = null;
+      for (let i = 0; i < layout.invRects.length; i++) {
+        if (inRect(layout.invRects[i]) && s.inventory[i]) {
+          ui.drag = { itemId: s.inventory[i], from: 'bag', fromSlot: null, startX: ev.x, startY: ev.y, x: ev.x, y: ev.y, moved: false, id: ev.id };
+          return;
+        }
+      }
+      for (let i = 0; i < layout.slotRects.length; i++) {
+        const slotId = EQUIP_SLOTS[i].id;
+        if (inRect(layout.slotRects[i]) && s.equipment[slotId]) {
+          ui.drag = { itemId: s.equipment[slotId], from: 'slot', fromSlot: slotId, startX: ev.x, startY: ev.y, x: ev.x, y: ev.y, moved: false, id: ev.id };
+          return;
+        }
+      }
+      // Anything else (close button, empty slot...) behaves like a plain tap.
+      this.handleInventoryTap(ev.x, ev.y, layout);
+      return;
+    }
+
+    const drag = ui.drag;
+    if (!drag || drag.id !== ev.id) return;
+
+    if (ev.type === 'move') {
+      drag.x = ev.x;
+      drag.y = ev.y;
+      if (!drag.moved && Math.hypot(ev.x - drag.startX, ev.y - drag.startY) > 4) {
+        drag.moved = true;
+        ui.selectedItemId = null;
+        audio.playUiMove();
+      }
+      return;
+    }
+
+    ui.drag = null;
+    if (ev.type === 'cancel') return;
+
+    if (!drag.moved) {
+      this.handleInventoryTap(drag.startX, drag.startY, layout);
+      return;
+    }
+
+    const slotIdx = layout.slotRects.findIndex(inRect);
+    if (slotIdx !== -1) {
+      const slotId = EQUIP_SLOTS[slotIdx].id;
+      if (drag.from === 'bag') {
+        this.equipItemToSlot(drag.itemId, slotId);
+        ui.invIndex = Math.min(ui.invIndex, Math.max(0, s.inventory.length - 1));
+      } else if (drag.fromSlot !== slotId) {
+        this.swapEquipment(drag.fromSlot, slotId);
+      }
+      return;
+    }
+    const first = layout.invRects[0];
+    const last = layout.invRects[layout.invRects.length - 1];
+    const overBag = ev.x >= first.x && ev.x <= first.x + first.w && ev.y >= first.y && ev.y <= last.y + last.h;
+    if (overBag && drag.from === 'slot') this.unequipSlot(drag.fromSlot);
+  }
+
+  swapEquipment(fromSlot, toSlot) {
+    const s = this.state;
+    const a = s.equipment[fromSlot];
+    const b = s.equipment[toSlot];
+    s.equipment[fromSlot] = b;
+    s.equipment[toSlot] = a;
+    if (toSlot === 'boots' && a === 'iron_sword') s.flags.swordBootsUsed = true;
+    if (fromSlot === 'boots' && b === 'iron_sword') s.flags.swordBootsUsed = true;
+    if (toSlot === 'head' && a === 'village_pig') s.flags.pigHatWorn = true;
+    if (fromSlot === 'head' && b === 'village_pig') s.flags.pigHatWorn = true;
+    const labelOf = (id) => EQUIP_SLOTS.find((sl) => sl.id === id).label;
+    s.ui.statusMsg = `[${ITEMS[a].name}] → [${labelOf(toSlot)}]로 옮겼다.`;
+    s.ui.statusTimer = 2.4;
+    audio.playEquip();
   }
 
   handleInventoryKeyboard(input) {
@@ -579,6 +682,19 @@ export class Game {
             audio.playBlip(dlg.pitch);
           }
         }
+      }
+      if (this.dialogueAwaitsChoice()) {
+        const n = dlg.choices.length;
+        if (input.justPressed.up) {
+          dlg.choiceIndex = (dlg.choiceIndex - 1 + n) % n;
+          audio.playUiMove();
+        } else if (input.justPressed.down) {
+          dlg.choiceIndex = (dlg.choiceIndex + 1) % n;
+          audio.playUiMove();
+        } else if (input.justPressed.action) {
+          this.selectDialogueChoice(dlg.choiceIndex);
+        }
+        return;
       }
       if (input.justPressed.action || input.justPressed.cancel) {
         this.advanceDialogue();
@@ -952,7 +1068,11 @@ export class Game {
     switch (near && near.kind) {
       case 'npc': this.talkToNpc(near.ref); return;
       case 'prop': this.useProp(near.ref); return;
-      case 'pig': this.pickupPig(); return;
+      case 'pig':
+        this.openPickupChoice('순돌이', '귀여운 돼지다. 듣던 대로 엄청 무거워 보인다. 어떻게 할까?', 300,
+          '쓰다듬는다', ['순돌이가 꿀꿀거리며 손에 코를 비벼댄다.', '따뜻하고 묵직하다. 진짜 묵직하다.'],
+          () => this.pickupPig(), () => audio.playPigPickup());
+        return;
       default: break;
     }
 
@@ -977,14 +1097,45 @@ export class Game {
     }
   }
 
+  // Anything you can take asks first: examine it, or take it.
+  openPickupChoice(speaker, text, pitch, lookLabel, lookLines, onTake, onLook = null) {
+    this.openDialogue(speaker, [text], pitch, null, [
+      {
+        label: lookLabel,
+        onSelect: () => {
+          if (onLook) onLook();
+          this.openDialogue(speaker, lookLines, pitch);
+        },
+      },
+      { label: '가져간다', onSelect: onTake },
+    ]);
+  }
+
   useProp(prop) {
     switch (prop.type) {
       case 'well': this.lookIntoWell(); break;
-      case 'pedestal': this.pickupSword(prop); break;
+      case 'pedestal':
+        this.openPickupChoice('철검', '제단에 꽂힌 철검이다. 평범해 보이는데 날이 제법 서 있다. 어떻게 할까?', 520,
+          '살펴본다', ['검날에 비친 얼굴이 평범하다. 용사다운 구석이 하나도 없다.'],
+          () => this.pickupSword(prop));
+        break;
       case 'chest': this.openChest(prop); break;
-      case 'stove': this.takePot(prop); break;
-      case 'beehive': this.takeBeehive(prop); break;
-      case 'haybale': this.takeHaybale(prop); break;
+      case 'stove':
+        if (!this.state.props[prop.id].hasPot) { this.takePot(prop); break; }
+        this.openPickupChoice('무쇠 냄비', '부뚜막 위에 무쇠 냄비가 올려져 있다. 보기만 해도 묵직하다. 어떻게 할까?', 520,
+          '두드려 본다', ['땡— 하고 맑은 소리가 집 안을 울린다. 꽤 잘 울리는 냄비다.'],
+          () => this.takePot(prop), () => audio.playPotClang());
+        break;
+      case 'beehive':
+        this.openPickupChoice('벌집', '나무에 벌집이 매달려 있다. 안에서 윙윙 소리가 난다. 어떻게 할까?', 520,
+          '귀 기울인다', ['윙— 소리가 규칙적이다. 건드리면 가만있지 않을 것 같다.'],
+          () => this.takeBeehive(prop), () => audio.playBeeBuzz());
+        break;
+      case 'haybale':
+        this.openPickupChoice('건초 더미', '푹신해 보이는 건초 더미다. 어떻게 할까?', 420,
+          '눌러 본다', ['푹신하다. 잠깐 누워 있고 싶어진다.'],
+          () => this.takeHaybale(prop));
+        break;
       case 'bucket':
         this.openDialogue('우물 양동이', ['시원한 우물물이 찰랑거린다. 순돌이가 가끔 훔쳐 마신다.'], 420);
         break;
@@ -1150,7 +1301,7 @@ export class Game {
     this.showToast('[건초 더미] 획득! 신발에 끼면 2막 낙석/가시 무효화!', PALETTE.LIME, 2.8);
   }
 
-  // Twisted Rule 2: Interacting with living Village Pig immediately itemizes it (no dialogue!)
+  // Twisted Rule 2: the living Village Pig can be taken like any item (after the choice prompt).
   pickupPig() {
     const s = this.state;
     if (!s.fieldPig.present) return;
