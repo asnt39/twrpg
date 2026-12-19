@@ -16,6 +16,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildHero, buildBoss } from './characters.js';
 import { eulerQuat } from './rig.js';
 import { HERO_CLIPS, BOSS_CLIPS } from './clips.js';
+import { LAB } from './lab.js';
 
 export const HERO_ANIMS = ['Idle', 'Walk', 'Run', 'Roll', 'Backstep', 'Attack1', 'Attack2', 'Attack3', 'Heavy', 'RollAttack', 'Parry', 'Guard', 'Deflect', 'GuardHit', 'Riposte', 'Hit', 'Knockdown', 'Death'];
 export const BOSS_ANIMS = ['Idle', 'Walk', 'Combo', 'Thrust', 'Leap', 'Wave', 'RuneSlam', 'BlinkSlash', 'DragSweep', 'Roar', 'Stagger', 'Riposted', 'Death', 'Intro'];
@@ -145,6 +146,18 @@ class RigActor {
     const a1 = Math.asin(Math.max(-1, Math.min(1, (floor - pivot.y) / L)));
     const axis = _ga.crossVectors(d, _gu).normalize();
     if (axis.lengthSq() < 1e-6) return;
+    if (LAB && this.rig.j && this.rig.j.handR) {
+      // Rotate the right wrist and blade together (clamped to keep wrist natural), then re-seat the left hand.
+      const ang = Math.max(-0.55, Math.min(0.55, a1 - a0));
+      const qW = _gq.setFromAxisAngle(axis, ang);
+      const hr = this.rig.j.handR;
+      const pq = hr.parent.getWorldQuaternion(_gpq);
+      const local = _gq2.copy(pq).invert().multiply(qW).multiply(pq);
+      hr.quaternion.premultiply(local);
+      this.root.updateMatrixWorld(true);
+      if (this.rig._lastLh > 0.001) this.rig._leftHandToGrip(this.rig._lastLh);
+      return;
+    }
     const qW = _gq.setFromAxisAngle(axis, a1 - a0);
     const pq = w.parent.getWorldQuaternion(_gpq);
     const local = _gq2.copy(pq).invert().multiply(qW).multiply(pq);
