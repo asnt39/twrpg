@@ -84,6 +84,33 @@
 - Every pick-up-by-interact (pig, sword, pot, beehive, haybale) goes through `openPickupChoice` (examine / take). Hitting the
   beehive/haybale with a weapon still collects instantly. Dentures still come from the elder's dialogue.
 
+## Act 3 — 3D boss fight (`src/boss3d/`, genre break)
+- **Entry:** `index.html?boss3d=1` skips Acts 1–2 and boots `startBoss3D({ entry: 'url' })`. From the 2D game later:
+  `import('./src/boss3d/index.js').then((m) => m.startBoss3D({ gameState, onGenreMismatch }))` — it hides `#game`
+  and draws into its own full-screen WebGL canvas + HUD canvas. Not wired into the Act 2 ending yet (2D code untouched).
+- **Flow:** loading → title (any key / tap unlocks audio) → ~6 s intro (three cut shots, eyes ignite, name card,
+  skippable) → fight → `사망` + retry (skips the intro) or `마왕 토벌` → terminal card → hook.
+- **Hook:** on victory `opts.onGenreMismatch(result)` is called and `window` gets
+  `CustomEvent('twrpg:genre-mismatch', { detail: result })`; `result = { error: 'ERR_GENRE_MISMATCH', outcome,
+  clearTime, deaths, parries, ripostes, hitsTaken, expectedGenre: 'soulslike', nextGenre: 'visual_novel', gameState }`.
+- **Player:** light combo x3 (R→L, rising L→R, spin), charged overhead heavy, roll (i-frames 0.03–0.4 s, 20 stamina)
+  → roll thrust, backstep, parry (0.2 s window, 0.09 s if mashed; hold = guard), riposte on a posture-broken king.
+  Parry = sparks + 0.09 s hitstop + 0.25 s at 0.25x + FOV punch + clang + posture damage.
+- **Demon king** (`BOSS_CFG`, 1250 HP, posture 100): delayed 3-hit combo (all parryable), red-glint charge thrust,
+  leap slam + shockwave ring (roll through it), two dark crescents (flat, vertical), sword-planted rune field.
+  Wind-ups are stretched by a random hold so the timing can't be learned by rhythm. Phase 2 at 50%: roar,
+  red lighting, burning blade, faster chaining.
+- **Models:** `assets/models/hero.glb` / `assets/models/demonlord.glb` replace the built-in rigs if present
+  (clip names and sockets in `assets/models/README.md`). Hit volumes are authored in `player.js`/`boss.js`
+  timings, so a GLB with the same clip names plays the same fight.
+- **Quality:** touch devices start at `q=low` (1024 shadow map, 1.5 px ratio cap, no MSAA); desktop `q=high`.
+  Pixel ratio adapts every 1.5 s (drops when frames > 20 ms). Rigid parts are baked per bone and the arena per
+  material (`merge.js`): ~170 draw calls instead of ~420 (`merge=0` skips the character baking for comparison).
+  Shadow type is `PCFShadowMap` (`PCFSoftShadowMap` is deprecated since r182 and PCF is soft now).
+- **Debug params:** `q=low|high`, `pr=<cap>`, `dyn=0` (no adaptive resolution), `skip=1` (straight to the fight),
+  `pose=boss:Combo@1.17;hero:Parry@0.1&cam=x,y,z,tx,ty,tz` (frozen pose shots). `window.__BOSS3D__` exposes
+  `advance(sec)` (fixed-step sim, used by the Playwright checks), `setPaused`, `retry`, `skipToFight`, `killBoss`.
+
 ## Verified
 - Playwright (1280x720), scripted with real key input where it matters: house doors in/out (no re-entry
   bounce), pot pickup + empty stove, gate x3 → glitch → castle, bare-headed rock bonk + respawn, pot helmet
@@ -93,7 +120,8 @@
 - No page errors; only the expected 404s for optional PNG overrides.
 
 ## Next Planned Tasks
-1. **Act 3 hook:** the ending terminal is still the end. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
+1. **Act 3 wiring:** the Act 2 ending terminal still ends the 2D game; launching `startBoss3D` from there (and the
+   Act 4 visual novel after `twrpg:genre-mismatch`) is the next step. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
 2. **Save/Load:** nothing persists across reloads yet (`getExportableGameState()` is the natural payload).
 3. **Graphics polish (left):** pond inner corners are still square, guard has one sleep pose, castle torches
    cast no light, farmer/elder have no walk frames (they don't move yet).

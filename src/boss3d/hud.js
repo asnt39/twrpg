@@ -1,0 +1,391 @@
+// Minimal dark HUD on a 2D canvas over the WebGL view: thin bars with a fine metal
+// rule, the boss name in a serif, posture growing from the centre, a lock-on pip,
+// touch controls drawn as hairline rings. No cards, no glow borders, no icons.
+
+import * as THREE from 'three';
+
+const SERIF = "'Nanum Myeongjo', 'Noto Serif KR', 'Batang', 'AppleMyungjo', serif";
+
+export function loadHudFonts() {
+  if (!document.querySelector('link[data-boss3d-font]')) {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap';
+    l.dataset.boss3dFont = '1';
+    document.head.appendChild(l);
+  }
+  if (!document.fonts || !document.fonts.load) return Promise.resolve();
+  const wait = Promise.all([
+    document.fonts.load(`700 20px 'Nanum Myeongjo'`, '마왕'),
+    document.fonts.load(`400 14px 'Nanum Myeongjo'`, '마왕'),
+  ]).catch(() => {});
+  return Promise.race([wait, new Promise((r) => setTimeout(r, 2500))]);
+}
+
+const C = {
+  frame: '#7d7668',
+  frameDark: '#14120f',
+  back: 'rgba(8,7,6,0.72)',
+  hp: '#7a1712',
+  hpHi: '#9e241b',
+  hpLag: 'rgba(214,190,128,0.75)',
+  st: '#2c5a2f',
+  stHi: '#3c7340',
+  bossHp: '#841a13',
+  bossLag: '#c9a24c',
+  text: '#d8d0c0',
+  textDim: 'rgba(216,208,192,0.6)',
+};
+
+function bar(g, x, y, w, h, frac, lagFrac, fill, hi, lag) {
+  g.fillStyle = C.back;
+  g.fillRect(x, y, w, h);
+  if (lagFrac > frac) {
+    g.fillStyle = lag;
+    g.fillRect(x, y, w * lagFrac, h);
+  }
+  g.fillStyle = fill;
+  g.fillRect(x, y, w * frac, h);
+  g.fillStyle = hi;
+  g.fillRect(x, y, w * frac, Math.max(1, h * 0.25));
+  // Fine metal rule: light outer hairline, dark inner hairline.
+  g.strokeStyle = C.frameDark;
+  g.lineWidth = 1;
+  g.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+  g.strokeStyle = C.frame;
+  g.strokeRect(x - 1.5, y - 1.5, w + 3, h + 3);
+  // End ticks.
+  g.fillStyle = C.frame;
+  g.fillRect(x - 4, y + h / 2 - 0.5, 2, 1);
+  g.fillRect(x + w + 2, y + h / 2 - 0.5, 2, 1);
+}
+
+function diamond(g, x, y, r) {
+  g.beginPath();
+  g.moveTo(x, y - r);
+  g.lineTo(x + r, y);
+  g.lineTo(x, y + r);
+  g.lineTo(x - r, y);
+  g.closePath();
+}
+
+export class Hud {
+  constructor(canvas) {
+    this.cv = canvas;
+    this.g = canvas.getContext('2d');
+    this.w = 1;
+    this.h = 1;
+    this.dpr = 1;
+    this.hurtFlash = 0;
+    this.toast = null;
+    this._v = new THREE.Vector3();
+  }
+
+  resize(w, h, dpr) {
+    this.w = w;
+    this.h = h;
+    this.dpr = dpr;
+    this.cv.width = Math.round(w * dpr);
+    this.cv.height = Math.round(h * dpr);
+  }
+
+  // ui = state snapshot from index.js
+  draw(ui, dt) {
+    const g = this.g;
+    const { w, h } = this;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const s = Math.max(0.7, Math.min(1.25, Math.min(w / 1280, h / 720) * 1.05));
+
+    if (ui.rotate) return this._rotate(s);
+    if (ui.mode === 'loading') return this._loading(ui, s);
+    if (ui.mode === 'title') return this._title(ui, s);
+
+    if (ui.letterbox > 0.001) {
+      const lb = h * 0.11 * ui.letterbox;
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, w, lb);
+      g.fillRect(0, h - lb, w, lb);
+    }
+
+    if (ui.showHud > 0.01) {
+      g.globalAlpha = ui.showHud;
+      this._playerBars(ui, s);
+      this._bossBars(ui, s);
+      this._lockPip(ui, s);
+      g.globalAlpha = 1;
+    }
+    if (ui.nameCard > 0.01) this._nameCard(ui, s);
+    if (ui.touch && ui.mode === 'fight') this._touch(ui, s);
+    if (ui.banner) this._banner(ui.banner, s);
+    if (ui.endCard) this._endCard(ui, s);
+    if (ui.hint > 0.01 && ui.mode === 'fight') this._hint(ui, s);
+    if (ui.muted) {
+      g.font = `${Math.round(12 * s)}px ${SERIF}`;
+      g.fillStyle = C.textDim;
+      g.textAlign = 'right';
+      g.fillText('음소거 (M)', w - 20 * s, 26 * s);
+    }
+  }
+
+  _loading(ui, s) {
+    const g = this.g;
+    g.fillStyle = '#050505';
+    g.fillRect(0, 0, this.w, this.h);
+    g.font = `${Math.round(15 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.textAlign = 'center';
+    const dots = '.'.repeat(1 + (Math.floor(performance.now() / 400) % 3));
+    g.fillText(`${ui.loadingText || '마왕이 결투장을 급조하는 중'}${dots}`, this.w / 2, this.h / 2);
+  }
+
+  _title(ui, s) {
+    const g = this.g;
+    const { w, h } = this;
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(0, 0, w, h);
+    g.textAlign = 'center';
+    g.fillStyle = C.textDim;
+    g.font = `${Math.round(13 * s)}px ${SERIF}`;
+    g.fillText('ACT 3  ·  장르 이탈 구역', w / 2, h * 0.36);
+    g.font = `700 ${Math.round(34 * s)}px ${SERIF}`;
+    g.fillStyle = C.text;
+    g.fillText('마왕의 임시 결투장', w / 2, h * 0.36 + 44 * s);
+    g.fillStyle = C.frame;
+    g.fillRect(w / 2 - 120 * s, h * 0.36 + 62 * s, 240 * s, 1);
+    const a = 0.45 + 0.35 * Math.sin(performance.now() / 500);
+    g.globalAlpha = a;
+    g.font = `${Math.round(15 * s)}px ${SERIF}`;
+    g.fillText(ui.touch ? '화면을 눌러 시작' : '아무 키나 눌러 시작', w / 2, h * 0.6);
+    g.globalAlpha = 1;
+    g.font = `${Math.round(12 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    const lines = ui.touch
+      ? ['왼쪽 엄지: 이동   ·   베기 / 강타 / 막기 / 구르기 버튼', '막기는 타이밍 맞춰 누르면 패링, 누르고 있으면 가드']
+      : ['WASD 이동   ·   J / 좌클릭 베기   ·   K / 우클릭 강타', 'L / Shift 막기 (타이밍 맞추면 패링, 누르면 가드)   ·   Space 구르기   ·   R 주시 전환   ·   M 음소거', '패드: R1 베기 · R2 강타 · L1 막기 · B 구르기 · R3 주시'];
+    lines.forEach((l, i) => g.fillText(l, w / 2, h * 0.74 + i * 20 * s));
+  }
+
+  _rotate(s) {
+    const g = this.g;
+    g.fillStyle = '#050505';
+    g.fillRect(0, 0, this.w, this.h);
+    g.font = `${Math.round(Math.max(18, 22 * s))}px ${SERIF}`;
+    g.fillStyle = C.text;
+    g.textAlign = 'center';
+    g.fillText('기기를 가로로 돌려 주세요', this.w / 2, this.h / 2);
+    g.font = `${Math.round(Math.max(13, 15 * s))}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.fillText('마왕은 세로 화면을 기다려 주지 않는다', this.w / 2, this.h / 2 + 34);
+  }
+
+  _playerBars(ui, s) {
+    const g = this.g;
+    const x = 36 * s;
+    const y = 34 * s;
+    const p = ui.player;
+    const hw = 300 * s;
+    bar(g, x, y, hw, 7 * s, p.hp / p.maxHp, p.hpLag / p.maxHp, C.hp, C.hpHi, C.hpLag);
+    bar(g, x, y + 15 * s, hw * 0.78, 4.5 * s, Math.max(0, p.st) / p.maxSt, p.stLag / p.maxSt, C.st, C.stHi, 'rgba(120,150,110,0.4)');
+  }
+
+  _bossBars(ui, s) {
+    const g = this.g;
+    const b = ui.boss;
+    if (!b.visible) return;
+    const { w, h } = this;
+    // On touch the right thumb cluster owns the lower right corner.
+    const bw = ui.touch ? Math.min(w * 0.38, 640 * s) : Math.min(w * 0.6, 820 * s);
+    const x = (w - bw) / 2;
+    const y = h - 74 * s;
+    g.textAlign = 'left';
+    g.font = `700 ${Math.round(19 * s)}px ${SERIF}`;
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.fillText(b.name, x + 1, y - 10 * s + 1);
+    g.fillStyle = C.text;
+    g.fillText(b.name, x, y - 10 * s);
+    if (b.dmgSum > 0) {
+      g.textAlign = 'right';
+      g.font = `${Math.round(15 * s)}px ${SERIF}`;
+      g.fillStyle = 'rgba(0,0,0,0.6)';
+      g.fillText(String(b.dmgSum), x + bw + 1, y - 10 * s + 1);
+      g.fillStyle = C.text;
+      g.fillText(String(b.dmgSum), x + bw, y - 10 * s);
+    }
+    bar(g, x, y, bw, 6.5 * s, b.hp / b.maxHp, b.hpLag / b.maxHp, C.bossHp, '#a3291f', C.bossLag);
+    // Posture: grows from the centre outward, warms toward red, flares when full.
+    const pf = b.posture / b.maxPosture;
+    if (pf > 0.01 || b.staggered) {
+      const pw = bw * 0.46;
+      const px = w / 2;
+      const py = y + 16 * s;
+      const ph = 3.5 * s;
+      g.fillStyle = C.back;
+      g.fillRect(px - pw / 2, py, pw, ph);
+      const r = Math.round(170 + 70 * pf);
+      const gg = Math.round(110 - 70 * pf);
+      g.fillStyle = b.staggered ? `rgb(255,${180 + Math.round(60 * Math.sin(performance.now() / 60))},120)` : `rgb(${r},${gg},40)`;
+      g.fillRect(px - (pw / 2) * pf, py, pw * pf, ph);
+      g.strokeStyle = C.frame;
+      g.lineWidth = 1;
+      g.strokeRect(px - pw / 2 - 1.5, py - 1.5, pw + 3, ph + 3);
+      g.fillStyle = C.frame;
+      g.fillRect(px - 0.5, py - 3 * s, 1, ph + 6 * s);
+    }
+  }
+
+  _lockPip(ui, s) {
+    const g = this.g;
+    if (!ui.lock || !ui.lock.visible) return;
+    const { x, y } = ui.lock;
+    if (ui.lock.deathblow) {
+      const pulse = 1 + 0.18 * Math.sin(performance.now() / 90);
+      const r = 9 * s * pulse;
+      g.fillStyle = 'rgba(120,0,0,0.35)';
+      diamond(g, x, y, r * 1.9);
+      g.fill();
+      g.fillStyle = '#d7261a';
+      diamond(g, x, y, r);
+      g.fill();
+      g.strokeStyle = 'rgba(255,210,190,0.9)';
+      g.lineWidth = 1;
+      g.stroke();
+      return;
+    }
+    const r = 4.2 * s;
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    diamond(g, x, y, r + 1.6);
+    g.fill();
+    g.fillStyle = '#f2efe8';
+    diamond(g, x, y, r);
+    g.fill();
+  }
+
+  _nameCard(ui, s) {
+    const g = this.g;
+    const { w, h } = this;
+    const a = ui.nameCard;
+    g.globalAlpha = a;
+    g.textAlign = 'center';
+    g.font = `${Math.round(13 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.fillText('장르를 잘못 찾아온 마왕', w / 2, h * 0.68);
+    g.font = `800 ${Math.round(42 * s)}px ${SERIF}`;
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.fillText(ui.boss.name, w / 2 + 2, h * 0.68 + 50 * s + 2);
+    g.fillStyle = '#e4dccb';
+    g.fillText(ui.boss.name, w / 2, h * 0.68 + 50 * s);
+    g.fillStyle = C.frame;
+    const lw = 260 * s * a;
+    g.fillRect(w / 2 - lw, h * 0.68 + 64 * s, lw * 2, 1);
+    g.globalAlpha = 1;
+  }
+
+  _banner(bn, s) {
+    const g = this.g;
+    const { w, h } = this;
+    const a = bn.alpha;
+    if (a <= 0.01) return;
+    const bandH = 110 * s;
+    const y = h * 0.46;
+    const grad = g.createLinearGradient(0, y - bandH / 2, 0, y + bandH / 2);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.5, `rgba(0,0,0,${0.72 * a})`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, y - bandH / 2, w, bandH);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const size = Math.round(54 * s * (1 + (1 - a) * 0.06 + bn.grow));
+    g.font = `800 ${size}px ${SERIF}`;
+    g.globalAlpha = a;
+    g.fillStyle = bn.color;
+    g.fillText(bn.text, w / 2, y);
+    if (bn.sub) {
+      g.font = `${Math.round(14 * s)}px ${SERIF}`;
+      g.fillStyle = C.textDim;
+      g.fillText(bn.sub, w / 2, y + 58 * s);
+    }
+    g.globalAlpha = 1;
+    g.textBaseline = 'alphabetic';
+  }
+
+  _endCard(ui, s) {
+    const g = this.g;
+    const { w, h } = this;
+    const e = ui.endCard;
+    g.fillStyle = `rgba(0,0,0,${0.85 * e.alpha})`;
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = e.alpha;
+    g.textAlign = 'left';
+    g.font = `${Math.round(17 * s)}px ui-monospace, Menlo, Consolas, 'D2Coding', monospace`;
+    const x = Math.max(24, w / 2 - 300 * s);
+    let y = h * 0.3;
+    for (const line of e.lines) {
+      g.fillStyle = line.c || '#9fb3a0';
+      g.fillText(line.t, x, y);
+      y += 28 * s;
+    }
+    g.globalAlpha = 1;
+  }
+
+  _hint(ui, s) {
+    const g = this.g;
+    g.globalAlpha = ui.hint;
+    g.textAlign = 'center';
+    g.font = `${Math.round(13 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.fillText(ui.hintText, this.w / 2, this.h - 24 * s);
+    g.globalAlpha = 1;
+  }
+
+  _touch(ui, s) {
+    const g = this.g;
+    const L = ui.touchLayout;
+    if (!L) return;
+    g.lineWidth = 1.2;
+    for (const b of L.buttons) {
+      const held = ui.touchHeld[b.id];
+      g.beginPath();
+      g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      g.fillStyle = held ? 'rgba(230,220,200,0.18)' : 'rgba(10,9,8,0.22)';
+      g.fill();
+      g.strokeStyle = held ? 'rgba(240,232,215,0.75)' : 'rgba(220,212,196,0.38)';
+      g.stroke();
+      if (b.id === 'lock' && ui.locked) {
+        g.beginPath();
+        g.arc(b.x, b.y, b.r * 0.78, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.fillStyle = held ? 'rgba(250,245,235,0.95)' : 'rgba(225,218,204,0.7)';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `${Math.round(Math.max(11, b.r * 0.34))}px ${SERIF}`;
+      g.fillText(b.label, b.x, b.y + 1);
+      g.textBaseline = 'alphabetic';
+    }
+    const st = ui.stick;
+    if (st && st.active) {
+      g.beginPath();
+      g.arc(st.ox, st.oy, L.stickR, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(220,212,196,0.3)';
+      g.stroke();
+      const dx = st.x - st.ox;
+      const dy = st.y - st.oy;
+      const l = Math.min(L.stickR, Math.hypot(dx, dy));
+      const a = Math.atan2(dy, dx);
+      g.beginPath();
+      g.arc(st.ox + Math.cos(a) * l, st.oy + Math.sin(a) * l, L.stickR * 0.36, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(230,222,206,0.25)';
+      g.fill();
+      g.strokeStyle = 'rgba(235,228,212,0.55)';
+      g.stroke();
+    } else {
+      // Ghost of where the stick lives.
+      g.beginPath();
+      g.arc(this.w * 0.14, this.h * 0.72, L.stickR, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(220,212,196,0.12)';
+      g.stroke();
+    }
+  }
+}
