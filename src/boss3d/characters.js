@@ -7,6 +7,7 @@ import { Rig } from './rig.js';
 import { PoseAnimator, compileClips } from './anim.js';
 import { Cloth, ClothSet } from './cloth.js';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import {
   HERO_SPEC, HERO_CLIPS, HERO_GAIT, HERO_STANCE,
   BOSS_SPEC, BOSS_CLIPS, BOSS_GAIT, BOSS_STANCE,
@@ -97,7 +98,7 @@ function bladeGeo(outline, thick) {
   const shape = new THREE.Shape();
   outline.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
   shape.closePath();
-  const g = new THREE.ExtrudeGeometry(shape, {
+  let g = new THREE.ExtrudeGeometry(shape, {
     depth: thick, bevelEnabled: true, bevelThickness: thick * 0.45, bevelSize: thick * 0.5, bevelSegments: 1, steps: 1,
   });
   g.translate(0, 0, -thick / 2);
@@ -320,20 +321,24 @@ function densify(outline, step = 0.035) {
 
 // A bevelled plate cut from an outline (x across, y up), outer face looking along +Z,
 // wrapped around a vertical cylinder of radius R. flare pushes the lower edge outward.
-function plate(outline, mat, { R = 0, thick = 0.022, bevel = 0.012, flare = 0 } = {}) {
+function plate(outline, mat, { R = 0, thick = 0.022, bevel = 0.012, flare = 0, vee = 0 } = {}) {
   const pts = densify(outline);
+  const vx = Math.max(...outline.map(([x]) => Math.abs(x)));
   const shape = new THREE.Shape();
   pts.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
   shape.closePath();
-  const g = new THREE.ExtrudeGeometry(shape, {
+  let g = new THREE.ExtrudeGeometry(shape, {
     depth: thick, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, steps: 1, curveSegments: 1,
   });
   g.translate(0, 0, -thick);
+  // The extrusion only has vertices on the outline, so its faces are flat chords: split
+  // them first or the wrap and the V ridge never reach the middle of the plate.
+  if (R > 0 || vee > 0 || flare !== 0) g = new TessellateModifier(0.05, 6).modify(g);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     const y = p.getY(i);
-    const z = p.getZ(i) - Math.min(0, y) * flare;
+    const z = p.getZ(i) - Math.min(0, y) * flare + (vx - Math.abs(x)) * vee;
     if (R > 0) {
       const a = x / R;
       const r = R + z;
@@ -354,16 +359,16 @@ export function bossMaterials(mat, tex) {
   // Forged gunmetal: the same hammered steel as the rest of the arena, a little blacker.
   mat.bossPlate = new THREE.MeshStandardMaterial({
     color: 0x6e6f78, metalness: 0.92, roughness: 1, map: t.map, roughnessMap: t.roughnessMap,
-    normalMap: t.normalMap, normalScale: new THREE.Vector2(0.6, 0.6),
+    normalMap: t.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), side: THREE.DoubleSide,
   });
   // Ring mail under the plates: darker, rougher, fine pattern.
   const m = tex.mail || t;
   mat.bossUnder = new THREE.MeshStandardMaterial({
     color: 0xb4b4bc, metalness: 0.85, roughness: 1, map: m.map, roughnessMap: m.roughnessMap,
-    normalMap: m.normalMap, normalScale: new THREE.Vector2(1.0, 1.0),
+    normalMap: m.normalMap, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide,
   });
   mat.bossTrim = new THREE.MeshStandardMaterial({
-    color: 0x5e4528, metalness: 1, roughness: 1, roughnessMap: t.roughnessMap, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.4, 0.4),
+    color: 0x5e4528, metalness: 1, roughness: 1, roughnessMap: t.roughnessMap, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), side: THREE.DoubleSide,
   });
   mat.bossStrap = new THREE.MeshStandardMaterial({ color: 0x2a1d17, metalness: 0, roughness: 0.8, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) });
   mat.ember = new THREE.MeshStandardMaterial({ color: 0x120202, emissive: new THREE.Color(1, 0.28, 0.07), emissiveIntensity: 1.1, roughness: 1, metalness: 0 });
@@ -389,7 +394,7 @@ export function bossMaterials(mat, tex) {
 
 // Fold a lathe's front back from x = 0 so it carries a centre ridge, then crease only that
 // ridge (the rest of the shell stays smooth). k: how far back per metre of |x|.
-function ridge(m, k, maxX = 0.2, yFade = Infinity) {
+function ridge(m, k, maxX = 0.2, yFade = Infinity, crease = 14) {
   const p = m.geometry.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const z = p.getZ(i);
@@ -399,7 +404,7 @@ function ridge(m, k, maxX = 0.2, yFade = Infinity) {
     p.setZ(i, z - k * f * Math.min(x, maxX) * Math.min(1, z / 0.1));
   }
   m.geometry.computeVertexNormals();
-  return creased(m, (14 * Math.PI) / 180);
+  return creased(m, (crease * Math.PI) / 180);
 }
 
 // A gauntleted fist closed round a grip that runs along local Z at y = -hand/2.
@@ -710,10 +715,15 @@ export function buildBoss(mat) {
     });
     // Upper arm: slim under the mantle so the shoulder line reads.
     ua.add((limb(S.uArm, 0.11, 0.1, U, { seg: 8 })));
+    ua.add(sphere(0.122, U, { seg: 14 }));
     seam(seams, ua, SEAM, 0.116, -0.08, { w: 0.05, heat: 1 });
     strap(ua, mat.bossStrap || U, 0.112, -0.3, { w: 0.045, segs: 8 });
     const rere = shell([[0.13, -0.1], [0.135, -0.26], [0.12, -0.4]], A, { segs: 7, phiStart: out - 1.3, phiLength: 2.6 });
     ua.add(rere);
+    // V-ridged plate down the front of the upper arm, stopping short of the elbow fold.
+    const brace = plate([[-0.085, 0.0], [0.085, 0.0], [0.075, -0.28], [0, -0.36], [-0.075, -0.28]], A, { R: 0.118, thick: 0.018, vee: 0.3, flare: -0.04 });
+    brace.position.set(0, -0.1, 0.118);
+    ua.add(brace);
 
     const fa = j['fArm' + side];
     const couter = creased(mesh(new THREE.OctahedronGeometry(0.12), A));
@@ -723,7 +733,10 @@ export function buildBoss(mat) {
     elbow.rotation.x = -Math.PI / 2 - 0.25;
     elbow.position.z = -0.08;
     fa.add(elbow);
-    fa.add((limb(S.fArm - 0.06, 0.1, 0.082, A, { y0: 0.06, seg: 8 })));
+    // Vambrace: a V-ridged plate down the front of the forearm, a ball at the elbow so
+    // the bend never shows a cut cylinder end.
+    fa.add(ridge(limb(S.fArm - 0.02, 0.104, 0.084, A, { y0: 0.02, seg: 18 }), 0.55, 0.08, Infinity, 32));
+    fa.add(sphere(0.1, U, { seg: 14 }));
     seam(seams, fa, SEAM, 0.098, 0.035, { w: 0.05, heat: 0.9 });
     seam(seams, j['hand' + side], SEAM, 0.08, -0.005, { w: 0.025, heat: 0.5 });
     fa.add(shell([[0.084, 0.06], [0.112, -0.05], [0.114, -0.065]], A, { segs: 8, y: -S.fArm + 0.06 }));
@@ -731,15 +744,17 @@ export function buildBoss(mat) {
     // Fist closed round the grip: the grip runs along the hand's Z at y = -hand/2, the
     // fingers are four ring segments curled round it, the back of the hand a plate.
     j['hand' + side].add(fist(A, G, U, sx, S.hand));
+    j['hand' + side].add(sphere(0.084, U, { seg: 12 }));
 
     // ---------------------------------------------------------------- legs
     const th = j['thigh' + side];
     th.add((limb(S.thigh, 0.165, 0.125, U, { sz: 1.05, seg: 8 })));
+    th.add(sphere(0.168, U, { sz: 1.05, seg: 14 }));
     seam(seams, th, SEAM, 0.168, -0.04, { sz: 1.05, w: 0.05, heat: 0.9 });
-    const cuisse = plate([[-0.15, 0.0], [0.15, 0.0], [0.13, -0.42], [0, -0.52], [-0.13, -0.42]], A, { R: 0.18, thick: 0.022 });
-    cuisse.position.set(0, -0.05, 0.13);
+    const cuisse = plate([[-0.15, 0.0], [0.15, 0.0], [0.125, -0.58], [0, -0.7], [-0.125, -0.58]], A, { R: 0.182, thick: 0.022, vee: 0.3, flare: -0.07 });
+    cuisse.position.set(0, -0.05, 0.182);
     th.add(cuisse);
-    studs(th, G, [[-0.1, -0.1, 0.122], [0.1, -0.1, 0.122], [0, -0.1, 0.146], [-0.08, -0.33, 0.126], [0.08, -0.33, 0.126]]);
+    studs(th, G, [[-0.1, -0.12, 0.165], [0.1, -0.12, 0.165], [-0.08, -0.4, 0.158], [0.08, -0.4, 0.158]]);
     strap(th, mat.bossStrap || U, 0.15, -0.62, { sz: 1.05, w: 0.05, segs: 8 });
     for (let k = 0; k < 2; k++) {
       const tas = plate([[-0.16, 0.0], [0.16, 0.0], [0.15, -0.24], [0, -0.32], [-0.15, -0.24]], A, { R: 0.24, thick: 0.02, flare: 0.25 });
@@ -755,18 +770,21 @@ export function buildBoss(mat) {
     const kneeWing = plate([[-0.17, 0.04], [0.17, 0.04], [0.12, -0.06], [0, -0.02], [-0.12, -0.06]], A, { R: 0.15, thick: 0.02 });
     kneeWing.position.set(0, 0.0, 0.13);
     sh.add(kneeWing);
-    sh.add((limb(S.shin - 0.08, 0.125, 0.08, A, { y0: 0.08, seg: 8 })));
+    // Greave: V-ridged down the shin, ball at the knee.
+    sh.add(ridge(limb(S.shin - 0.03, 0.128, 0.082, A, { y0: 0.03, seg: 18 }), 0.6, 0.1, Infinity, 32));
+    sh.add(sphere(0.128, U, { seg: 14 }));
     seam(seams, sh, SEAM, 0.124, 0.045, { w: 0.06, heat: 1 });
-    const shinGuard = plate([[-0.08, 0.0], [0.08, 0.0], [0.06, -0.52], [0, -0.6], [-0.06, -0.52]], A, { R: 0.13, thick: 0.025 });
-    shinGuard.position.set(0, -0.1, 0.1);
+    const shinGuard = plate([[-0.08, 0.0], [0.08, 0.0], [0.06, -0.52], [0, -0.6], [-0.06, -0.52]], A, { R: 0.134, thick: 0.025, vee: 0.35, flare: -0.06 });
+    shinGuard.position.set(0, -0.1, 0.134);
     shinGuard.rotation.x = 0.04;
     sh.add(shinGuard);
-    studs(sh, G, [[-0.055, -0.2, 0.112], [0.055, -0.2, 0.112], [0, -0.2, 0.128], [-0.04, -0.5, 0.112], [0.04, -0.5, 0.112]]);
+    studs(sh, G, [[-0.05, -0.2, 0.135], [0.05, -0.2, 0.135], [-0.035, -0.5, 0.14], [0.035, -0.5, 0.14]]);
     strap(sh, mat.bossStrap || U, 0.105, -0.45, { w: 0.045, segs: 8 });
     sh.add(shell([[0.09, 0.02], [0.125, -0.1]], A, { segs: 8, y: -S.shin + 0.14 }));
 
     // Sabaton: overlapping lames running down to a long iron point.
     const ft = j['foot' + side];
+    ft.add(sphere(0.09, U, { seg: 12 }));
     const heel = creased(box(0.16, 0.1, 0.17, A));
     heel.position.set(0, -0.05, -0.02);
     ft.add(heel);
@@ -859,11 +877,11 @@ export function buildBoss(mat) {
   const boxes = [
     box3(j.chest, [0, 0.27, -0.01], [0.42, 0.3, 0.3]),
     box3(j.spine, [0, 0.15, -0.01], [0.27, 0.2, 0.22]),
-    box3(j.hips, [0, -0.04, -0.01], [0.34, 0.18, 0.27]),
+    box3(j.hips, [0, -0.08, 0.0], [0.36, 0.24, 0.31]),
   ];
   const caps = [];
   for (const sd of ['L', 'R']) {
-    caps.push(cap(j['thigh' + sd], [0, 0, 0], j['shin' + sd], [0, 0, 0], 0.2));
+    caps.push(cap(j['thigh' + sd], [0, 0.05, 0], j['shin' + sd], [0, 0, 0], 0.25));
     caps.push(cap(j['shin' + sd], [0, 0, 0], j['foot' + sd], [0, 0, 0], 0.16));
     caps.push(cap(j['uArm' + sd], [0, 0.08, 0], j['fArm' + sd], [0, 0, 0], 0.22));
     // The mantle itself, so the cape drapes over it.
@@ -932,15 +950,15 @@ export function buildBoss(mat) {
     tube.computeVertexNormals();
     j.chest.add(mesh(tube, mat.bossFur || mat.bossCape));
   }
-  const cape = new Cloth({ nx: NX, ny: 19, width: 1.9, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders, drag: 0.982, wind: 1.0 });
+  const cape = new Cloth({ nx: NX, ny: 19, width: 1.9, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders, drag: 0.986, wind: 1.0, billow: 11 });
   // Tabard: a crimson strip hanging from the belt in front.
   const TX = 5;
   const tabAnchors = (i, o) => {
     const t = i / (TX - 1);
-    o.set(-0.15 + t * 0.3, -0.02, 0.27 - Math.abs(t - 0.5) * 0.06);
+    o.set(-0.14 + t * 0.28, -0.02, 0.32 - Math.abs(t - 0.5) * 0.05);
     j.hips.localToWorld(o);
   };
-  const tabard = new Cloth({ nx: TX, ny: 10, width: 0.36, length: 1.12, material: mat.tabard || mat.cape, anchors: tabAnchors, colliders, drag: 0.975, wind: 0.5 });
+  const tabard = new Cloth({ nx: TX, ny: 10, width: 0.34, length: 0.98, material: mat.tabard || mat.cape, anchors: tabAnchors, colliders, drag: 0.978, wind: 0.5, billow: 3 });
   const cloth = new ClothSet([cape, tabard]);
 
   // The waist gap and the heart smoulder too.
@@ -950,5 +968,5 @@ export function buildBoss(mat) {
   seams.push({ jt: j.chest, off: new THREE.Vector3(0, 0.64, 0), r: 0.16, heat: 1.3 });
   seams.push({ jt: j.chest, off: new THREE.Vector3(0.38, 0.46, 0.05), r: 0.07, heat: 0.8 });
   seams.push({ jt: j.chest, off: new THREE.Vector3(-0.38, 0.46, 0.05), r: 0.07, heat: 0.8 });
-  return { rig, anim, cloth, sockets, eyes, seams, height: 3.5, radius: 0.85 };
+  return { rig, anim, cloth, sockets, eyes, seams, groundBlade: true, height: 3.5, radius: 0.85 };
 }

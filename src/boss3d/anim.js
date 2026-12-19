@@ -136,6 +136,15 @@ function compilePose(pose, stance, spec) {
     const d = pose[n];
     if (d) eulerQuat(d, s.q[n]);
   }
+  // bw: blade direction in body space (ignores how far the torso bends), for strikes
+  // that must stay level / straight whatever the spine does.
+  for (const side of ['R', 'L']) {
+    const arm = pose[side];
+    if (arm && arm.bw) {
+      const qc = s.q.spine.clone().multiply(s.q.chest).invert();
+      pose = { ...pose, [side]: { ...arm, b: new THREE.Vector3(...arm.bw).applyQuaternion(qc).toArray() } };
+    }
+  }
   if (pose.R) solveArm(spec, 'R', pose.R, s);
   if (pose.L) solveArm(spec, 'L', pose.L, s);
   const hip = pose.hip || [0, 0, 0];
