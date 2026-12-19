@@ -103,7 +103,11 @@ export class Player {
   _readInput(input) {
     const now = this.time;
     for (const a of ['light', 'heavy', 'roll', 'parry']) {
-      if (input.consume(a)) this.buffer = { a, t: now };
+      if (input.consume(a)) {
+        // After a successful parry, ignore parry input completely until cooldown finishes.
+        if (a === 'parry' && now < this.parryReadyAt) continue;
+        this.buffer = { a, t: now };
+      }
     }
   }
 
@@ -635,6 +639,7 @@ export class Player {
     const facing = Math.cos(angDiff(this.yaw, toSrc)) > -0.1;
     if (hit.parry && facing && this.state === 'parry' && this.t <= this.parryWin) {
       this.parryReadyAt = this.time + PLAYER_CFG.parryCooldown;
+      if (this.buffer && this.buffer.a === 'parry') this.buffer = null;
       this._set('deflect', 'Deflect', { fade: 0.03 });
       this.counterUntil = this.time + 0.7;
       this._faceBoss(Math.PI);

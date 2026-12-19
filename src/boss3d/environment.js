@@ -57,6 +57,7 @@ function skyMaterial() {
       uMoonCol: { value: new THREE.Color(1.6, 1.7, 1.9) },
       uRed: { value: 0 },
       uTime: { value: 0 },
+      uBolt: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -66,9 +67,22 @@ function skyMaterial() {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uMoonDir; uniform vec3 uMoonCol;
-      uniform float uRed; uniform float uTime;
+      uniform float uRed; uniform float uTime; uniform float uBolt;
       varying vec3 vDir;
       float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453);
+        float b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5453);
+        float c = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5453);
+        float d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5453);
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float s = 0.0; float a = 0.5;
+        for (int i = 0; i < 4; i++) { s += a * vnoise(p); p *= 2.02; a *= 0.5; }
+        return s;
+      }
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -1.0, 1.0);
@@ -77,15 +91,27 @@ function skyMaterial() {
         // Moon: hard disc, soft halo, faint mottling.
         float md = dot(d, uMoonDir);
         float disc = smoothstep(0.99965, 0.99985, md);
-        float halo = pow(max(md, 0.0), 180.0) * 0.5 + pow(max(md, 0.0), 12.0) * 0.06;
+        float halo = pow(max(md, 0.0), 180.0) * 0.5 + pow(max(md, 0.0), 12.0) * 0.08;
         float mott = 0.85 + 0.15 * hash(floor(d * 900.0));
-        vec3 moon = uMoonCol * (disc * 2.6 * mott + halo);
-        moon = mix(moon, moon * vec3(1.6, 0.35, 0.25), uRed);
+        vec3 moon = uMoonCol * (disc * 2.8 * mott + halo);
+        moon = mix(moon, moon * vec3(1.85, 0.3, 0.22), uRed);
         col += moon;
+        // Drifting storm clouds catching moonlight or blood-red glow.
+        if (h > -0.05) {
+          vec2 cuv = d.xz / (h + 0.24) * 0.9;
+          float c1 = fbm(cuv + vec2(uTime * 0.025, uTime * 0.014));
+          float c2 = fbm(cuv * 1.9 - vec2(uTime * 0.018, -uTime * 0.012) + c1 * 0.8);
+          float cl = smoothstep(0.42, 0.85, c2) * smoothstep(-0.05, 0.25, h) * (1.0 - smoothstep(0.75, 1.0, h) * 0.45);
+          vec3 cloudCol = mix(vec3(0.07, 0.10, 0.14), vec3(0.24, 0.04, 0.04), uRed);
+          vec3 cloudRim = mix(vec3(0.22, 0.28, 0.38), vec3(0.75, 0.12, 0.08), uRed);
+          col = mix(col, cloudCol + cloudRim * pow(max(md, 0.0), 6.0), cl * 0.72);
+          // Occasional distant lightning flash inside the clouds.
+          col += mix(vec3(0.55, 0.7, 1.0), vec3(1.2, 0.22, 0.14), uRed) * uBolt * cl * 0.75;
+        }
         // Sparse stars, high up only.
         float s = hash(floor(d * 420.0));
         col += vec3(0.6, 0.65, 0.8) * step(0.9975, s) * smoothstep(0.15, 0.6, h) * (0.4 + 0.6 * sin(uTime * 2.0 + s * 90.0));
-        col = mix(col, col * vec3(1.5, 0.45, 0.4) + vec3(0.025, 0.0, 0.0), uRed * 0.85);
+        col = mix(col, col * vec3(1.5, 0.45, 0.4) + vec3(0.03, 0.0, 0.0), uRed * 0.85);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -475,18 +501,51 @@ export function buildEnvironment(scene, renderer, opts) {
   }
 
   // --- floating embers + ash
-  const embers = makeParticles(q === 'high' ? 420 : 220, {
-    seed: 7, radius: 22, height: 14, rise: 0.55, size: 46, tex: dot,
-    color: new THREE.Color(3.0, 0.9, 0.25), color2: new THREE.Color(2.0, 0.35, 0.1), additive: true,
+  const embers = makeParticles(q === 'high' ? 620 : 320, {
+    seed: 7, radius: 22, height: 15, rise: 0.78, size: 54, tex: dot,
+    color: new THREE.Color(3.2, 0.95, 0.25), color2: new THREE.Color(2.2, 0.3, 0.1), additive: true,
   });
   scene.add(embers);
   env.embers = embers;
-  const ash = makeParticles(q === 'high' ? 360 : 180, {
-    seed: 8, radius: 20, height: 12, rise: -0.25, size: 40, tex: dot,
-    color: new THREE.Color(0.32, 0.33, 0.36), color2: new THREE.Color(0.18, 0.18, 0.2), additive: false, alpha: 0.55,
+  const ash = makeParticles(q === 'high' ? 480 : 240, {
+    seed: 8, radius: 20, height: 13, rise: -0.32, size: 46, tex: dot,
+    color: new THREE.Color(0.38, 0.38, 0.42), color2: new THREE.Color(0.2, 0.19, 0.22), additive: false, alpha: 0.62,
   });
   scene.add(ash);
   env.ash = ash;
+
+  // --- subtle vertical atmospheric shafts ringing the arena
+  const shaftGeo = new THREE.CylinderGeometry(1.1, 2.2, 22, 16, 1, true);
+  const shaftMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uColor: { value: new THREE.Color(0x4c6890) }, uAlpha: { value: 0.09 }, uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main() {
+        vUv = uv;
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - w.xyz);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uAlpha; uniform float uTime;
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main() {
+        float fres = pow(1.0 - abs(dot(vN, vV)), 1.6);
+        float vert = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+        float pulse = 0.78 + 0.22 * sin(uTime * 1.1 + vUv.x * 12.56);
+        gl_FragColor = vec4(uColor * vert * (1.0 - fres * 0.5) * uAlpha * pulse, 1.0);
+      }`,
+  });
+  env.shaftMat = shaftMat;
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    const sh = new THREE.Mesh(shaftGeo, shaftMat);
+    sh.position.set(Math.cos(a) * 18.5, 10.5, Math.sin(a) * 18.5);
+    sh.renderOrder = 2;
+    scene.add(sh);
+  }
 
   // --- mist planes around and below the rim
   const mistColor = new THREE.Color(0x2a3440);
@@ -536,6 +595,15 @@ export function buildEnvironment(scene, renderer, opts) {
     lerpC(env.lights.back.color, P.back);
     sky.material.uniforms.uRed.value = k;
     sky.material.uniforms.uTime.value = time;
+    // Rare distant sky lightning (more frequent in phase 2).
+    if ((env._bolt || 0) <= 0.01 && Math.random() < dt * (0.08 + k * 0.28)) env._bolt = 0.9;
+    env._bolt = Math.max(0, (env._bolt || 0) - dt * 3.8);
+    sky.material.uniforms.uBolt.value = env._bolt;
+    if (env.shaftMat) {
+      env.shaftMat.uniforms.uTime.value = time;
+      env.shaftMat.uniforms.uAlpha.value = 0.09 + k * 0.06 + env.flare * 0.08;
+      env.shaftMat.uniforms.uColor.value.setRGB(0.3 + k * 0.65, 0.4 - k * 0.28, 0.56 - k * 0.46);
+    }
     for (const m of mist) {
       m.material.uniforms.uTime.value = time;
       lerpC(m.material.uniforms.uColor.value, P.mist);

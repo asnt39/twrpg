@@ -396,8 +396,10 @@ async function boot(opts) {
     },
 
     onPhaseTwo() {
-      // Short roar + blade ignition + redder lighting + 2-line subtitle sequence.
-      post.split = 0.008;
+      // Full heal + short roar + blade ignition + redder lighting + 2-line subtitle sequence.
+      post.split = 0.01;
+      env.flare = 1.8;
+      fx.flashLight(boss.chest(_a), 0xff2810, 32, 0.7);
       sub.playSeq(PHASE2_SUBS, 1.75);
     },
 
@@ -523,6 +525,7 @@ async function boot(opts) {
     mode = 'dead';
     modeT = 0;
     game.fighting = false;
+    game._heroDissolved = false;
     sub.clear();
     sub.show('쉽노ㅋㅋ', 999, { force: true });
     stats.deaths++;
@@ -793,6 +796,20 @@ async function boot(opts) {
       }
     } else if (mode === 'dead') {
       if (cam.script && time.real > cineUntil) cam.script = null;
+      // After hitting the stones, dissolve the fallen hero into golden-white light.
+      if (modeT > 0.72 && modeT < 2.25 && heroActor.rig) {
+        const j = heroActor.rig.j;
+        const pts = [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
+        fx.dissolveLight(pts, Math.max(1, Math.round((quality === 'high' ? 85 : 50) * rdt * (modeT > 1.25 ? 2 : 1))));
+      }
+      if (modeT >= 1.55 && !game._heroDissolved) {
+        game._heroDissolved = true;
+        const p = player.chest(_a);
+        p.y = 0.35;
+        fx.dissolveLight([p, _b.copy(p).setX(p.x + 0.3), _c.copy(p).setZ(p.z + 0.3)], quality === 'high' ? 120 : 70);
+        fx.flash(p, 2.0, new THREE.Color(2.4, 2.1, 1.4), 0.32);
+        fx.flashLight(p, 0xffe4b0, 18, 0.55);
+      }
       post.desat = Math.min(0.55, post.desat + rdt * 0.5);
       const a = modeT < 1.0 ? 0 : Math.min(1, (modeT - 1.0) / 0.8);
       banner = { text: '사망', sub: modeT > 1.8 ? (coarse ? '화면을 눌러 다시 도전' : '아무 키나 눌러 다시 도전') : '', color: '#8e1b14', alpha: a, grow: Math.min(1, modeT / 6) * 0.05 };
@@ -810,20 +827,11 @@ async function boot(opts) {
         modeT = 0;
       }
     } else if (mode === 'victory') {
-      // Ash peels off him while he falls.
-      if (modeT > 1.2 && modeT < 7.5 && bossActor.rig) {
+      // Soft dying ash rises off the kneeling king; his body and lowered sword remain.
+      if (modeT > 1.2 && modeT < 5.2 && bossActor.rig) {
         const j = bossActor.rig.j;
-        const pts = [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
-        fx.ashFrom(pts, Math.round((quality === 'high' ? 70 : 40) * rdt * (modeT > 4 ? 2 : 1)));
-      }
-      if (modeT > 5.6 && bossActor.root.visible) {
-        const p = boss.chest(_a);
-        p.y = 1.2;
-        fx.ashFrom([p, _b.copy(p).setY(0.4), _c.copy(p).setY(2)], quality === 'high' ? 160 : 90);
-        fx.flashLight(p, 0xff6a2a, 25, 0.8);
-        bossActor.root.visible = false;
-        if (bossActor.cloth) bossActor.cloth.mesh.visible = false;
-        fx.bossTrail.clear();
+        const pts = [j.chest, j.head, j.hips].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
+        fx.ashFrom(pts, Math.max(0, Math.round((quality === 'high' ? 28 : 16) * rdt)));
       }
       // Just the word, held: no result card for now (Act 4 isn't built yet). The hook still fires
       // so the 2D game can pick the run up later.
@@ -834,8 +842,6 @@ async function boot(opts) {
       if (modeT > 3) fireHook();
       if (canRetry && input.consume('any') && !opts.onGenreMismatch) {
         hooked = false;
-        bossActor.root.visible = true;
-        if (bossActor.cloth) bossActor.cloth.mesh.visible = true;
         mode = 'fadeout';
         modeT = 0;
       } else if (!canRetry) input.clearEdges();
@@ -859,6 +865,8 @@ async function boot(opts) {
       // Hold him kneeling; cloth and idle sway still breathe.
       bossActor.setTime(0);
       player.actor.root.visible = false;
+    } else if (mode === 'dead') {
+      player.actor.root.visible = !game._heroDissolved;
     } else if (mode !== 'view') player.actor.root.visible = true;
     if (heroActor.cloth) heroActor.cloth.mesh.visible = player.actor.root.visible;
 
@@ -866,7 +874,11 @@ async function boot(opts) {
     scene.updateMatrixWorld();
     if (simDt > 0) {
       fx.heroTrail.sample(heroActor.sockets.base.getWorldPosition(_a), heroActor.sockets.tip.getWorldPosition(_b));
-      fx.bossTrail.sample(bossActor.sockets.base.getWorldPosition(_a), bossActor.sockets.tip.getWorldPosition(_b));
+      const bBase = bossActor.sockets.base.getWorldPosition(_a);
+      const bTip = bossActor.sockets.tip.getWorldPosition(_b);
+      fx.bossTrail.sample(bBase, bTip);
+      fx.bossTrailDark.sample(bBase, bTip);
+      if (fx.bossTrail.emitting) fx.bossSwingSparks(bBase, bTip, boss.phase === 2);
     }
     // The demon king's joints smoulder (more in phase 2) and the seams flicker.
     if (bossActor.root.visible && bossActor.seams.length && mode !== 'victory' && simDt > 0) {
