@@ -6,7 +6,7 @@
 //       -> dead (retry) | victory -> ERR_GENRE_MISMATCH hook.
 
 import * as THREE from 'three';
-import { setMaxAnisotropy, metalSet, clothSet, bladeRuneTex } from './textures.js';
+import { setMaxAnisotropy, metalSet, mailSet, clothSet, bladeRuneTex } from './textures.js';
 import { makeMaterials } from './characters.js';
 import { loadActor } from './models.js';
 import { buildEnvironment } from './environment.js';
@@ -102,7 +102,8 @@ async function boot(opts) {
   await say('돌바닥에 이끼를 심는 중');
   const tex = {
     metal: metalSet(quality === 'high' ? 512 : 256),
-    plate: metalSet(quality === 'high' ? 512 : 256, { dent: 0.025, cells: 5, rough: 0.26, scratches: 900 }),
+    forged: metalSet(quality === 'high' ? 512 : 256, { dent: 0.12, cells: 34, rough: 0.3, scratches: 700 }),
+    mail: mailSet(quality === 'high' ? 256 : 128, 24),
     clothHero: clothSet(quality === 'high' ? 512 : 256, 0.18, 81),
     clothBoss: clothSet(quality === 'high' ? 512 : 256, 0.3, 133),
     bladeRunes: bladeRuneTex(),
@@ -360,6 +361,8 @@ async function boot(opts) {
     heroActor.resetCloth();
     bossActor.resetCloth();
   }
+
+  const seamPts = [];
 
   function setEyes(k) {
     mat.eye.color.copy(eyeBase).multiplyScalar(k);
@@ -758,6 +761,25 @@ async function boot(opts) {
     if (simDt > 0) {
       fx.heroTrail.sample(heroActor.sockets.base.getWorldPosition(_a), heroActor.sockets.tip.getWorldPosition(_b));
       fx.bossTrail.sample(bossActor.sockets.base.getWorldPosition(_a), bossActor.sockets.tip.getWorldPosition(_b));
+    }
+    // The demon king's joints smoulder (more in phase 2) and the seams flicker.
+    if (bossActor.root.visible && bossActor.seams.length && mode !== 'victory' && simDt > 0) {
+      const p2 = boss.phase === 2 ? 1 : 0;
+      const rate = (quality === 'high' ? 10 : 6) * (1 + p2 * 0.8);
+      for (let i = 0; i < bossActor.seams.length; i++) {
+        const s = bossActor.seams[i];
+        const w = seamPts[i] || (seamPts[i] = { p: new THREE.Vector3(), r: s.r, heat: s.heat });
+        w.p.copy(s.off).applyMatrix4(s.jt.matrixWorld);
+      }
+      seamPts.length = bossActor.seams.length;
+      fx.smoulder(seamPts, rate, simDt);
+    }
+    if (mat.emberSeam) {
+      const t = time.real;
+      const fl = 0.78 + 0.12 * Math.sin(t * 7.3) + 0.08 * Math.sin(t * 13.1 + 1.7) + 0.06 * Math.sin(t * 2.1);
+      const k = fl * (boss.phase === 2 ? 1.35 : 1);
+      mat.emberSeam.color.setRGB(2.6 * k, 0.62 * k, 0.16 * k);
+      if (mat.emberCore) mat.emberCore.emissiveIntensity = 0.45 * (0.85 + 0.3 * (fl - 0.78)) * (boss.phase === 2 ? 1.4 : 1);
     }
     fx.update(simDt);
     env.update(simDt, time.real);

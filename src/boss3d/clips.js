@@ -280,9 +280,9 @@ export const HERO_CLIPS = {
 // Long legs and a short, V-shaped torso: height comes from the legs, mass from the
 // shoulders.
 export const BOSS_SPEC = {
-  hipH: 1.72, hipW: 0.19, spine: 0.3, chest: 0.56, neck: 0.14, head: 0.34,
+  hipH: 1.82, hipW: 0.19, spine: 0.33, chest: 0.56, neck: 0.15, head: 0.33,
   shoulderW: 0.5, shoulderY: 0.44, shoulderZ: -0.02, uArm: 0.6, fArm: 0.56, hand: 0.16,
-  thigh: 0.85, shin: 0.8, ankle: 0.1,
+  thigh: 0.9, shin: 0.85, ankle: 0.1,
 };
 
 const B_STANCE = { footL: [0.3, 0, 0.22], footR: [-0.28, 0, -0.26] };
@@ -294,8 +294,11 @@ const B_IDLE = {
   chest: [8, 6, 0],
   neck: [6, -6, 0],
   head: [8, -6, 0],
-  R: { h: [0.02, -0.78, 0.36], b: [-0.3, -0.5, 0.82], pole: [-0.6, -0.3, -0.7] },
-  L: { h: [0.12, -0.82, 0.12], pole: [0.6, -0.3, -0.7] },
+  // Sword arm hangs nearly straight, the wrist only tipped the way a real wrist tips
+  // under weight (~40 deg), so the blade runs down and forward and the point rests on
+  // the floor. Grip perpendicular-ish to the forearm, like a fist actually holds it.
+  R: { h: [-0.1, -1.08, 0.02], b: [-0.2, -0.6, 0.77], pole: [-0.5, -0.2, -0.85] },
+  L: { h: [0.1, -1.0, 0.08], pole: [0.6, -0.3, -0.7] },
 };
 
 const B_RAISED = (o = {}) => P(B_IDLE, {
@@ -329,7 +332,7 @@ export const BOSS_GAIT = {
 export const BOSS_CLIPS = {
   Idle: { loop: true, dur: 3.2, legs: 'loco', keys: [
     { t: 0, p: B_IDLE },
-    { t: 1.6, p: P(B_IDLE, { chest: [10, 5, 0], R: { h: [0.03, -0.76, 0.37], b: [-0.3, -0.52, 0.8], pole: [-0.6, -0.3, -0.7] } }) },
+    { t: 1.6, p: P(B_IDLE, { chest: [10, 5, 0], R: { h: [-0.1, -1.07, 0.04], b: [-0.2, -0.58, 0.79], pole: [-0.5, -0.2, -0.85] } }) },
   ] },
 
   // 1) three-hit chain: delayed overhead slam -> wide sweep -> spin
