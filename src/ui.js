@@ -86,8 +86,6 @@ export const UI_LAYOUT = {
   ],
   endingAct3Btn: { x: 24, y: 150, w: 158, h: 20 },
   endingReplayBtn: { x: 194, y: 150, w: 102, h: 20 },
-  // Temporary shortcut on the title screen straight into the Act 3 boss fight.
-  titleBossBtn: { x: 88, y: 147, w: 144, h: 17 },
 };
 
 // ---------------------------------------------------------------- title
@@ -200,14 +198,11 @@ export function renderTitleScreen(ctx, state) {
     drawPixelText(ctx, slot.label[0], x + slotW / 2, sy + slotW + 2, PALETTE.SLATE, 'center', 9, false);
   }
 
-  // Blinking start prompt, temporary Act 3 shortcut, then the small grey hint.
+  // Blinking start prompt, then the small grey hint.
   if (Math.floor(state.elapsed * 2.2) % 3 !== 2) {
-    drawPixelText(ctx, '▶ 게임 시작', VIEW_W / 2, 132, PALETTE.WHITE, 'center', 9);
+    drawPixelText(ctx, '▶ 게임 시작', VIEW_W / 2, 147, PALETTE.WHITE, 'center', 9);
   }
-  const tb = UI_LAYOUT.titleBossBtn;
-  drawPixelBox(ctx, tb.x, tb.y, tb.w, tb.h, PALETTE.CRIMSON, PALETTE.VOID, PALETTE.GOLD);
-  drawPixelText(ctx, state.act3Preparing ? '마왕 소환 준비 중...' : '▶ 마왕 전투 바로가기', tb.x + tb.w / 2, tb.y + 4, PALETTE.WHITE, 'center', 9);
-  drawPixelText(ctx, state.act3Preparing ? '잠시만 기다려 줘' : 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 168, state.act3Preparing ? PALETTE.GOLD : PALETTE.SLATE, 'center', 9, false);
+  drawPixelText(ctx, 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 162, PALETTE.SLATE, 'center', 9, false);
 }
 
 // Phones held upright: a pixel phone tipping onto its side, and the ask.

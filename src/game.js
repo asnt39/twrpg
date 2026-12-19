@@ -722,9 +722,8 @@ export class Game {
 
     if (this.fade) this.updateFade(dt);
 
-    // Title screen: any button starts (ignored while preparing the Act 3 shortcut).
+    // Title screen: any button starts
     if (s.scene === 'title') {
-      if (s.act3Preparing) return;
       const jp = input.justPressed;
       if (jp.action || jp.inventory || jp.cancel) this.startPlay();
       return;

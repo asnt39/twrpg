@@ -59,8 +59,9 @@ let viewportRect = { x: 0, y: 0, w: VIEW_W, h: VIEW_H, scale: 1 };
 
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
-  const cssW = window.innerWidth;
-  const cssH = window.innerHeight;
+  const forcedLand = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) && window.innerHeight > window.innerWidth;
+  const cssW = forcedLand ? window.innerHeight : window.innerWidth;
+  const cssH = forcedLand ? window.innerWidth : window.innerHeight;
   displayCanvas.width = Math.max(VIEW_W, Math.floor(cssW * dpr));
   displayCanvas.height = Math.max(VIEW_H, Math.floor(cssH * dpr));
 
@@ -113,14 +114,7 @@ function handleViewportTaps() {
   const s = game.state;
   for (const tap of taps) {
     if (s.scene === 'title') {
-      if (s.act3Preparing) continue;
-      const tb = UI_LAYOUT.titleBossBtn;
-      if (rectOverlaps(tap.x, tap.y, 1, 1, tb.x - 4, tb.y - 3, tb.w + 8, tb.h + 6)) {
-        audio.playUiOpen();
-        game.startAct3Break('title');
-      } else {
-        game.startPlay();
-      }
+      game.startPlay();
       continue;
     }
     if (s.scene === 'intro') {

@@ -64,12 +64,9 @@ export class InputManager {
 
   updateViewportAndPadLayout(canvasW, canvasH, viewportRect) {
     this.viewportRect = viewportRect;
-    // Phones and tablets play in landscape only: held upright, the game
-    // pauses behind a "rotate" screen and no controls are drawn.
-    const portrait = canvasW < canvasH;
-    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    this.needsRotate = portrait && (coarse || this.touchDetected);
-    this.showTouchPad = this.touchDetected && !this.needsRotate;
+    // Never block behind a rotate prompt: portrait touch screens are force-rotated to landscape.
+    this.needsRotate = false;
+    this.showTouchPad = this.touchDetected;
 
     if (!this.showTouchPad) {
       this.padLayout = null;
@@ -80,7 +77,7 @@ export class InputManager {
     const inLetterbox = bottomSpace >= Math.floor(canvasH * 0.24);
 
     // Read CSS safe-area-inset-bottom (in CSS px) and convert to physical canvas px
-    const dpr = canvasH / Math.max(1, window.innerHeight);
+    const dpr = canvasH / Math.max(1, this._isForcedLandscape() ? window.innerWidth : window.innerHeight);
     let safeInsetCss = 0;
     try {
       const raw = getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom');
@@ -133,7 +130,15 @@ export class InputManager {
     };
   }
 
+  _isForcedLandscape() {
+    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    return coarse && window.innerHeight > window.innerWidth;
+  }
+
   _triggerFirstGesture() {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
     if (this.onFirstGesture) this.onFirstGesture();
   }
 
@@ -205,6 +210,15 @@ export class InputManager {
   }
 
   _clientToCanvas(clientX, clientY) {
+    if (this._isForcedLandscape()) {
+      // Element is rotated 90deg clockwise with top-left at (innerWidth, 0).
+      const u = clientY;
+      const v = window.innerWidth - clientX;
+      return {
+        x: u * (this.canvas.width / Math.max(1, window.innerHeight)),
+        y: v * (this.canvas.height / Math.max(1, window.innerWidth)),
+      };
+    }
     const rect = this.canvas.getBoundingClientRect();
     const sx = this.canvas.width / Math.max(1, rect.width);
     const sy = this.canvas.height / Math.max(1, rect.height);
