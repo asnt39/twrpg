@@ -63,6 +63,9 @@ export const SLIME_CELLS = Object.freeze({
   hurt: [128, 0],
   dead: [128, 96],
 });
+// Sheet rows by facing. Row 3 (up) has no hurt cell: its col 4 is the
+// melted "dead" cut, so a hurt slime facing up borrows the front row.
+export const SLIME_ROWS = Object.freeze({ down: 0, left: 1, right: 2, up: 3 });
 
 // Hero 5x4 walk sheet: row 0=down, 1=left, 2=right, 3=up; col 0=idle, 1..4=walk loop
 export const HERO_ROW_MAP = Object.freeze({
@@ -1649,13 +1652,17 @@ class AssetStore {
   // Front-view battle slime. `frame`: idle | squash | jump | attack | hurt | dead.
   // Every cell's feet sit on row 30 of its 32x32 box, so (x, y) is the cell's
   // top-left and `size` a multiple of 32 keeps the pixels square.
-  drawSlime(ctx, frame, x, y, size = 32) {
+  drawSlime(ctx, frame, x, y, size = 32, dir = 'down') {
     ctx.imageSmoothingEnabled = false;
     const dx = Math.round(x);
     const dy = Math.round(y);
     const sheet = this.sheets.slime;
     if (sheet) {
-      const [sx, sy] = SLIME_CELLS[frame] || SLIME_CELLS.idle;
+      let [sx, sy] = SLIME_CELLS[frame] || SLIME_CELLS.idle;
+      if (frame !== 'dead') {
+        const row = SLIME_ROWS[dir] ?? 0;
+        if (!(frame === 'hurt' && row === 3)) sy = row * 32;
+      }
       ctx.drawImage(sheet, sx, sy, 32, 32, dx, dy, size, size);
       return;
     }

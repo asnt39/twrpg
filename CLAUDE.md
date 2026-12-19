@@ -14,10 +14,11 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 ## Architecture
 - `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
 - `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing, fade overlay
-- `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules, projectiles, Act 2 hazards (falling rocks, spikes, noise → sleeping guard), demon king → ending
+- `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules, projectiles, Act 2 hazards (slime fight wiring, falling rocks, spikes, noise → sleeping guard), demon king → ending
+- `src/slimes.js` — Field slime AI (hop/chase, wind-up, lunge, hurt, panic, stun, dead), arena-bounded movement
 - `src/render.js` — World rendering for the current area (tiles, static dither shadows, path/cliff edges, y-sorted trees/props/actors, rocks, effects)
 - `src/decor.js` — Purely visual ground decoration (tufts, weeds, flowers, pebbles); deterministic hash placement, nothing collides, scratched grass drops its decor
-- `src/areas.js` — Area data: village `32x24`, two house interiors `12x8`, castle `20x28`; props, doors, hazard zones
+- `src/areas.js` — Area data: village `32x24`, two house interiors `12x8`, castle `20x49`; props, doors, hazard zones (slime `battleZone`, `rockZone`, spikes)
 - `src/map.js` — Layout chars → tiles, per-area tile map, collision helpers (`collidesWorld`, `npcBody`)
 - `src/npcs.js` — NPC roster (per area), state-reactive dialogue, guard wake lines, demon king outfit verdict, shared wander movement
 - `src/ui.js` — Canvas-drawn Title, HUD, area banner, Dialogue, Inventory, dither fade, Glitch transition, ending JSON terminal

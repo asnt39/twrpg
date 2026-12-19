@@ -249,9 +249,9 @@ export const AREAS = Object.freeze({
       'XXXXXXccccccccXXXXXX', // 37
       'XXXXXXccccccccXXXXXX', // 38
       'XXXXXcJccccccJcXXXXX', // 39  signs
-      'XXXXXXXccccccXXXXXXX', // 40  slime corridor 40..42: battle trigger
-      'XXXXXXXLccccLXXXXXXX', // 41
-      'XXXXXXXccccccXXXXXXX', // 42
+      'XXXXXXccccccccXXXXXX', // 40  slime room 40..42: three slimes wait here
+      'XXXXXLccccccccLXXXXX', // 41  torches
+      'XXXXXXccccccccXXXXXX', // 42
       'XXXXXccccccccccXXXXX', // 43
       'XXXXXccccccccccXXXXX', // 44
       'XXXXXccccccccccXXXXX', // 45  arrival
@@ -283,13 +283,18 @@ export const AREAS = Object.freeze({
       },
     ],
     doors: [],
-    // Front-view slime fight: stepping into this strip starts it once.
+    // Slime fight on the map. Walking into the room wakes them once, and
+    // iron bars keep the north exit shut until all three are gone.
     battleZone: {
-      x: 7 * TILE_SIZE,
-      y: 40 * TILE_SIZE,
-      w: 6 * TILE_SIZE,
-      h: 2 * TILE_SIZE + 8,
-      returnSpawn: tileSpawn(9, 40, 'up'),
+      trigger: { x: 6 * TILE_SIZE, y: 40 * TILE_SIZE, w: 8 * TILE_SIZE, h: 3 * TILE_SIZE - 4 },
+      // Slimes never leave this box (feet coordinates).
+      arena: { x: 6 * TILE_SIZE, y: 40 * TILE_SIZE + 8, w: 8 * TILE_SIZE, h: 3 * TILE_SIZE + 20 },
+      seal: { row: 39, fromX: 7, toX: 12 }, // bars between the two signs
+      spawns: [
+        { x: 7 * TILE_SIZE + 12, y: 40 * TILE_SIZE + 14 },
+        { x: 10 * TILE_SIZE, y: 40 * TILE_SIZE + 10 },
+        { x: 12 * TILE_SIZE + 4, y: 40 * TILE_SIZE + 14 },
+      ],
     },
     rockZone: {
       x: 6 * TILE_SIZE,

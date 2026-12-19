@@ -14,15 +14,26 @@
   - head: helmet (blocks falling rocks, "깡!")
   - weapon: no damage, just a huge clang that carries ~120px
   - boots: clanky steps, 10% slower, protects from spikes
-- **Act 2 — 마왕성 1층** (`20x28`), reached through the portal glitch. Equipment, inventory and flags carry over
-  because it is the same state object.
-  1. Falling-rock hall: rocks are aimed where you will be if you keep walking (shadow + grit warning, ~0.8s).
-     Anything on the head blocks them (pot clang / pig "꿀!" / sword splits the rock). Bare-headed → bonk,
-     fade back to the hall entrance, hint toast.
+- **Act 2 — 마왕성 1층** (`20x49`), reached through the portal glitch. Equipment, inventory and flags carry over
+  because it is the same state object. Order from the arrival room (return portal → village) upward:
+  0. Slime room (`src/slimes.js`, sheet `assets/enemies/`): real-time field fight, triggered once by walking in
+     (white strobe + name card, world frozen 0.75s). Hero 10 HP (HUD bar, castle only), slime 2 HP, 1 damage
+     each way. Slimes hop toward you, tremble (wind-up), lunge. Hit = white flash + jitter; death = melted frame
+     then ordered-dither dissolve. Iron bars seal the north exit until all three are dead (`isSealTile`).
+     Weapon rules: sword 1; dentures 1 + slime panics and flees; beehive 1 + bees; pig shot 1 + 50% "꿀꿀" freeze;
+     pot 0 dmg but stuns everything within 44px; haybale 0 dmg, big shove. Head pot + standing still = guard
+     (0 dmg, "깡"). Haybale boots halve damage (0.5). Pig boots +40% speed during the fight.
+     HP 0 → fade back to the arrival room, HP refilled, slimes reset. Leaving mid-fight also resets.
+     `flags.slimeBattleDone` stops it retriggering (runtime only, not in `getExportableGameState`).
+  1. Falling-rock hall (7 rows): every 0.22s a volley of 4 rocks (one led, one near you, two random), 0.5s fall.
+     Bare-headed is effectively impassable (bot runs: 0/20); anything on the head blocks them. Bare-headed →
+     bonk, fade back to the slime room, hint toast.
   2. Sleeping skeleton guard blocking a one-tile doorway. Sword pokes don't wake him; **noise** does
      (`Game.makeNoise`): pot bang, pot/sword/pig boots footsteps, or a thrown pig bouncing nearby. He reacts to
      what woke him, then runs off next to the throne.
-  3. Spike floor: any boots item gets you across (per-item line); bare feet → bonk back to the edge.
+  3. Spike floor, 7 rows (was 2): any boots item gets you across (per-item line); bare feet → bonk back to the
+     edge. Respawn invulnerability is 0.3s now, so it can't be used to coast across.
+  3b. Long torch-lit hall (12 rows, 4 pillars) up to the throne room.
   4. Demon king critiques each slot, counts rule breaks (`countRuleBreaks`), then the ending terminal shows the
      carried-over state (`act2Cleared`, `ruleBreaks`, `rockBlockedBy`, `guardWokenBy`, `spikesCrossedWith`, ...).
 - Flying pigs now bounce off NPCs too (each villager has a reaction line).

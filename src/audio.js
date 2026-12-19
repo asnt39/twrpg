@@ -249,6 +249,60 @@ class RetroAudio {
     this._tone('triangle', 980, 340, 0.05, 0.09, 0.03);
   }
 
+  // Encounter sting: quick rising arpeggio, the "monsters!" jingle
+  playEncounter() {
+    const notes = [330, 440, 554, 659, 880];
+    notes.forEach((f, i) => this._tone('square', f, f, 0.07, 0.09, i * 0.055));
+    this._noise(0.18, 1800, 'bandpass', 0.06, 0.02);
+  }
+
+  // Slime landing from a hop: soft wet blip
+  playSlimeHop() {
+    this._tone('triangle', 180, 120, 0.06, 0.05);
+  }
+
+  // Slime winding up: wobbling warble
+  playSlimeWindup() {
+    this._tone('square', 200, 320, 0.08, 0.05);
+    this._tone('square', 230, 360, 0.08, 0.05, 0.12);
+  }
+
+  playSlimeLunge() {
+    this._tone('sawtooth', 420, 160, 0.1, 0.07);
+  }
+
+  // Jelly taking a hit: squelch
+  playSlimeHit() {
+    this._tone('square', 520, 140, 0.08, 0.11);
+    this._noise(0.06, 900, 'lowpass', 0.1, 0.01);
+  }
+
+  // Jelly melting: falling gurgle
+  playSlimeDie() {
+    this._tone('triangle', 400, 60, 0.32, 0.12);
+    this._tone('square', 300, 90, 0.18, 0.05, 0.06);
+    this._noise(0.2, 600, 'lowpass', 0.08, 0.05);
+  }
+
+  // Player hit by a slime
+  playHurt() {
+    this._tone('square', 280, 110, 0.12, 0.12);
+    this._noise(0.05, 1400, 'bandpass', 0.08);
+  }
+
+  // Knocked out: descending three-note fall
+  playKnockout() {
+    this._tone('square', 392, 392, 0.12, 0.1);
+    this._tone('square', 311, 311, 0.12, 0.1, 0.14);
+    this._tone('square', 196, 150, 0.3, 0.11, 0.28);
+  }
+
+  // Corridor cleared: short fanfare
+  playVictory() {
+    const notes = [523, 659, 784, 1047];
+    notes.forEach((f, i) => this._tone('square', f, f, i === 3 ? 0.22 : 0.08, 0.09, i * 0.09));
+  }
+
   // Angry beehive swarm buzz ("윙윙!")
   playBeeBuzz() {
     this._tone('sawtooth', 240, 290, 0.09, 0.09, 0);

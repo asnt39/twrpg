@@ -4,6 +4,7 @@ import { TILE_SIZE } from './map.js';
 import { getNpcDef } from './npcs.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { drawDecor } from './decor.js';
+import { DEAD_HOLD_TIME, DEAD_FADE } from './slimes.js';
 
 // World rendering for the current area: tiles, y-sorted props and actors,
 // then effects. Reads game state only; never mutates it.
@@ -97,6 +98,7 @@ export function renderWorld(game, ctx, drawPixelText) {
 
   if (area.portal) drawPortal(ctx, s, area.portal);
   if (area.gate) drawGate(ctx, s, area.gate);
+  if (area.battleZone && !s.flags.slimeBattleDone) drawSlimeBars(ctx, area.battleZone.seal);
 
   for (const r of s.rocks) drawRockShadow(ctx, s, r);
 
@@ -125,6 +127,9 @@ export function renderWorld(game, ctx, drawPixelText) {
   }
   if (area.pasture && s.fieldPig.present) {
     layers.push({ baseY: s.fieldPig.y + 16, draw: () => drawFieldPig(ctx, s.fieldPig) });
+  }
+  for (const sl of s.slimes) {
+    layers.push({ baseY: sl.y, draw: () => drawSlimeActor(ctx, s, sl, shadow) });
   }
   layers.push({ baseY: s.player.y + 16, draw: () => drawPlayer(ctx, s, shadow) });
   layers.sort((a, b) => a.baseY - b.baseY);
@@ -900,6 +905,97 @@ function drawDentureBiteEffect(ctx, x, y, dir, progress) {
   ctx.fillRect(cx + 7, cy - 6, 3, 1);
   ctx.fillRect(cx - 10, cy + 5, 3, 1);
   ctx.fillRect(cx + 7, cy + 5, 3, 1);
+}
+
+// ---------------------------------------------------------------- slimes
+
+// Scratch canvas for per-slime effects (white hit flash, dither dissolve):
+// both need to touch only the slime's own pixels.
+let slimeFx = null;
+function slimeScratch() {
+  if (!slimeFx) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    slimeFx = { c, g };
+  }
+  return slimeFx;
+}
+
+// 4x4 ordered-dither thresholds, 0..15.
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+function drawSlimeActor(ctx, s, sl, shadow) {
+  let fade = 0;
+  if (sl.state === 'dead') {
+    fade = Math.min(1, Math.max(0, (sl.deadT - DEAD_HOLD_TIME) / DEAD_FADE));
+    if (fade >= 1) return;
+  }
+
+  // Hurt: sideways jitter. Wind-up: a smaller nervous tremble.
+  let jx = 0;
+  if (sl.shake > 0) {
+    const amp = sl.state === 'windup' ? 1 : 2;
+    jx = Math.floor(s.elapsed * 40) % 2 === 0 ? amp : -amp;
+  }
+  const x = Math.round(sl.x - 16 + jx);
+  const y = Math.round(sl.y - 30 - sl.z);
+
+  // Shadow stays on the ground and shrinks while the slime is in the air.
+  if (fade < 0.5) {
+    const w = sl.z > 3 ? 12 : 16;
+    drawShadow(ctx, Math.round(sl.x - w / 2), Math.round(sl.y - 2), w, shadow);
+  }
+
+  const white = sl.flash > 0 && Math.floor(sl.flash * 30) % 2 === 0;
+  if (!white && fade === 0) {
+    assets.drawSlime(ctx, sl.frame, x, y, 32, sl.dir);
+    return;
+  }
+
+  const { c, g } = slimeScratch();
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, 32, 32);
+  assets.drawSlime(g, sl.frame, 0, 0, 32, sl.dir);
+  if (white) {
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = PALETTE.WHITE;
+    g.fillRect(0, 0, 32, 32);
+  }
+  if (fade > 0) {
+    // Melt away through an ordered dither, no alpha involved.
+    const cut = Math.floor(fade * 16);
+    for (let py = 0; py < 32; py++) {
+      for (let px = 0; px < 32; px++) {
+        if (BAYER4[(py & 3) * 4 + (px & 3)] < cut) g.clearRect(px, py, 1, 1);
+      }
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
+  ctx.drawImage(c, x, y);
+}
+
+// Iron bars across the slime room's north exit, up until the fight is won.
+function drawSlimeBars(ctx, seal) {
+  const y = seal.row * TILE_SIZE;
+  const x0 = seal.fromX * TILE_SIZE;
+  const w = (seal.toX - seal.fromX + 1) * TILE_SIZE;
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(x0, y + 1, w, 3);
+  ctx.fillRect(x0, y + 10, w, 3);
+  for (let bx = x0 + 2; bx < x0 + w; bx += 5) {
+    ctx.fillStyle = PALETTE.VOID;
+    ctx.fillRect(bx - 1, y - 6, 4, 22);
+    ctx.fillStyle = PALETTE.SLATE;
+    ctx.fillRect(bx, y - 5, 2, 20);
+    ctx.fillStyle = PALETTE.SILVER;
+    ctx.fillRect(bx, y - 5, 1, 20);
+  }
+  ctx.fillStyle = PALETTE.SLATE;
+  ctx.fillRect(x0, y + 2, w, 1);
+  ctx.fillRect(x0, y + 11, w, 1);
 }
 
 // ----------------------------------------------------------------- rocks

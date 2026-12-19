@@ -122,6 +122,9 @@ export function createInitialState() {
       attackDir: 'down',
       invulnTimer: 0,
       beeStingTimer: 0,
+      hp: 10,          // only slimes take it away; rocks and spikes send you back instead
+      maxHp: 10,
+      hurtTimer: 0,    // red blink after a slime hit
     },
 
     camera: {
@@ -162,6 +165,8 @@ export function createInitialState() {
     projectiles: [], // spinning pig projectiles
     rocks: [],       // falling rocks in the castle: { x, y, t, duration }
     rockSpawnTimer: 0,
+    slimes: [],      // castle corridor slimes, see slimes.js
+    encounter: null, // { t } while the encounter flash plays
     particles: [],   // dust, sparks, leaves, stone rubble, bees
     floatingTexts: [], // pixel popups ("팅!", "1/3", "꿀!")
 
@@ -208,6 +213,11 @@ export function createInitialState() {
       potBanged: false,
       ruleBreaks: null,        // slots the demon king counted as rule-breaking
       act2Cleared: false,
+      // Slime corridor. Runtime only: not part of the exported save shape.
+      slimeBattleDone: false,
+      slimeBattleResult: null, // 'won' once all three are down
+      slimesDefeated: 0,
+      slimeKnockouts: 0,
     },
   };
 }

@@ -9,6 +9,7 @@ import {
   drawPixelText,
   renderTitleScreen,
   renderHud,
+  renderEncounter,
   renderDialogue,
   getChoiceRects,
   renderInventory,
@@ -175,6 +176,7 @@ function renderFrame() {
     renderEndingTerminal(bufCtx, s);
   } else {
     game.renderWorld(bufCtx, drawPixelText);
+    renderEncounter(bufCtx, s);
     renderHud(bufCtx, s);
     renderDialogue(bufCtx, s);
     renderInventory(bufCtx, s);
