@@ -7,6 +7,7 @@ import { Rig } from './rig.js';
 import { PoseAnimator, compileClips } from './anim.js';
 import { Cloth, ClothSet } from './cloth.js';
 import { LAB, labCfg } from './lab.js';
+import { buildHeroBody } from './heroMesh.js';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import {
@@ -148,12 +149,75 @@ export function makeMaterials(tex) {
     color: 0x8c8378, metalness: 0, roughness: 1, map: tex.clothHero.map, normalMap: tex.clothHero.normalMap,
     roughnessMap: tex.clothHero.roughnessMap, side: THREE.DoubleSide, alphaTest: 0.5,
   });
-  // Hero outfit, matching the 2D sprite: white tee, sky-blue shorts, bare skin, black hair.
-  m.tee = new THREE.MeshStandardMaterial({ color: 0xf1f1ec, metalness: 0, roughness: 0.92, normalMap: tex.clothHero.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
-  m.shorts = new THREE.MeshStandardMaterial({ color: 0x7fc0ea, metalness: 0, roughness: 0.9, normalMap: tex.clothHero.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), side: THREE.DoubleSide });
-  m.skin = new THREE.MeshStandardMaterial({ color: 0xe8b28c, metalness: 0, roughness: 0.68 });
-  m.hair = new THREE.MeshStandardMaterial({ color: 0x1e1c28, metalness: 0, roughness: 0.6 });
-  m.heroEye = new THREE.MeshBasicMaterial({ color: 0x15131c });
+  // Hero outfit matched to assets/hero/twrpg_hero_eyes_fixed_160x128.png:
+  // matte cotton white tee, sky-blue shorts (#81c5f0 / #5896c6 grounded for PBR), natural skin, black hair.
+  const ht = tex.heroTex;
+  if (ht) {
+    m.tee = new THREE.MeshStandardMaterial({
+      color: 0xffffff, metalness: 0, roughness: 1,
+      map: ht.tee.map, normalMap: ht.tee.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: ht.tee.roughnessMap, side: THREE.DoubleSide,
+    });
+    m.teeShadow = new THREE.MeshStandardMaterial({
+      color: 0xd8dad6, metalness: 0, roughness: 0.94,
+      normalMap: ht.tee.normalMap, normalScale: new THREE.Vector2(0.65, 0.65),
+      side: THREE.DoubleSide,
+    });
+    m.teeInner = new THREE.MeshStandardMaterial({
+      color: 0x3b3e44, metalness: 0, roughness: 0.98, side: THREE.DoubleSide,
+    });
+    m.shorts = new THREE.MeshStandardMaterial({
+      color: 0xffffff, metalness: 0, roughness: 1,
+      map: ht.shorts.map, normalMap: ht.shorts.normalMap, normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: ht.shorts.roughnessMap, side: THREE.DoubleSide,
+    });
+    m.shortsDark = new THREE.MeshStandardMaterial({
+      color: 0xc2d4e2, metalness: 0, roughness: 1,
+      map: ht.shorts.map, normalMap: ht.shorts.normalMap, normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: ht.shorts.roughnessMap, side: THREE.DoubleSide,
+    });
+    m.shortsInner = new THREE.MeshStandardMaterial({
+      color: 0x1c3144, metalness: 0, roughness: 0.98, side: THREE.DoubleSide,
+    });
+    m.drawstring = new THREE.MeshStandardMaterial({
+      color: 0xd8d5cb, metalness: 0, roughness: 0.95,
+    });
+    m.skin = new THREE.MeshStandardMaterial({
+      color: 0xffffff, metalness: 0, roughness: 1,
+      map: ht.skin.map, normalMap: ht.skin.normalMap, normalScale: new THREE.Vector2(0.35, 0.35),
+      roughnessMap: ht.skin.roughnessMap,
+    });
+    m.skinShadow = new THREE.MeshStandardMaterial({
+      color: 0xb68162, metalness: 0, roughness: 0.72,
+    });
+    m.lip = new THREE.MeshStandardMaterial({
+      color: 0x9e6352, metalness: 0, roughness: 0.62,
+    });
+    m.hair = new THREE.MeshStandardMaterial({
+      color: 0xffffff, metalness: 0.04, roughness: 1,
+      map: ht.hair.map, normalMap: ht.hair.normalMap, normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: ht.hair.roughnessMap,
+    });
+    m.sclera = new THREE.MeshStandardMaterial({ color: 0xe6e4de, metalness: 0, roughness: 0.22 });
+    m.iris = new THREE.MeshStandardMaterial({ color: 0x202638, metalness: 0.05, roughness: 0.14 });
+    m.eyeGlint = new THREE.MeshBasicMaterial({ color: 0xf6f8fc });
+  } else {
+    m.tee = new THREE.MeshStandardMaterial({ color: 0xdcdcd6, metalness: 0, roughness: 0.92, normalMap: tex.clothHero.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), side: THREE.DoubleSide });
+    m.teeShadow = new THREE.MeshStandardMaterial({ color: 0xc2c4c0, metalness: 0, roughness: 0.94, side: THREE.DoubleSide });
+    m.teeInner = new THREE.MeshStandardMaterial({ color: 0x3b3e44, metalness: 0, roughness: 0.98, side: THREE.DoubleSide });
+    m.shorts = new THREE.MeshStandardMaterial({ color: 0x72b5e2, metalness: 0, roughness: 0.88, normalMap: tex.clothHero.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), side: THREE.DoubleSide });
+    m.shortsDark = new THREE.MeshStandardMaterial({ color: 0x4b82b0, metalness: 0, roughness: 0.9, side: THREE.DoubleSide });
+    m.shortsInner = new THREE.MeshStandardMaterial({ color: 0x1c3144, metalness: 0, roughness: 0.98, side: THREE.DoubleSide });
+    m.drawstring = new THREE.MeshStandardMaterial({ color: 0xd8d5cb, metalness: 0, roughness: 0.95 });
+    m.skin = new THREE.MeshStandardMaterial({ color: 0xdba582, metalness: 0, roughness: 0.64 });
+    m.skinShadow = new THREE.MeshStandardMaterial({ color: 0xb68162, metalness: 0, roughness: 0.72 });
+    m.lip = new THREE.MeshStandardMaterial({ color: 0x9e6352, metalness: 0, roughness: 0.62 });
+    m.hair = new THREE.MeshStandardMaterial({ color: 0x1e1c28, metalness: 0, roughness: 0.56 });
+    m.sclera = new THREE.MeshStandardMaterial({ color: 0xe6e4de, metalness: 0, roughness: 0.22 });
+    m.iris = new THREE.MeshStandardMaterial({ color: 0x202638, metalness: 0.05, roughness: 0.14 });
+    m.eyeGlint = new THREE.MeshBasicMaterial({ color: 0xf6f8fc });
+  }
+  m.heroEye = new THREE.MeshBasicMaterial({ color: 0x0f0e14 });
   m.grip = new THREE.MeshStandardMaterial({ color: 0x1c1512, roughness: 0.85, metalness: 0 });
   m.heroBlade = new THREE.MeshStandardMaterial({ color: 0xd6dae0, metalness: 0.9, roughness: 0.26, emissive: 0x15181d, roughnessMap: tex.metal.roughnessMap, normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.15, 0.15) });
   m.bossBlade = new THREE.MeshStandardMaterial({
@@ -177,70 +241,9 @@ export function buildHero(mat) {
   const j = rig.j;
   const S = HERO_SPEC;
 
-  // Same look as the 2D hero: white tee, sky-blue shorts, bare arms, legs and feet, messy black hair.
-  // Only meshes and colours changed; every joint, the sword and its sockets are the same as before.
-  // Hips: shorts waist and seat.
-  j.hips.add(lathe([[0.15, 0.1], [0.165, 0.02], [0.172, -0.06], [0.165, -0.1]], mat.shorts, { sx: 1.05, sz: 0.88 }));
-  // Waist and chest: a loose white tee.
-  j.spine.add(limb(0.22, 0.165, 0.19, mat.tee, { y0: -0.22, sx: 1.1, sz: 0.9 }));
-  j.chest.add(lathe([[0.17, -0.04], [0.19, 0.08], [0.2, 0.2], [0.185, 0.27], [0.12, 0.31], [0.07, 0.315]], mat.tee, { sx: 1.12, sz: 0.82 }));
-  // Neck and head.
-  const neck = limb(0.1, 0.045, 0.05, mat.skin, { y0: -0.36 });
-  j.chest.add(neck);
-  const head = sphere(0.105, mat.skin, { sy: 1.12, sz: 1.0 });
-  head.position.set(0, 0.11, 0.01);
-  j.head.add(head);
-  for (const sx of [-1, 1]) {
-    const eye = sphere(0.014, mat.heroEye, { sy: 1.5, seg: 8 });
-    eye.position.set(sx * 0.038, 0.115, 0.098);
-    j.head.add(eye);
-    const ear = sphere(0.022, mat.skin, { sx: 0.6, sz: 0.9, seg: 8 });
-    ear.position.set(sx * 0.103, 0.1, 0.0);
-    j.head.add(ear);
-  }
-  // Hair: a cap over the crown and back, plus a few spiky tufts and a fringe.
-  const hair = dome(0.118, mat.hair, { theta: Math.PI * 0.56 });
-  hair.scale.set(1.02, 1.05, 1.06);
-  hair.position.set(0, 0.125, -0.008);
-  j.head.add(hair);
-  const back = sphere(0.108, mat.hair, { sy: 0.9, sz: 0.85 });
-  back.position.set(0, 0.1, -0.035);
-  j.head.add(back);
-  const tufts = [[-0.07, 0.2, 0.05, 0.6, 0.4], [0.0, 0.235, 0.02, 0.15, 0.2], [0.07, 0.2, 0.05, -0.6, 0.4], [-0.05, 0.22, -0.06, 0.5, -0.5], [0.05, 0.22, -0.06, -0.5, -0.5], [0, 0.17, -0.11, 0, -1.2]];
-  for (const [x, y, z, rz, rx] of tufts) {
-    const tf = cone(0.04, 0.09, mat.hair, 6);
-    tf.position.set(x, y, z);
-    tf.rotation.set(rx, 0, rz);
-    j.head.add(tf);
-  }
-  const fringe = box(0.17, 0.045, 0.05, mat.hair);
-  fringe.position.set(0, 0.185, 0.085);
-  fringe.rotation.x = 0.35;
-  j.head.add(fringe);
-
-  // Arms: short tee sleeves, bare forearms and hands.
-  for (const side of ['L', 'R']) {
-    j['uArm' + side].add(limb(0.12, 0.075, 0.068, mat.tee, { y0: -0.02 }));
-    j['uArm' + side].add(limb(S.uArm, 0.05, 0.044, mat.skin));
-    const elbow = sphere(0.043, mat.skin);
-    j['fArm' + side].add(elbow);
-    j['fArm' + side].add(limb(S.fArm - 0.02, 0.043, 0.036, mat.skin));
-    const hand = box(0.06, 0.09, 0.075, mat.skin);
-    hand.position.y = -0.045;
-    j['hand' + side].add(hand);
-    // Legs: shorts leg openings over bare thighs, bare shins and feet.
-    j['thigh' + side].add(limb(0.2, 0.098, 0.09, mat.shorts, { y0: -0.03, sz: 1.05 }));
-    j['thigh' + side].add(limb(S.thigh, 0.075, 0.058, mat.skin, { sz: 1.05 }));
-    const knee = sphere(0.056, mat.skin, { sz: 0.9 });
-    j['shin' + side].add(knee);
-    j['shin' + side].add(limb(S.shin, 0.055, 0.04, mat.skin));
-    const foot = box(0.075, 0.05, 0.18, mat.skin);
-    foot.position.set(0, -0.04, 0.05);
-    j['foot' + side].add(foot);
-    const toe = sphere(0.04, mat.skin, { sx: 1, sy: 0.65, sz: 1.1 });
-    toe.position.set(0, -0.045, 0.13);
-    j['foot' + side].add(toe);
-  }
+  // Anatomical human base: white crew-neck tee, 2D-matched sky-blue shorts, bare arms/legs/feet, messy black hair.
+  // No armor or new clips yet; all rig joints, sword, and sockets stay unchanged for full combat compatibility.
+  buildHeroBody(rig, mat, S);
 
   // Longsword: guard, grip, pommel, fullered blade.
   const w = rig.weapon;

@@ -13,6 +13,8 @@ import { LAB } from './lab.js';
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+const HERO_POS = { x: -2.7, z: 1.9 };
+const HERO_YAW = Math.atan2(2.7, -1.9);
 const VIEWS = [
   ['정면', { yaw: 0, pitch: 0.06, dist: 9.5, ty: 1.95 }],
   ['3/4', { yaw: 0.75, pitch: 0.1, dist: 9.5, ty: 1.95 }],
@@ -20,6 +22,10 @@ const VIEWS = [
   ['후면', { yaw: Math.PI, pitch: 0.08, dist: 9.5, ty: 1.95 }],
   ['상체', { yaw: 0.35, pitch: 0.05, dist: 5.2, ty: 2.45 }],
   ['얼굴', { yaw: 0.3, pitch: 0.02, dist: 3.0, ty: 2.95 }],
+  ['영웅 정면', { yaw: HERO_YAW, pitch: 0.04, dist: 3.4, tx: HERO_POS.x, ty: 0.96, tz: HERO_POS.z }],
+  ['영웅 측면', { yaw: HERO_YAW + Math.PI / 2, pitch: 0.04, dist: 3.4, tx: HERO_POS.x, ty: 0.96, tz: HERO_POS.z }],
+  ['영웅 후면', { yaw: HERO_YAW + Math.PI, pitch: 0.05, dist: 3.4, tx: HERO_POS.x, ty: 0.96, tz: HERO_POS.z }],
+  ['영웅 얼굴', { yaw: HERO_YAW + 0.18, pitch: 0.02, dist: 1.35, tx: HERO_POS.x, ty: 1.62, tz: HERO_POS.z }],
 ];
 
 const CLIP_LABELS = {
@@ -48,7 +54,7 @@ export function createViewer(ctx) {
   const v = { yaw: 0.75, pitch: 0.1, dist: 9.5, tx: 0, ty: 1.95, tz: 0 };
   const goal = { ...v };
   const st = {
-    clip: 'Idle', paused: false, slow: false, light: true, cape: true, hero: true, phase2: false,
+    clip: 'Idle', paused: false, slow: false, light: true, cape: true, hero: true, heroWeapon: true, phase2: false,
   };
   let hold = 0;
   let ph = 0;
@@ -100,6 +106,7 @@ export function createViewer(ctx) {
     if (bossActor.cloth) bossActor.cloth.mesh.visible = st.cape;
     heroActor.root.visible = st.hero;
     if (heroActor.cloth) heroActor.cloth.mesh.visible = st.hero;
+    if (heroActor.rig && heroActor.rig.weapon) heroActor.rig.weapon.visible = st.heroWeapon;
   }
 
   // ------------------------------------------------------------------ sound test panel
@@ -127,7 +134,7 @@ export function createViewer(ctx) {
 
   const toggles = [
     ['일시정지', 'paused'], ['0.25배속', 'slow'], ['밝은 조명', 'light'],
-    ['망토', 'cape'], ['영웅 비교', 'hero'], ['2페이즈 조명', 'phase2'],
+    ['망토', 'cape'], ['영웅 비교', 'hero'], ['영웅 검', 'heroWeapon'], ['2페이즈 조명', 'phase2'],
   ];
 
   // ------------------------------------------------------------------ layout
@@ -219,7 +226,7 @@ export function createViewer(ctx) {
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
       if (pinch) {
-        goal.dist = Math.max(1.5, Math.min(22, goal.dist * (pinch.d / d)));
+        goal.dist = Math.max(1.1, Math.min(22, goal.dist * (pinch.d / d)));
         pan(mx - pinch.mx, my - pinch.my);
       }
       pinch = { d, mx, my };
@@ -237,7 +244,7 @@ export function createViewer(ctx) {
   glCanvas.addEventListener('pointercancel', up);
   glCanvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    goal.dist = Math.max(1.5, Math.min(22, goal.dist * Math.exp(e.deltaY * 0.0012)));
+    goal.dist = Math.max(1.1, Math.min(22, goal.dist * Math.exp(e.deltaY * 0.0012)));
   }, { passive: false });
 
   window.addEventListener('keydown', (e) => {

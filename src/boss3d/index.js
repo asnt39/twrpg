@@ -7,7 +7,7 @@
 //       -> walk into it -> white-out -> src/crossy/ (the next genre) takes over the page.
 
 import * as THREE from 'three';
-import { setMaxAnisotropy, metalSet, mailSet, clothSet, bladeRuneTex } from './textures.js';
+import { setMaxAnisotropy, metalSet, mailSet, clothSet, bladeRuneTex, heroTexSets } from './textures.js';
 import { makeMaterials, BOSS_AURA } from './characters.js';
 import { loadActor } from './models.js';
 import { buildEnvironment } from './environment.js';
@@ -138,6 +138,7 @@ async function boot(opts) {
     mail: mailSet(quality === 'high' ? 256 : 128, 24),
     clothHero: clothSet(quality === 'high' ? 512 : 256, 0.18, 81),
     clothBoss: clothSet(quality === 'high' ? 512 : 256, 0.3, 133),
+    heroTex: heroTexSets(quality === 'high' ? 256 : 128),
     bladeRunes: bladeRuneTex(),
   };
   // Viewer lab: a brighter, less torn, heavier burgundy cape with worn gold trim (see lab.js).
