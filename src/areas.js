@@ -108,7 +108,7 @@ export const AREAS = Object.freeze({
       { id: 'lamp_gate', type: 'lamp', tileX: 17, tileY: 16 },
       {
         id: 'sign_gate', type: 'examine', speaker: '표지판', tileX: 14, tileY: 15,
-        pages: ['[남쪽 돌문 → 마왕성]', '※ 경고: 돌문이 매우 단단함. 일반 철검 주의.'],
+        pages: ['[남쪽 돌문 → 마왕성]', '※ 경고: 돌문이 매우 단단함. 평범한 검 주의.'],
       },
       {
         id: 'sign_pasture', type: 'examine', speaker: '표지판', tileX: 20, tileY: 12,

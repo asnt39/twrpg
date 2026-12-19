@@ -1,4 +1,5 @@
 import { PALETTE } from './palette.js';
+import { ITEMS } from './state.js';
 import { assets, ANIMATED_TILES, HERO_WALK_LOOP } from './assets.js';
 import { TILE_SIZE } from './map.js';
 import { getNpcDef } from './npcs.js';
@@ -127,6 +128,10 @@ export function renderWorld(game, ctx, drawPixelText) {
   }
   if (area.pasture && s.fieldPig.present) {
     layers.push({ baseY: s.fieldPig.y + 16, draw: () => drawFieldPig(ctx, s.fieldPig) });
+  }
+  for (const gi of s.groundItems) {
+    if (gi.areaId !== area.id) continue;
+    layers.push({ baseY: gi.y, draw: () => drawGroundItem(ctx, s, gi, shadow) });
   }
   for (const sl of s.slimes) {
     layers.push({ baseY: sl.y, draw: () => drawSlimeActor(ctx, s, sl, shadow) });
@@ -719,6 +724,49 @@ function drawNpc(ctx, s, npc, drawPixelText, shadow) {
   }
 }
 
+// On-ground size per item (w, h), roughly matching each sprite's shape.
+const GROUND_ITEM_SIZE = Object.freeze({
+  iron_sword: [13, 13],
+  village_pig: [18, 14],
+  iron_pot: [14, 13],
+  dentures: [13, 12],
+  beehive: [12, 13],
+  haybale: [15, 11],
+  normal_hat: [15, 10],
+  normal_shoes: [14, 11],
+});
+const DROP_TIME = 0.3;
+
+// An item lying on the ground. Freshly dropped ones fly out of the hero's
+// hands in a short arc first.
+function drawGroundItem(ctx, s, gi, shadow) {
+  const [w, h] = GROUND_ITEM_SIZE[gi.itemId] || [14, 12];
+  let gx = gi.x;
+  let gy = gi.y;
+  let z = 0;
+  if (gi.dropAt !== undefined) {
+    const t = Math.min(1, Math.max(0, (s.elapsed - gi.dropAt) / DROP_TIME));
+    if (t < 1) {
+      gx = gi.fromX + (gi.x - gi.fromX) * t;
+      gy = gi.fromY + (gi.y - gi.fromY) * t;
+      z = Math.sin(Math.PI * t) * 10;
+    }
+  }
+  const x = Math.round(gx - w / 2);
+  const y = Math.round(gy - h - z);
+  drawShadow(ctx, Math.round(gi.x) - 5, Math.round(gi.y) - 2, 10, shadow);
+  const item = ITEMS[gi.itemId];
+  const fb = gi.itemId === 'village_pig' ? 'pig_right_0' : item.spriteKey;
+  assets.drawSprite(ctx, item.spriteKey, fb, x, y, w, h);
+  // A slow glint so dropped things read as "pick me up".
+  if (z === 0 && Math.floor(s.elapsed * 1.5 + gi.x * 0.07) % 4 === 0) {
+    ctx.fillStyle = PALETTE.WHITE;
+    ctx.fillRect(x + w - 3, y + 1, 1, 1);
+    ctx.fillRect(x + w - 4, y + 2, 3, 1);
+    ctx.fillRect(x + w - 3, y + 3, 1, 1);
+  }
+}
+
 function drawFieldPig(ctx, pig) {
   const frame = (pig.vx !== 0 || pig.vy !== 0) ? Math.floor(pig.animTimer) % 2 : 0;
   const bob = (pig.vx !== 0 || pig.vy !== 0) && frame === 1 ? -1 : 0;
@@ -792,6 +840,10 @@ function drawPlayer(ctx, s, shadow) {
     assets.drawSprite(ctx, 'dentures', 'dentures', x + 1, y + 7 + chomp, 14, 11);
   } else if (eq.boots === 'beehive') {
     assets.drawSprite(ctx, 'beehive', 'beehive', x + 1, y + 6 + bounce, 14, 12);
+  } else if (eq.boots === 'normal_shoes') {
+    assets.drawSprite(ctx, 'normal_shoes', 'normal_shoes', x + 2, y + 8, 12, 9);
+  } else if (eq.boots === 'normal_hat') {
+    assets.drawSprite(ctx, 'normal_hat', 'normal_hat', x, y + 9, 16, 8);
   }
 
   // Head slot (hero top of head sits around y - 12 + yOffset)
@@ -815,6 +867,10 @@ function drawPlayer(ctx, s, shadow) {
     drawMiniBee(ctx, x + 8 + Math.cos(a + 3.1) * 9, headBaseY - 6 + Math.sin(a * 1.2) * 4);
   } else if (eq.head === 'haybale') {
     assets.drawSprite(ctx, 'haybale', 'haybale', x - 1, headBaseY - 11, 18, 14);
+  } else if (eq.head === 'normal_hat') {
+    assets.drawSprite(ctx, 'normal_hat', 'normal_hat', x - 2, headBaseY - 7, 20, 13, p.facing === 'left');
+  } else if (eq.head === 'normal_shoes') {
+    assets.drawSprite(ctx, 'normal_shoes', 'normal_shoes', x + 1, headBaseY - 8, 14, 11, p.facing === 'left');
   }
 
   // Weapon slot (hero hands sit around y - 2 + yOffset)
@@ -858,6 +914,11 @@ function drawPlayer(ctx, s, shadow) {
     const hx = swinging ? x + 1 + v.x * 11 : (p.facing === 'left' ? x - 8 : x + 10);
     const hy = swinging ? handY + v.y * 9 : handY;
     assets.drawSprite(ctx, 'haybale', 'haybale', hx, hy, 14, 11);
+  } else if (eq.weapon === 'normal_hat' || eq.weapon === 'normal_shoes') {
+    const v = facingVector(swinging ? p.attackDir : p.facing);
+    const wx = swinging ? x + 2 + v.x * 11 : (p.facing === 'left' ? x - 7 : x + 10);
+    const wy = swinging ? handY + v.y * 9 : handY;
+    assets.drawSprite(ctx, eq.weapon, eq.weapon, wx, wy, 12, 9, p.facing === 'left');
   }
 }
 

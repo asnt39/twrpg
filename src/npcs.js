@@ -237,13 +237,13 @@ function rawElderLines(s) {
   }
   if (eq.boots === 'iron_sword' && eq.head === 'village_pig') {
     return [
-      '잠깐... 발에는 철검을 묶고, 머리에는 마을 돼지를 얹었는가?!',
+      '잠깐... 발에는 평범한 검을 묶고, 머리에는 마을 돼지를 얹었는가?!',
       '대체 어떤 전설의 용사가 그런 차림으로 마왕성에 간다는 말인가!',
     ];
   }
   if (eq.boots === 'iron_sword') {
     return [
-      '자네... 지금 철검을 신발에 묶고 마을 바닥을 갈아엎고 있는 겐가?!',
+      '자네... 지금 평범한 검을 신발에 묶고 마을 바닥을 갈아엎고 있는 겐가?!',
       '그건 무기로 쓰는 거라네! 뭐... 풀은 기가 막히게 잘 베이는군.',
     ];
   }
@@ -262,18 +262,18 @@ function rawElderLines(s) {
   if (!s.flags.swordPickedUp) {
     return [
       '용사여, 마침내 깨어났군! 이 평화로운 마을에도 어둠이 드리우고 있다네.',
-      '오른쪽 받침대의 [철검]을 들고, 광장 우물을 지나 남쪽 돌문으로 가게.',
+      '오른쪽 받침대의 [평범한 검]을 들고, 광장 우물을 지나 남쪽 돌문으로 가게.',
       '(조작: I 또는 B 버튼으로 인벤토리를 열어 장비를 장착할 수 있다네.)',
     ];
   }
   if (s.flags.swordGateBounce) {
     return [
-      '뭐라? 철검이 남쪽 돌문에 튕겨 나갔다고?',
+      '뭐라? 평범한 검이 남쪽 돌문에 튕겨 나갔다고?',
       '허허... 동쪽 목장 순돌이가 유난히 단단하긴 하더군. 헛소리니 잊게나.',
     ];
   }
   return [
-    '훌륭하군! 전설의 [철검]을 손에 넣었구먼.',
+    '훌륭하군! [평범한 검]을 손에 넣었구먼. ...이름 그대로 평범하네만.',
     '인벤토리(I / B)에서 장비를 장착하고 남쪽 돌문을 넘어 마왕성으로 향하라!',
   ];
 }
@@ -293,7 +293,7 @@ function elderLines(s) {
 function blacksmithLines(s) {
   const eq = s.equipment;
   if (eq.boots === 'iron_sword') {
-    return ['내가 평생 벼린 철검을 신발에 묶었어?!', '...불꽃 튀는 거 보니 열처리는 기가 막히게 됐구먼.'];
+    return ['내가 벼린 평범한 검을 신발에 묶었어?!', '...불꽃 튀는 거 보니 열처리는 기가 막히게 됐구먼.'];
   }
   if (slotOf(eq, 'dentures')) {
     return ['촌장님 틀니를 장비로 쓰는 놈은 또 처음 보네.', '강도가 꽤 단단하긴 하지. 씹는 힘이 장사야.'];
@@ -308,7 +308,7 @@ function blacksmithLines(s) {
     return ['건초 더미는 화로 근처에 두지 마라. ...신발에 신으면 쿠션감은 죽이겠군.'];
   }
   return [
-    '대장간에 온 걸 환영한다. 철검은 받침대에 올려뒀지.',
+    '대장간에 온 걸 환영한다. 평범한 검은 받침대에 올려뒀지. 이름 그대로다.',
     '마을 북쪽 나무 아래에 야생 [벌집]이 매달려 있던데, 건드리지 마라. 진짜 아프다.',
   ];
 }
@@ -331,7 +331,7 @@ function villageGuardLines(s) {
     return ['잠깐, 살아있는 돼지를 무기로?! 돌문 쪽을 향해 쏘려는 건 아니죠...?'];
   }
   return [
-    '이 남쪽 돌문 너머는 마왕성입니다. 일반 철검으론 기스도 안 나죠.',
+    '이 남쪽 돌문 너머는 마왕성입니다. 평범한 검으론 기스도 안 나죠.',
     '목장 쪽 건초 더미나 마을 물건들도 마왕성에선 의외로 쓸모가 있답니다.',
   ];
 }
@@ -378,7 +378,7 @@ function farmerLines(s) {
   }
   if (s.flags.swordGateBounce) {
     return [
-      '철검으로 돌문을 쳤다고? 아이고, 그게 될 리가 있니.',
+      '평범한 검으로 돌문을 쳤다고? 아이고, 그게 될 리가 있니.',
       '그 돌문은 묵직한 걸로 세게 맞아야 금이 가. 우리 순돌이 정도면 모를까.',
     ];
   }
@@ -415,8 +415,14 @@ function kidLines(s) {
   if (eq.boots === 'iron_pot') {
     return ['땡그랑 땡그랑! 용사님 걸을 때마다 종소리 나!'];
   }
+  if (eq.head === 'normal_shoes') {
+    return ['용사님 머리에 신발 있어! 발 냄새 안 나?'];
+  }
+  if (eq.head === 'normal_hat' && eq.boots === 'normal_shoes') {
+    return ['모자 쓰고 신발 신었네. ...용사님, 그게 제일 이상해 보여.'];
+  }
   if (s.props.chest.opened) {
-    return ['상자 열었어? 진짜로? 거기 뭐 있었어? 비상금?', '...종이 쪼가리? 에이, 시시해.'];
+    return ['상자 열었어? 진짜로? 거기 뭐 있었어? 비상금?', '...종이 쪼가리랑 헌 신발? 에이, 시시해.'];
   }
   if (!s.flags.swordPickedUp) {
     return [
@@ -456,7 +462,8 @@ export function getGuardWakeLines(cause) {
 }
 
 // The demon king critiques every slot, then rates how much the outfit
-// breaks the rules. The textbook loadout (sword in hand) bores him.
+// breaks the rules. The textbook loadout (hat, sword, shoes where they
+// belong) bores him.
 const KING_SLOT_LINES = Object.freeze({
   head: {
     null: '투구도 없이 왔나. 천장 돌은 어떻게 피했지?',
@@ -466,15 +473,19 @@ const KING_SLOT_LINES = Object.freeze({
     dentures: '머리 위에 틀니가 딱딱거리고 있다... 진심인가?',
     beehive: '머리에 벌집을 쓰고 여기까지 걸어왔다고?! 광기로군!',
     haybale: '건초 모자라. 낙석은 막았겠지만 꼴이 말이 아니군.',
+    normal_hat: '평범한 모자. 어떻게 살아서 왔지? ...아, 갈아 썼군.',
+    normal_shoes: '머리에 신발이라. 냄새가 왕좌까지 올라온다.',
   },
   weapon: {
     null: '맨손인가. 자신감인가, 무모함인가.',
-    iron_sword: '철검을 손에 들었다... 교과서적이군. 하품 나온다.',
+    iron_sword: '평범한 검을 손에 들었다... 교과서적이군. 하품 나온다.',
     village_pig: '돼지를 무기로? 마을 돌문을 박살 낸 게 그 녀석이었나!',
     iron_pot: '냄비로 날 때리겠다는 건가? ...주방 출입 금지다.',
     dentures: '촌장의 틀니로 나를 깨물 셈인가?! 내 갑옷에 이빨 자국 내지 마라!',
     beehive: '벌집을 무기로 들고 왔군! 잠깐, 이쪽으로 흔들지 마라!',
     haybale: '건초 더미를 무기로... 알레르기 공격인가? 비겁하군.',
+    normal_hat: '모자를 무기로 쥐었군. 그걸로 뭘 하려고? 부채질?',
+    normal_shoes: '신발 한 짝을 쥐고 왔다. ...그걸로 맞으면 좀 기분 나쁘겠군.',
   },
   boots: {
     null: '맨발이라. 가시밭을 건널 땐 뭘 신었다 벗은 게로군.',
@@ -484,11 +495,16 @@ const KING_SLOT_LINES = Object.freeze({
     dentures: '틀니를 신고 가시밭을 씹어먹으며 건넜다고? 끔찍하군.',
     beehive: '벌집을 밟고 다니다니, 벌들도 질렸을 거다.',
     haybale: '건초 더미를 신발에 묶어 가시밭을 푹신하게 건넜군! 제법이야.',
+    normal_hat: '발에 모자를 끼웠군. 모자 입장에선 최악의 하루겠어.',
+    normal_shoes: '평범한 신발. 가시밭은 딴 걸로 건넜겠지. 들고 와서 갈아 신었나?',
   },
 });
 
+// Each slot's "textbook" item. Wearing it where it belongs breaks no rule.
+const TEXTBOOK_ITEM = Object.freeze({ head: 'normal_hat', weapon: 'iron_sword', boots: 'normal_shoes' });
+
 export function countRuleBreaks(eq) {
-  return ['head', 'weapon', 'boots'].filter((slot) => eq[slot] && !(slot === 'weapon' && eq[slot] === 'iron_sword')).length;
+  return ['head', 'weapon', 'boots'].filter((slot) => eq[slot] && eq[slot] !== TEXTBOOK_ITEM[slot]).length;
 }
 
 function demonKingLines(s) {

@@ -14,7 +14,7 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 ## Architecture
 - `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
 - `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing, fade overlay
-- `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules, projectiles, Act 2 hazards (slime fight wiring, falling rocks, spikes, noise → sleeping guard), demon king → ending
+- `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules (plain set = useless in Act 2), projectiles, ground items (drop / pick up), Act 2 hazards (slime fight wiring, falling rocks, spikes, noise → sleeping guard), demon king → ending
 - `src/slimes.js` — Field slime AI (hop/chase, wind-up, lunge, hurt, panic, stun, dead), arena-bounded movement
 - `src/render.js` — World rendering for the current area (tiles, static dither shadows, path/cliff edges, y-sorted trees/props/actors, rocks, effects)
 - `src/decor.js` — Purely visual ground decoration (tufts, weeds, flowers, pebbles); deterministic hash placement, nothing collides, scratched grass drops its decor
@@ -23,8 +23,8 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `src/npcs.js` — NPC roster (per area), state-reactive dialogue, guard wake lines, demon king outfit verdict, shared wander movement
 - `src/ui.js` — Canvas-drawn Title (2x Galmuri11, pig-hat hero, slot strip), opening intro, rotate prompt, HUD, area banner, Dialogue, Inventory, dither fade, Glitch transition, ending JSON terminal
 - `src/input.js` — Keyboard, mouse, and Canvas GBA multitouch pad (press edges are latched so sub-frame taps are not lost)
-- `src/assets.js` — PNG override loader + Sweetie 16 pixel matrices + procedural tiles (interior/castle)
+- `src/assets.js` — PNG override loader (incl. the plain gear sheet) + Sweetie 16 pixel matrices + procedural tiles (interior/castle)
 - `src/audio.js` — WebAudio 8-bit chiptune SFX synthesizer
-- `src/state.js` — `ITEMS`, `EQUIP_SLOTS`, `createInitialState()`, `getExportableGameState()`
+- `src/state.js` — `ITEMS` (+ `isNormalItem`), `EQUIP_SLOTS`, `createInitialState()` (incl. `groundItems`), `getExportableGameState()`
 - `src/view.js` — Logical resolution constants (`VIEW_W`, `VIEW_H`)
 - `src/palette.js` — Sweetie 16 constants

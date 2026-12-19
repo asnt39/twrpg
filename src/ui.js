@@ -75,14 +75,10 @@ export const UI_LAYOUT = {
   hudBagBtn: { x: 266, y: 4, w: 50, h: 16 },
   // Separated to bottom-right inside inventory panel (far from top-right hudBagBtn at y=4..20)
   invCloseBtn: { x: 248, y: 148, w: 54, h: 20 },
-  invRects: [
-    { x: 18, y: 54, w: 132, h: 14 },
-    { x: 18, y: 69, w: 132, h: 14 },
-    { x: 18, y: 84, w: 132, h: 14 },
-    { x: 18, y: 99, w: 132, h: 14 },
-    { x: 18, y: 114, w: 132, h: 14 },
-    { x: 18, y: 129, w: 132, h: 14 },
-  ],
+  // Drops the chosen item on the ground in front of the hero.
+  invDropBtn: { x: 190, y: 148, w: 54, h: 20 },
+  // 8 rows: every item in the game fits in the bag at once.
+  invRects: Array.from({ length: 8 }, (_, i) => ({ x: 18, y: 55 + i * 11, w: 132, h: 11 })),
   slotRects: [
     { x: 158, y: 55, w: 144, h: 26 },
     { x: 158, y: 85, w: 144, h: 26 },
@@ -535,37 +531,46 @@ export function renderInventory(ctx, state) {
 
   const ui = state.ui;
 
-  // Left: Inventory items (6 rows to hold all Act 1 items without overflow)
-  for (let i = 0; i < UI_LAYOUT.invRects.length; i++) {
-    const r = UI_LAYOUT.invRects[i];
+  // Left: Inventory items (8 compact rows: every item fits without scrolling).
+  // Two passes: all row frames first, then icons and names on top, so a
+  // name's lowest pixels aren't cut by the next row's frame.
+  const rows = UI_LAYOUT.invRects.map((r, i) => {
     const itemId = state.inventory[i];
-    const isFocused = ui.focusArea === 'inventory' && ui.invIndex === i;
-    const isSelected = itemId && ui.selectedItemId === itemId;
-    const beingDragged = !!(ui.drag && ui.drag.moved && ui.drag.from === 'bag' && ui.drag.itemId === itemId);
-
+    return {
+      r,
+      itemId,
+      isFocused: ui.focusArea === 'inventory' && ui.invIndex === i,
+      isSelected: !!itemId && ui.selectedItemId === itemId,
+      beingDragged: !!(ui.drag && ui.drag.moved && ui.drag.from === 'bag' && ui.drag.itemId === itemId),
+    };
+  });
+  for (const row of rows) {
+    const { r } = row;
     drawPixelBox(
       ctx,
       r.x,
       r.y,
       r.w,
       r.h,
-      isSelected ? PALETTE.PURPLE : PALETTE.DARK_SLATE,
+      row.isSelected ? PALETTE.PURPLE : PALETTE.DARK_SLATE,
       PALETTE.VOID,
-      isSelected ? PALETTE.GOLD : isFocused ? PALETTE.CYAN : PALETTE.SLATE
+      row.isSelected ? PALETTE.GOLD : row.isFocused ? PALETTE.CYAN : PALETTE.SLATE
     );
-
-    if (itemId && !beingDragged) {
+  }
+  rows.forEach((row, i) => {
+    const { r, itemId } = row;
+    if (itemId && !row.beingDragged) {
       const item = ITEMS[itemId];
       const fb = item.spriteKey === 'pig' ? 'pig_right_0' : item.spriteKey;
-      assets.drawSprite(ctx, item.spriteKey, fb, r.x + 4, r.y + 1, 12, 12);
-      drawPixelText(ctx, item.name, r.x + 20, r.y + 3, isSelected ? PALETTE.GOLD : PALETTE.WHITE, 'left', 8);
-      if (isSelected) {
-        drawPixelText(ctx, '▶', r.x + r.w - 11, r.y + 3, PALETTE.GOLD, 'left', 8);
+      assets.drawSprite(ctx, item.spriteKey, fb, r.x + 5, r.y + 1, 10, 9);
+      drawPixelText(ctx, item.name, r.x + 20, r.y, row.isSelected ? PALETTE.GOLD : PALETTE.WHITE, 'left', 8, false);
+      if (row.isSelected) {
+        drawPixelText(ctx, '▶', r.x + r.w - 11, r.y, PALETTE.GOLD, 'left', 8, false);
       }
     } else if (i === 0 && state.inventory.length === 0) {
-      drawPixelText(ctx, '(비어있음)', r.x + r.w / 2, r.y + 3, PALETTE.SLATE, 'center', 8);
+      drawPixelText(ctx, '(비어있음)', r.x + r.w / 2, r.y, PALETTE.SLATE, 'center', 8, false);
     }
-  }
+  });
 
   // Right: Equipment slots [머리 / 무기 / 신발]
   for (let i = 0; i < EQUIP_SLOTS.length; i++) {
@@ -613,21 +618,31 @@ export function renderInventory(ctx, state) {
   }
 
   // Bottom status / hint bar (left) + Separated Close [X 닫기] button (bottom-right)
-  drawPixelBox(ctx, 18, 147, 226, 22, PALETTE.VOID, PALETTE.VOID, PALETTE.SLATE);
+  drawPixelBox(ctx, 18, 147, 168, 22, PALETTE.VOID, PALETTE.VOID, PALETTE.SLATE);
   let msg = ui.statusTimer > 0 && ui.statusMsg ? ui.statusMsg : '';
   if (!msg) {
     if (ui.selectedItemId) {
       msg = `[${ITEMS[ui.selectedItemId].name}] 장착할 슬롯을 선택하세요!`;
     } else if (state.inventory.length > 0) {
-      msg = '아이템을 슬롯으로 끌어다 놓자! (탭도 가능)';
+      msg = '슬롯으로 끌어다 놓자! 버리기로 바닥에 내려놓기';
     } else {
       msg = '슬롯을 다시 누르면 해제 (I / B 닫기)';
     }
   }
-  const lines = wrapPixelText(ctx, msg, 214, 8);
+  const lines = wrapPixelText(ctx, msg, 158, 8);
   for (let i = 0; i < Math.min(2, lines.length); i++) {
     drawPixelText(ctx, lines[i], 23, 150 + i * 9, PALETTE.LIME, 'left', 8, false);
   }
+
+  // Drop button: lit when there's something to drop
+  const dbtn = UI_LAYOUT.invDropBtn;
+  const dropArmed = !!(ui.selectedItemId || (ui.drag && ui.drag.moved) ||
+    (ui.focusArea === 'slots' ? state.equipment[EQUIP_SLOTS[ui.slotIndex].id] : state.inventory[ui.invIndex]));
+  const dropHover = !!(ui.drag && ui.drag.moved && ui.drag.x >= dbtn.x && ui.drag.x <= dbtn.x + dbtn.w && ui.drag.y >= dbtn.y && ui.drag.y <= dbtn.y + dbtn.h);
+  drawPixelBox(ctx, dbtn.x, dbtn.y, dbtn.w, dbtn.h,
+    dropHover ? PALETTE.ORANGE : dropArmed ? PALETTE.PURPLE : PALETTE.DARK_SLATE, PALETTE.VOID,
+    dropArmed ? PALETTE.GOLD : PALETTE.SLATE);
+  drawPixelText(ctx, '버리기', dbtn.x + dbtn.w / 2, dbtn.y + 6, dropArmed ? PALETTE.WHITE : PALETTE.SILVER, 'center', 9);
 
   // Close [X 닫기] button positioned at bottom-right of modal, fully clear of top-right bag button
   const cbtn = UI_LAYOUT.invCloseBtn;
