@@ -48,7 +48,22 @@ export class Input3D {
     window.addEventListener('wheel', () => {}, { passive: true });
   }
 
+  _isForcedLandscape() {
+    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    return coarse && window.innerHeight > window.innerWidth;
+  }
+
+  _mapPt(clientX, clientY) {
+    if (this._isForcedLandscape()) {
+      return { x: clientY, y: window.innerWidth - clientX, w: window.innerHeight, h: window.innerWidth };
+    }
+    return { x: clientX, y: clientY, w: window.innerWidth, h: window.innerHeight };
+  }
+
   _gesture() {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
     if (this.onFirstGesture) this.onFirstGesture();
     this.edges.any = true;
   }
@@ -82,19 +97,20 @@ export class Input3D {
       this.lastDevice = 'touch';
       e.preventDefault();
       this.el.setPointerCapture?.(e.pointerId);
-      const hit = this._hitButton(e.clientX, e.clientY);
+      const pt = this._mapPt(e.clientX, e.clientY);
+      const hit = this._hitButton(pt.x, pt.y);
       if (hit) {
         this.touches.set(e.pointerId, { kind: 'btn', btn: hit });
         if (hit in this.held) this.held[hit] = true;
         this.edges[hit] = true;
         return;
       }
-      if (e.clientX < window.innerWidth * 0.45 && !this.stick.active) {
-        this.stick = { active: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
+      if (pt.x < pt.w * 0.45 && !this.stick.active) {
+        this.stick = { active: true, id: e.pointerId, ox: pt.x, oy: pt.y, x: pt.x, y: pt.y };
         this.touches.set(e.pointerId, { kind: 'stick' });
         return;
       }
-      this.touches.set(e.pointerId, { kind: 'look', x: e.clientX, y: e.clientY });
+      this.touches.set(e.pointerId, { kind: 'look', x: pt.x, y: pt.y });
       return;
     }
     // Mouse.
@@ -122,14 +138,15 @@ export class Input3D {
   _moveEv(e) {
     const t = this.touches.get(e.pointerId);
     if (!t) return;
+    const pt = this._mapPt(e.clientX, e.clientY);
     if (t.kind === 'stick' && this.stick.id === e.pointerId) {
-      this.stick.x = e.clientX;
-      this.stick.y = e.clientY;
+      this.stick.x = pt.x;
+      this.stick.y = pt.y;
     } else if (t.kind === 'look') {
-      this.look.x += (e.clientX - t.x) * 0.006;
-      this.look.y += (e.clientY - t.y) * 0.006;
-      t.x = e.clientX;
-      t.y = e.clientY;
+      this.look.x += (pt.x - t.x) * 0.006;
+      this.look.y += (pt.y - t.y) * 0.006;
+      t.x = pt.x;
+      t.y = pt.y;
     } else if (t.kind === 'btn') {
       // Sliding off a button keeps it held (thumbs drift), like a real pad.
     }

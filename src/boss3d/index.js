@@ -89,8 +89,9 @@ async function boot(opts) {
   let cssW = 1;
   let cssH = 1;
   const sizeHud = () => {
-    cssW = window.innerWidth;
-    cssH = window.innerHeight;
+    const forcedLand = coarse && window.innerHeight > window.innerWidth;
+    cssW = forcedLand ? window.innerHeight : window.innerWidth;
+    cssH = forcedLand ? window.innerWidth : window.innerHeight;
     hud.resize(cssW, cssH, Math.min(window.devicePixelRatio || 1, 2));
   };
   sizeHud();
@@ -622,12 +623,9 @@ async function boot(opts) {
     }
     ui.letterbox = 1;
     ui.nameCard = t < 1.2 ? 0 : t < 1.7 ? (t - 1.2) / 0.5 : t < 3.6 ? 1 : Math.max(0, 1 - (t - 3.6) / 0.5);
-    const skip = t > 0.5 && input.consume('any');
-    if (t >= 4.2 || skip) {
-      if (skip) {
-        bossActor.setTime(4.19);
-        cam.snapBehind(player.pos, boss.chest(_a));
-      }
+    // Intro cutscene is not skippable by tap/click/key.
+    input.clearEdges();
+    if (t >= 4.2) {
       ui.nameCard = 0;
       sub.clear();
       beginFight();
@@ -733,7 +731,8 @@ async function boot(opts) {
     if (frameTimes.length > 120) frameTimes.shift();
 
     input.poll();
-    ui.rotate = coarse && cssH > cssW;
+    // Never show a rotate prompt: portrait touch devices are force-rotated via CSS.
+    ui.rotate = false;
     if (input.mutePressed) {
       input.mutePressed = false;
       ui.muted = sfx.toggleMute();

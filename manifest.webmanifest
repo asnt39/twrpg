@@ -1,0 +1,9 @@
+{
+  "name": "장비 칸이 이상한 RPG",
+  "short_name": "twrpg",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1a1c2c",
+  "theme_color": "#1a1c2c"
+}

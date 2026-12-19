@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>장비 칸이 이상한 RPG</title>
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css" />
   <style>
@@ -58,6 +59,20 @@
       image-rendering: pixelated;
       image-rendering: crisp-edges;
       touch-action: none;
+    }
+
+    /* Force landscape layout on touch devices even when OS rotation lock keeps portrait. */
+    @media (orientation: portrait) and (pointer: coarse) {
+      #game, #boss3d {
+        position: fixed !important;
+        top: 0 !important;
+        left: 100vw !important;
+        width: 100vh !important;
+        width: 100dvh !important;
+        height: 100vw !important;
+        transform-origin: top left !important;
+        transform: rotate(90deg) !important;
+      }
     }
   </style>
 </head>
