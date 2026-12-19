@@ -145,8 +145,12 @@ State on `main` after the Act 3 balance pass (2× HP, heavy cooldown, death immu
   `src/boss3d/` imports nothing from the 2D modules (see CLAUDE.md rule 6).
 - **Checks used:** `node --check src/boss3d/*.js`; Playwright with SwiftShader (three served from a local copy) for a
   scripted fight: parry, combo, heavy, cooldown, riposte, each boss attack, phase 2, death/retry, victory.
-- **Open items:** (1) SFX are synthesized in `audio3d.js` and judged too weak — plan: optional sample override from
-  `assets/audio/boss/<name>.ogg` with the synth as fallback; CC0 candidates: OpenGameArt "Medieval sound effects –
-  Weapon impacts/Textures" (StillNorthMedia), SFXMint heavy slams, Riclmbr melee pack (itch.io). (2) BGM file support
+- **SFX samples:** `audio3d.js` can play a recorded file for `swing` / `parry` / `slam` instead of the synth
+  (`setSample`, `_sample`; a failed load falls back to the synth). 25 CC0 candidates (trimmed mono WAV) live in
+  `assets/audio/boss/candidates/<event>/`, listed in `candidates/index.json`, sources in `assets/audio/boss/CREDITS.md`.
+  The viewer (`&view=1`) has a right-hand panel: ◀ ▶ steps through candidates and plays them; the pick is saved in
+  localStorage (`twrpg.boss3d.sfx.<event>`) and the fight uses it on that browser. Nothing is shipped as default yet:
+  once the user picks, put the files in `DEFAULT_SAMPLES` and drop the unused candidates.
+- **Open items:** (1) Final SFX picks (see above). (2) BGM file support
   (user will provide music). (3) Act 4 visual novel after `twrpg:genre-mismatch`. (4) Real-device FPS unchecked
   (scene ≈ 110k tris after plate tessellation). (5) Hero death pose / 2D king sprite to match the 3D design.

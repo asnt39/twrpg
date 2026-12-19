@@ -1,0 +1,134 @@
+{
+ "_note": "Audition list for the model viewer (?boss3d=1&view=1). file is relative to assets/audio/boss/. All CC0, see CREDITS.md.",
+ "swing": [
+  {
+   "file": "candidates/swing/snm-katana-a.wav",
+   "name": "실녹음 카타나 A",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/swing/snm-katana-b.wav",
+   "name": "실녹음 카타나 B",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/swing/snm-katana-c.wav",
+   "name": "실녹음 카타나 C",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/swing/sn-sword-2.wav",
+   "name": "StarNinjas 휘두르기 2",
+   "src": "StarNinjas"
+  },
+  {
+   "file": "candidates/swing/sn-sword-4.wav",
+   "name": "StarNinjas 휘두르기 4",
+   "src": "StarNinjas"
+  },
+  {
+   "file": "candidates/swing/sn-sword-7.wav",
+   "name": "StarNinjas 휘두르기 7",
+   "src": "StarNinjas"
+  },
+  {
+   "file": "candidates/swing/sp-sword-swing.wav",
+   "name": "SpritePilot 휘두르기",
+   "src": "SpritePilot"
+  },
+  {
+   "file": "candidates/swing/rpg-swing.wav",
+   "name": "RPG팩 짧은 휙",
+   "src": "artisticdude"
+  }
+ ],
+ "parry": [
+  {
+   "file": "candidates/parry/snm-sabre-norse.wav",
+   "name": "실녹음 사브르×장검",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/parry/snm-sabre-katana.wav",
+   "name": "실녹음 사브르×카타나",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/parry/snm-norse-katana.wav",
+   "name": "실녹음 장검×카타나",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/parry/snm-axe-norse.wav",
+   "name": "실녹음 도끼×장검",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/parry/snm-axe-sabre-hilt.wav",
+   "name": "실녹음 도끼×칼자루",
+   "src": "StillNorthMedia (실녹음)"
+  },
+  {
+   "file": "candidates/parry/sn-clash-2.wav",
+   "name": "StarNinjas 충돌 2",
+   "src": "StarNinjas"
+  },
+  {
+   "file": "candidates/parry/sn-clash-7.wav",
+   "name": "StarNinjas 충돌 7",
+   "src": "StarNinjas"
+  },
+  {
+   "file": "candidates/parry/sn-clash-9.wav",
+   "name": "StarNinjas 충돌 9",
+   "src": "StarNinjas"
+  },
+  {
+   "file": "candidates/parry/sp-parry.wav",
+   "name": "SpritePilot 패링",
+   "src": "SpritePilot"
+  },
+  {
+   "file": "candidates/parry/sp-sword-clash.wav",
+   "name": "SpritePilot 검 충돌",
+   "src": "SpritePilot"
+  }
+ ],
+ "slam": [
+  {
+   "file": "candidates/slam/sp-hammer-smash.wav",
+   "name": "SpritePilot 해머 내려찍기",
+   "src": "SpritePilot"
+  },
+  {
+   "file": "candidates/slam/sp-body-fall.wav",
+   "name": "SpritePilot 몸 낙하",
+   "src": "SpritePilot"
+  },
+  {
+   "file": "candidates/slam/sp-armor-hit.wav",
+   "name": "SpritePilot 갑옷 타격",
+   "src": "SpritePilot"
+  },
+  {
+   "file": "candidates/slam/bmac-bong.wav",
+   "name": "BMacZero 금속 쿵(울림)",
+   "src": "BMacZero"
+  },
+  {
+   "file": "candidates/slam/bmac-thud-2.wav",
+   "name": "BMacZero 둔탁 2",
+   "src": "BMacZero"
+  },
+  {
+   "file": "candidates/slam/bmac-thud-3.wav",
+   "name": "BMacZero 둔탁 3",
+   "src": "BMacZero"
+  },
+  {
+   "file": "candidates/slam/snm-mace.wav",
+   "name": "실녹음 철퇴 충돌",
+   "src": "StillNorthMedia (실녹음)"
+  }
+ ]
+}
