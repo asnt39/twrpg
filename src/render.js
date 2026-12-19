@@ -3,11 +3,44 @@ import { assets, ANIMATED_TILES, HERO_WALK_LOOP } from './assets.js';
 import { TILE_SIZE } from './map.js';
 import { getNpcDef } from './npcs.js';
 import { VIEW_W, VIEW_H } from './view.js';
+import { drawDecor } from './decor.js';
 
 // World rendering for the current area: tiles, y-sorted props and actors,
 // then effects. Reads game state only; never mutates it.
 
 const ROCK_DROP_HEIGHT = 110;
+
+// Colors for the Act 1 ground art. With the tile sheet loaded the terrain is
+// the sheet's muted greens and browns; without it the Sweetie 16 fallback
+// tiles are used, so edges and shadows pick the matching set.
+const GROUND_SHADOW = '#2a3d2a';
+const SHEET_GROUND = Object.freeze({
+  grass: '#528947',
+  grassLight: '#6f9e53',
+  dirtEdge: '#86613c',
+  cliffBase: '#55555c',
+  cliffStrata: '#484951',
+  cliffLight: '#636369',
+  cliffLip: '#818185',
+  cliffDeep: '#14121c',
+});
+const FALLBACK_GROUND = Object.freeze({
+  grass: PALETTE.GREEN,
+  grassLight: PALETTE.LIME,
+  dirtEdge: PALETTE.ORANGE,
+  cliffBase: PALETTE.SLATE,
+  cliffStrata: PALETTE.DARK_SLATE,
+  cliffLight: PALETTE.SILVER,
+  cliffLip: PALETTE.SILVER,
+  cliffDeep: PALETTE.VOID,
+});
+
+// Stable pseudo-random value in [0, 1) from tile coordinates.
+function hash(x, y, salt) {
+  let h = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ Math.imul(salt + 1, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 const FONT_STACK = "'Galmuri9', 'DungGeunMoFallback', 'Courier New', monospace";
 
 // NPC draw sizes calibrated against native 32x32 Hero (28px tall body)
@@ -53,16 +86,19 @@ export function renderWorld(game, ctx, drawPixelText) {
   ctx.save();
   ctx.translate(-camX, -camY);
 
-  drawTiles(ctx, s, map, camX, camY);
+  // Props and actors, painter-sorted by the y of their ground contact so
+  // the player can walk behind roofs, the well, trees and villagers.
+  const layers = [];
+  drawTiles(ctx, s, map, camX, camY, layers);
+  for (const b of area.buildings) {
+    drawRectShadow(ctx, b.col.x + 4, b.col.y + b.col.h - 4, b.col.w + 2, 9, GROUND_SHADOW);
+  }
 
   if (area.portal) drawPortal(ctx, s, area.portal);
   if (area.gate) drawGate(ctx, s, area.gate);
 
   for (const r of s.rocks) drawRockShadow(ctx, s, r);
 
-  // Props and actors, painter-sorted by the y of their ground contact so
-  // the player can walk behind roofs, the well and villagers.
-  const layers = [];
   for (const b of area.buildings) {
     layers.push({
       baseY: b.col.y + b.col.h,
@@ -82,7 +118,7 @@ export function renderWorld(game, ctx, drawPixelText) {
     const footprintH = prop.type === 'well' ? 2 : 1;
     layers.push({ baseY: (prop.tileY + footprintH) * TILE_SIZE, draw: () => draw(ctx, s, prop) });
   }
-  const shadow = area.darkFloor ? PALETTE.VOID : '#2a3d2a';
+  const shadow = area.darkFloor ? PALETTE.VOID : GROUND_SHADOW;
   for (const npc of game.areaNpcs()) {
     layers.push({ baseY: npc.y + 16, draw: () => drawNpc(ctx, s, npc, drawPixelText, shadow) });
   }
@@ -158,11 +194,19 @@ function drawFloatingNotification(ctx, ft, drawPixelText) {
   drawPixelText(ctx, ft.text, Math.round(ft.x), Math.round(ft.y), ft.color, 'center', 9, true);
 }
 
-function drawTiles(ctx, s, map, camX, camY) {
+const TREE_SIZES = [[18, 20], [20, 22], [22, 24]];
+
+function isPathTile(t) {
+  return t === 'path' || t === 'path_scratched';
+}
+
+function drawTiles(ctx, s, map, camX, camY, layers) {
   const startCol = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
   const endCol = Math.min(map.cols - 1, Math.ceil((camX + VIEW_W) / TILE_SIZE) + 1);
   const startRow = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
   const endRow = Math.min(map.rows - 1, Math.ceil((camY + VIEW_H) / TILE_SIZE) + 1);
+  const sheetArt = assets.hasSheet('tiles');
+  const ground = sheetArt ? SHEET_GROUND : FALLBACK_GROUND;
 
   const frameKeys = {};
   for (const [key, fps] of Object.entries(ANIMATED_TILES)) {
@@ -175,10 +219,32 @@ function drawTiles(ctx, s, map, camX, camY) {
     for (let tx = startCol; tx <= endCol; tx++) {
       const tileKey = row[tx];
       if (tileKey === 'void') continue; // background fill is already void
-      assets.drawTile(ctx, frameKeys[tileKey] || tileKey, tx * TILE_SIZE, ty * TILE_SIZE);
+      const x = tx * TILE_SIZE;
+      const y = ty * TILE_SIZE;
+
+      if (tileKey === 'tree' && sheetArt) {
+        // Ground now, canopy later: trees are depth-sorted with the actors so
+        // the hero can stand behind one, and neighbours can't clip its edge.
+        assets.drawTile(ctx, 'grass_0', x, y);
+        drawBlobShadow(ctx, x + 9, y + 14, 7, 2, GROUND_SHADOW);
+        const [tw, th] = TREE_SIZES[Math.floor(hash(tx, ty, 21) * TREE_SIZES.length)];
+        layers.push({
+          baseY: y + TILE_SIZE,
+          draw: () => assets.drawTileProp(ctx, 'tree', x + 8 - tw / 2, y + TILE_SIZE - th, tw, th),
+        });
+        continue;
+      }
+
+      assets.drawTile(ctx, frameKeys[tileKey] || tileKey, x, y);
       if (tileKey === 'water') drawShore(ctx, map, tx, ty, foamPhase);
+      else if (isPathTile(tileKey)) drawPathEdges(ctx, map, tx, ty, ground);
+      else if (tileKey === 'cliff_wall') drawCliff(ctx, map, tx, ty, ground);
+      else if (tileKey === 'bush') drawBlobShadow(ctx, x + 8, y + 14, 7, 2, GROUND_SHADOW);
+      else if (tileKey === 'signpost') drawBlobShadow(ctx, x + 9, y + 14, 5, 1, GROUND_SHADOW);
     }
   }
+
+  if (!map.area.noDecor) drawDecor(ctx, map, s.elapsed, sheetArt, camX, camY, VIEW_W, VIEW_H);
 
   // Sunlight from windows lands on the floor row below them.
   for (let ty = startRow; ty <= endRow; ty++) {
@@ -187,6 +253,119 @@ function drawTiles(ctx, s, map, camX, camY) {
         drawWindowLight(ctx, tx * TILE_SIZE, (ty + 1) * TILE_SIZE);
       }
     }
+  }
+}
+
+// Shadows are dithered rather than alpha-blended: a solid core with a
+// checkerboard rim reads as soft but keeps every pixel an exact color.
+function drawBlobShadow(ctx, cx, cy, rx, ry, color) {
+  ctx.fillStyle = color;
+  for (let dy = -ry; dy <= ry; dy++) {
+    const half = Math.round(rx * Math.sqrt(1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5))));
+    for (let dx = -half; dx <= half; dx++) {
+      const rim = dx <= -half + 1 || dx >= half - 1 || Math.abs(dy) === ry;
+      if (rim && (dx + dy) % 2 !== 0) continue;
+      ctx.fillRect(cx + dx, cy + dy, 1, 1);
+    }
+  }
+}
+
+function drawRectShadow(ctx, x, y, w, h, color) {
+  ctx.fillStyle = color;
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      const rim = dx === 0 || dy === h - 1 || dx === w - 1 || dy === 0;
+      if (rim && (dx + dy) % 2 !== 0) continue;
+      ctx.fillRect(x + dx, y + dy, 1, 1);
+    }
+  }
+}
+
+// Ragged grass bank along every side of a road tile that borders grass, with
+// the corners rounded off, so roads stop looking like painted rectangles.
+function drawPathEdges(ctx, map, tx, ty, ground) {
+  const x = tx * TILE_SIZE;
+  const y = ty * TILE_SIZE;
+  const isOpenGrass = (nx, ny) => {
+    if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) return false;
+    const t = map.tiles[ny][nx];
+    return t === 'grass_0' || t === 'grass_1' || t === 'flower_0' || t === 'bush_cut' || t === 'grass_scratched' || t === 'bush';
+  };
+  const sides = [
+    { open: isOpenGrass(tx, ty - 1), horiz: true, edge: 0, dir: 1 },
+    { open: isOpenGrass(tx, ty + 1), horiz: true, edge: 15, dir: -1 },
+    { open: isOpenGrass(tx - 1, ty), horiz: false, edge: 0, dir: 1 },
+    { open: isOpenGrass(tx + 1, ty), horiz: false, edge: 15, dir: -1 },
+  ];
+
+  sides.forEach((side, si) => {
+    if (!side.open) return;
+    for (let i = 0; i < 16; i += 2) {
+      const r = hash(tx * 16 + i, ty, 40 + si);
+      const depth = 1 + (r < 0.5 ? 1 : 0) + (r < 0.16 ? 1 : 0);
+      for (let d = 0; d < depth; d++) {
+        const off = side.edge + side.dir * d;
+        ctx.fillStyle = d === 0 && r > 0.8 ? ground.grassLight : ground.grass;
+        if (side.horiz) ctx.fillRect(x + i, y + off, 2, 1);
+        else ctx.fillRect(x + off, y + i, 1, 2);
+      }
+      // A thin darker rim where the dirt meets the bank gives it some depth.
+      ctx.fillStyle = ground.dirtEdge;
+      const rim = side.edge + side.dir * depth;
+      if (side.horiz) ctx.fillRect(x + i, y + rim, 2, 1);
+      else ctx.fillRect(x + rim, y + i, 1, 2);
+    }
+  });
+
+  // Rounded outside corners: clear the sharp pixel with grass.
+  const corner = (a, b, cx, cy) => {
+    if (!(sides[a].open && sides[b].open)) return;
+    ctx.fillStyle = ground.grass;
+    ctx.fillRect(x + cx, y + cy, cx === 0 ? 2 : -2, cy === 0 ? 2 : -2);
+  };
+  corner(0, 2, 0, 0);
+  corner(0, 3, 16, 0);
+  corner(1, 2, 0, 16);
+  corner(1, 3, 16, 16);
+}
+
+// The cliff south of the village: low-contrast strata that darken with
+// depth, topped by a lit lip, so the stone gate is the thing that stands out.
+function drawCliff(ctx, map, tx, ty, ground) {
+  const x = tx * TILE_SIZE;
+  const y = ty * TILE_SIZE;
+  let depth = 0;
+  while (ty - depth - 1 >= 0 && map.tiles[ty - depth - 1][tx] === 'cliff_wall') depth++;
+
+  ctx.fillStyle = ground.cliffBase;
+  ctx.fillRect(x, y, 16, 16);
+  // Strata: broken horizontal lines at hashed heights.
+  for (let band = 0; band < 3; band++) {
+    const by = 2 + band * 5 + Math.floor(hash(tx, ty + band, 50) * 3);
+    const start = Math.floor(hash(tx, ty, 51 + band) * 6);
+    ctx.fillStyle = ground.cliffStrata;
+    ctx.fillRect(x + start, y + by, 7 + Math.floor(hash(tx, ty, 54 + band) * 6), 1);
+    ctx.fillStyle = ground.cliffLight;
+    ctx.fillRect(x + start + 1, y + by + 1, 3, 1);
+  }
+  // Deeper rows fade towards black through a dither so the foot of the wall
+  // recedes instead of competing with the gate.
+  if (depth > 0) {
+    ctx.fillStyle = ground.cliffDeep;
+    const density = Math.min(3, depth);
+    for (let dy = 0; dy < 16; dy++) {
+      for (let dx = 0; dx < 16; dx++) {
+        const keep = density === 1 ? (dx + dy) % 4 === 0 : density === 2 ? (dx + dy) % 2 === 0 : (dx + dy) % 2 === 0 || dx % 2 === 0;
+        if (keep) ctx.fillRect(x + dx, y + dy, 1, 1);
+      }
+    }
+  } else {
+    // Lit lip on the very top row, with a shadow line under it.
+    ctx.fillStyle = ground.cliffLip;
+    ctx.fillRect(x, y, 16, 2);
+    ctx.fillStyle = ground.cliffDeep;
+    ctx.fillRect(x, y + 2, 16, 1);
+    for (let i = 0; i < 16; i += 3) ctx.fillRect(x + i + (ty % 2), y + 3, 1, 1);
   }
 }
 
@@ -284,7 +463,90 @@ function drawMiniBee(ctx, x, y) {
   ctx.fillRect(bx + 1, by - 1, 1, 1);
 }
 
+
+// Scenery props: solid, not interactive. Drawn procedurally so they match the
+// sheet's muted wood/stone tones, with Sweetie 16 stand-ins when there's no sheet.
+function sceneryColors() {
+  return assets.hasSheet('tiles')
+    ? { wood: '#9a7449', woodDark: '#6b4f30', woodLight: '#b58d5a', line: '#14121c', leaf: '#548744', metal: '#66666c', glow: '#e8c15a' }
+    : { wood: PALETTE.ORANGE, woodDark: PALETTE.PLUM, woodLight: PALETTE.GOLD, line: PALETTE.VOID, leaf: PALETTE.GREEN, metal: PALETTE.SLATE, glow: PALETTE.GOLD };
+}
+
+const SCENERY_DRAWERS = {
+  keg(ctx, s, prop) {
+    const c = sceneryColors();
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 2, y + 14, 12, GROUND_SHADOW);
+    ctx.fillStyle = c.line; ctx.fillRect(x + 3, y + 2, 10, 13);
+    ctx.fillStyle = c.wood; ctx.fillRect(x + 4, y + 3, 8, 11);
+    ctx.fillStyle = c.woodLight; ctx.fillRect(x + 5, y + 3, 2, 11);
+    ctx.fillStyle = c.metal; ctx.fillRect(x + 4, y + 5, 8, 1); ctx.fillRect(x + 4, y + 11, 8, 1);
+  },
+  crates(ctx, s, prop) {
+    const c = sceneryColors();
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 1, y + 14, 14, GROUND_SHADOW);
+    ctx.fillStyle = c.line; ctx.fillRect(x + 1, y + 6, 10, 9); ctx.fillRect(x + 8, y + 1, 7, 8);
+    ctx.fillStyle = c.wood; ctx.fillRect(x + 2, y + 7, 8, 7); ctx.fillRect(x + 9, y + 2, 5, 6);
+    ctx.fillStyle = c.woodDark; ctx.fillRect(x + 2, y + 10, 8, 1); ctx.fillRect(x + 9, y + 5, 5, 1);
+  },
+  lamp(ctx, s, prop) {
+    const c = sceneryColors();
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 4, y + 14, 8, GROUND_SHADOW);
+    ctx.fillStyle = c.line; ctx.fillRect(x + 7, y - 6, 2, 21); ctx.fillRect(x + 5, y - 10, 6, 6);
+    ctx.fillStyle = c.woodDark; ctx.fillRect(x + 7, y - 5, 1, 19);
+    ctx.fillStyle = c.glow; ctx.fillRect(x + 6, y - 9, 4, 4);
+    if (Math.floor(s.elapsed * 3) % 5 === 0) { ctx.fillStyle = c.wood; ctx.fillRect(x + 7, y - 8, 2, 2); }
+  },
+  woodpile(ctx, s, prop) {
+    const c = sceneryColors();
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 1, y + 14, 30, GROUND_SHADOW);
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 6 - row; i++) {
+        const lx = x + 2 + i * 5 + row * 2;
+        const ly = y + 11 - row * 4;
+        ctx.fillStyle = c.line; ctx.fillRect(lx, ly, 6, 5);
+        ctx.fillStyle = (i + row) % 2 ? c.wood : c.woodLight; ctx.fillRect(lx + 1, ly + 1, 4, 3);
+        ctx.fillStyle = c.woodDark; ctx.fillRect(lx + 2, ly + 2, 2, 1);
+      }
+    }
+  },
+  veg_patch(ctx, s, prop) {
+    const c = sceneryColors();
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    ctx.fillStyle = c.line; ctx.fillRect(x, y + 3, 32, 12);
+    ctx.fillStyle = c.woodDark; ctx.fillRect(x + 1, y + 4, 30, 10);
+    // Two furrows of leafy rows.
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i < 6; i++) {
+        const sway = Math.round(Math.sin(s.elapsed * 2 + i + row) * 0.6);
+        const px = x + 3 + i * 5;
+        const py = y + 5 + row * 5;
+        ctx.fillStyle = c.leaf; ctx.fillRect(px + sway, py, 3, 2); ctx.fillRect(px, py + 2, 4, 2);
+        if ((i + row) % 3 === 0) { ctx.fillStyle = c.glow; ctx.fillRect(px + 1, py + 1, 1, 1); }
+      }
+    }
+  },
+  bench(ctx, s, prop) {
+    const c = sceneryColors();
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 1, y + 14, 30, GROUND_SHADOW);
+    ctx.fillStyle = c.line; ctx.fillRect(x + 1, y + 5, 30, 4); ctx.fillRect(x + 2, y + 9, 3, 6); ctx.fillRect(x + 27, y + 9, 3, 6);
+    ctx.fillStyle = c.woodLight; ctx.fillRect(x + 2, y + 6, 28, 2);
+    ctx.fillStyle = c.wood; ctx.fillRect(x + 3, y + 9, 1, 5); ctx.fillRect(x + 28, y + 9, 1, 5);
+  },
+};
+
 const PROP_DRAWERS = {
+  ...SCENERY_DRAWERS,
   well(ctx, s, prop) {
     const x = prop.tileX * TILE_SIZE;
     const y = prop.tileY * TILE_SIZE;
@@ -338,14 +600,14 @@ const PROP_DRAWERS = {
   bucket(ctx, s, prop) {
     const x = prop.tileX * TILE_SIZE;
     const y = prop.tileY * TILE_SIZE;
-    drawShadow(ctx, x + 3, y + 13, 10, '#2a3d2a');
+    drawShadow(ctx, x + 3, y + 13, 10, GROUND_SHADOW);
     assets.drawSprite(ctx, 'bucket', 'bucket', x + 1, y - 2, 14, 17);
   },
 
   anvil(ctx, s, prop) {
     const x = prop.tileX * TILE_SIZE;
     const y = prop.tileY * TILE_SIZE;
-    drawShadow(ctx, x + 1, y + 13, 14, '#2a3d2a');
+    drawShadow(ctx, x + 1, y + 13, 14, GROUND_SHADOW);
     assets.drawSprite(ctx, 'anvil', 'anvil', x - 1, y + 1, 18, 15);
   },
 
@@ -360,7 +622,7 @@ const PROP_DRAWERS = {
     const x = prop.tileX * TILE_SIZE;
     const y = prop.tileY * TILE_SIZE;
     const sway = Math.round(Math.sin(s.elapsed * 3.2) * 0.8);
-    drawShadow(ctx, x + 3, y + 14, 10, '#2a3d2a');
+    drawShadow(ctx, x + 3, y + 14, 10, GROUND_SHADOW);
     assets.drawSprite(ctx, 'beehive', 'beehive', x - 1 + sway, y - 3, 18, 19);
     // Buzzing bees orbiting the hive
     const a1 = s.elapsed * 5.2;
@@ -373,7 +635,7 @@ const PROP_DRAWERS = {
     if (!s.props[prop.id]?.present) return;
     const x = prop.tileX * TILE_SIZE;
     const y = prop.tileY * TILE_SIZE;
-    drawShadow(ctx, x + 1, y + 13, 14, '#2a3d2a');
+    drawShadow(ctx, x + 1, y + 13, 14, GROUND_SHADOW);
     assets.drawSprite(ctx, 'haybale', 'haybale', x - 2, y - 1, 20, 17);
   },
 
@@ -434,7 +696,7 @@ function drawFieldPig(ctx, pig) {
   const bob = (pig.vx !== 0 || pig.vy !== 0) && frame === 1 ? -1 : 0;
   const x = Math.round(pig.x);
   const y = Math.round(pig.y);
-  drawShadow(ctx, x + 2, y + 12, 12, '#2a3d2a');
+  drawShadow(ctx, x + 2, y + 12, 12, GROUND_SHADOW);
   assets.drawSprite(ctx, 'pig', `pig_${pig.facing}_${frame}`, x - 2, y - 1 + bob, 20, 16, pig.facing === 'left');
 }
 

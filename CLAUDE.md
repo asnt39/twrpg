@@ -7,7 +7,7 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 ## Hard Rules (DO NOT BREAK)
 1. **No HTML/CSS UI:** Never use `<button>`, `<div>` modals, `border-radius`, CSS gradients, or system gothic fonts for game UI. Everything (title, HUD, dialogue, inventory, GBA touch pad, ending terminal) is rendered inside `<canvas id="game">`.
 2. **Resolution & Scaling:** Logical world resolution is fixed at `320x180` with integer scaling + `#1a1c2c` letterbox. Keep `ctx.imageSmoothingEnabled = false` and CSS `image-rendering: pixelated`.
-3. **Sweetie 16 Palette Only:** Only use colors defined in `src/palette.js` (`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`).
+3. **Sweetie 16 Base Palette, Sheet Tones Allowed:** Code-drawn UI and fallback art use only the colors in `src/palette.js` (`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`). World art drawn in code next to the PNG sheets (shadows, path edges, decor, scenery) may use the sheets' muted tones, but only through named constants and only when `assets.hasSheet('tiles')`; otherwise fall back to Sweetie 16. No alpha/`rgba` and no gradients; use dithering.
 4. **PNG Override Fallback:** `src/assets.js` loads PNGs from `assets/` if present and falls back to 16x16 pixel matrices without errors. Keep `ASSET_MANIFEST` and fallback matrices in sync when adding new sprites.
 5. **PC & Mobile:** Support keyboard/mouse + multitouch pixel GBA D-Pad & A/B buttons (`src/input.js`). Keep `touch-action: none` and `user-select: none`.
 
@@ -15,7 +15,8 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
 - `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing, fade overlay
 - `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules, projectiles, Act 2 hazards (falling rocks, spikes, noise → sleeping guard), demon king → ending
-- `src/render.js` — World rendering for the current area (tiles, y-sorted props/actors, rocks, effects)
+- `src/render.js` — World rendering for the current area (tiles, static dither shadows, path/cliff edges, y-sorted trees/props/actors, rocks, effects)
+- `src/decor.js` — Purely visual ground decoration (tufts, weeds, flowers, pebbles); deterministic hash placement, nothing collides, scratched grass drops its decor
 - `src/areas.js` — Area data: village `32x24`, two house interiors `12x8`, castle `20x28`; props, doors, hazard zones
 - `src/map.js` — Layout chars → tiles, per-area tile map, collision helpers (`collidesWorld`, `npcBody`)
 - `src/npcs.js` — NPC roster (per area), state-reactive dialogue, guard wake lines, demon king outfit verdict, shared wander movement

@@ -41,6 +41,15 @@
 - NPCs can carry a custom `body` rect (the demon king keeps the player a step away so he stays visible).
 - `ANIMATED_TILES` in `assets.js` drives water and torch frames.
 
+## Village pass (alive-and-cozy)
+- Static dither shadows (houses, trees, bushes, signs, props) in `GROUND_SHADOW`; trees y-sort with random sizes.
+- Dirt paths get ragged grass banks + rounded corners; cliff wall is toned down (`drawCliff`).
+- `src/decor.js`: flowers/weeds/pebbles on grass. Decorative only; sword-boots scratching removes them.
+- Layout: farmer house moved to (23,3), tree clusters, bush thicket de-gridded (chest still fully enclosed).
+- Scenery props (keg, crates, lamp, woodpile, veg_patch, bench): solid, not interactive, footprints in `map.js`.
+- Colors: new art uses the sheet's muted tones when `assets.hasSheet('tiles')`, Sweetie 16 otherwise.
+  The committed sheets themselves are not Sweetie 16, so CLAUDE.md rule 3 was updated to allow sheet tones via named constants.
+
 ## Verified
 - Playwright (1280x720), scripted with real key input where it matters: house doors in/out (no re-entry
   bounce), pot pickup + empty stove, gate x3 → glitch → castle, bare-headed rock bonk + respawn, pot helmet
