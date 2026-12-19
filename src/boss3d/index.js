@@ -3,7 +3,8 @@
 // the 2D game is touched; this module only hides #game while it runs.
 //
 // Flow: loading -> title (needs a gesture for audio) -> intro cinematic -> fight
-//       -> dead (retry) | victory -> ERR_GENRE_MISMATCH hook.
+//       -> dead (retry) | victory -> he teleports out, a portal opens where the hero came in
+//       -> walk into it -> white-out -> src/crossy/ (the next genre) takes over the page.
 
 import * as THREE from 'three';
 import { setMaxAnisotropy, metalSet, mailSet, clothSet, bladeRuneTex } from './textures.js';
@@ -20,6 +21,7 @@ import { mergeRig } from './merge.js';
 import { Hud, loadHudFonts } from './hud.js';
 import { createViewer } from './viewer.js';
 import { sfx } from './audio3d.js';
+import { Portal } from './portal.js';
 
 const STEP = 1 / 60;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -138,6 +140,8 @@ async function boot(opts) {
   };
   const mat = makeMaterials(tex);
   const env = buildEnvironment(scene, renderer, { quality, metalNormal: tex.metal.normalMap });
+  // The way back out, behind where the hero walked in (player spawn is z = -8.5).
+  const portal = new Portal(scene, new THREE.Vector3(0, 0, -11.6), new THREE.Vector3(0, 0, 0));
 
   await say('마왕이 갑옷을 입는 중');
   const [heroActor, bossActor] = await Promise.all([loadActor('hero', mat), loadActor('boss', mat)]);
@@ -491,8 +495,9 @@ async function boot(opts) {
     fx.setPixelRatio(pixelRatio);
     input.computeLayout(cssW, cssH);
   };
+  const onOrient = () => setTimeout(resize, 120);
   window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+  window.addEventListener('orientationchange', onOrient);
   resize();
 
   input.onFirstGesture = () => {
@@ -508,6 +513,13 @@ async function boot(opts) {
   let endCard = null;
   let hooked = false;
   let viewer = null;
+  let stopped = false;
+  // After the kill: seconds since the killing blow, where he stood, the next scene's module.
+  let vt = 0;
+  let teleported = false;
+  const lastBossPos = new THREE.Vector3();
+  let nextScene = null;
+  let launching = false;
 
   function showHint(text, dur) {
     ui.hintText = text;
@@ -629,10 +641,16 @@ async function boot(opts) {
   function enterVictory() {
     mode = 'victory';
     modeT = 0;
+    vt = 0;
+    teleported = false;
     game._clearAt = time.real;
     game.fighting = false;
     sub.clear();
+    // A beat of dead stop on the killing blow, then the slow fall.
+    game.hitstop(0.14);
     game.slowmo(0.22, 1.2);
+    game._tpCue = false;
+    cineUntil = time.real + 3.3; // the orbit shot of the fall holds until the portal reveal
     cam.addTrauma(0.5);
     cam.fovPunch(-6);
     sfx.deathblow();
@@ -647,10 +665,8 @@ async function boot(opts) {
     return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
   }
 
-  function fireHook() {
-    if (hooked) return;
-    hooked = true;
-    const result = {
+  function lastResult() {
+    return {
       error: 'ERR_GENRE_MISMATCH',
       act: 3,
       outcome: 'victory',
@@ -665,12 +681,230 @@ async function boot(opts) {
       difficulty: game.difficulty,
       gameState: opts.gameState ?? null,
     };
+  }
+
+  function fireHook() {
+    if (hooked) return;
+    hooked = true;
+    const result = lastResult();
     try {
       if (typeof opts.onGenreMismatch === 'function') opts.onGenreMismatch(result);
     } catch (e) {
       console.error('[boss3d] onGenreMismatch handler failed', e);
     }
     window.dispatchEvent(new CustomEvent('twrpg:genre-mismatch', { detail: result }));
+  }
+
+  // ---------------------------------------------------------------- after the kill
+  // He doesn't shatter: he drops to a knee, then tears himself out of the scene in black smoke
+  // and red embers. The music drains away, the wind stays, and a portal opens where the hero
+  // walked in. Walking into it ends Act 3.
+  function bossPoints() {
+    const j = bossActor.rig && bossActor.rig.j;
+    if (j) return [j.chest, j.head, j.hips, j.uArmL, j.uArmR, j.thighL, j.thighR].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
+    const c = boss.chest(new THREE.Vector3());
+    return [c, c.clone().setY(0.6), c.clone().setY(2.2)];
+  }
+
+  function smoke(p, n, spread, up, life) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = Math.random() * spread;
+      fx.dust.emit({
+        x: p.x + Math.cos(a) * 0.25, y: p.y + (Math.random() - 0.5) * 0.5, z: p.z + Math.sin(a) * 0.25,
+        vx: Math.cos(a) * sp, vy: up * (0.4 + Math.random()), vz: Math.sin(a) * sp,
+        life: life * (0.7 + Math.random() * 0.6), s0: 0.18, s1: 0.75 + Math.random() * 0.5,
+        r: 0.025, g: 0.012, b: 0.018, a: 0.85, drag: 1.6,
+      });
+    }
+  }
+
+  function embers(p, n, speed) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.3 + Math.random());
+      fx.glow.emit({
+        x: p.x + (Math.random() - 0.5) * 0.6, y: p.y + (Math.random() - 0.5) * 1.2, z: p.z + (Math.random() - 0.5) * 0.6,
+        vx: Math.cos(a) * sp * 0.5, vy: 1 + Math.random() * speed, vz: Math.sin(a) * sp * 0.5,
+        life: 0.5 + Math.random() * 0.9, s0: 0.07, s1: 0.01, r: 2.8, g: 0.28, b: 0.08, drag: 1.2,
+      });
+    }
+  }
+
+  function teleportOut() {
+    teleported = true;
+    const pts = bossPoints();
+    const c = boss.chest(_a);
+    lastBossPos.set(c.x, 0, c.z);
+    for (const p of pts) {
+      smoke(p, quality === 'high' ? 16 : 9, 2.6, 1.6, 1.4);
+      embers(p, quality === 'high' ? 14 : 8, 4);
+    }
+    // Sparks thrown sideways, a red ring on the floor, a short red flash.
+    for (let i = 0; i < 40; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 4 + Math.random() * 7;
+      fx.sparks.emit(c.x, 0.4 + Math.random() * 2.4, c.z, Math.cos(a) * sp, 1 + Math.random() * 4, Math.sin(a) * sp, 0.25 + Math.random() * 0.4, 1);
+    }
+    fx.ring(_b.set(lastBossPos.x, 0.05, lastBossPos.z), 7, 0.8, new THREE.Color(2.2, 0.15, 0.08));
+    fx.flash(_b.set(c.x, 1.6, c.z), 3.2, new THREE.Color(3.2, 0.35, 0.15), 0.12);
+    fx.flashLight(_b.set(c.x, 1.6, c.z), 0xff2a10, 30, 0.7);
+    cam.addTrauma(0.38);
+    post.split = Math.max(post.split, 0.01);
+    bossActor.root.visible = false;
+    if (bossActor.cloth) bossActor.cloth.mesh.visible = false;
+    fx.bossTrail.clear();
+  }
+
+  function updateAftermath(rdt) {
+    vt += rdt;
+    // The fall: smoke starts to bleed off him, then the blink.
+    if (!teleported) {
+      if (vt > 0.55) {
+        const pts = bossPoints();
+        const k = Math.min(1, (vt - 0.55) / 0.8);
+        for (const p of pts) if (Math.random() < 0.5 * k) smoke(p, 1, 0.4, 0.9, 1.1);
+        if (Math.random() < k) embers(pts[0], 1, 1.5);
+      }
+      if (!game._tpCue && vt > 0.75) {
+        game._tpCue = true;
+        sfx.teleport();
+      }
+      if (vt > 1.35) teleportOut();
+    } else if (vt < 3.2) {
+      // Afterimage: what's left of him keeps smoking for a moment.
+      const k = 1 - (vt - 1.35) / 1.85;
+      if (Math.random() < k) smoke(_a.copy(lastBossPos).setY(0.3 + Math.random() * 2), 1, 0.5, 0.8, 1.2);
+      if (Math.random() < k * 0.6) embers(_a.copy(lastBossPos).setY(1.2), 1, 1.2);
+    }
+
+    // Banner: just the word, then it gets out of the way.
+    const ba = vt < 2.0 ? 0 : vt < 2.6 ? (vt - 2.0) / 0.6 : vt < 4.6 ? 1 : Math.max(0, 1 - (vt - 4.6) / 0.6);
+    banner = ba > 0 ? { text: '승리', sub: '', color: '#d6b25e', alpha: ba, grow: Math.min(1, (vt - 2.0) / 6) * 0.05 } : null;
+    endCard = null;
+    if (vt > 3) fireHook();
+
+    if (!portal.active && vt > 3.4) {
+      portal.openNow();
+      sfx.portalOpen();
+      nextScene = nextScene || import('../crossy/index.js');
+      nextScene.catch(() => {});
+      // Show it once: a slow look from beside the hero toward the tear, then hand the camera back.
+      const pc = portal.centre(_a);
+      const hp = player.pos;
+      const dx = pc.x - hp.x;
+      const dz = pc.z - hp.z;
+      const l = Math.hypot(dx, dz) || 1;
+      cam.script = {
+        pos: new THREE.Vector3(hp.x - (dx / l) * 3.2 + (dz / l) * 1.4, 2.4, hp.z - (dz / l) * 3.2 - (dx / l) * 1.4),
+        target: pc.clone(),
+        k: 1.8,
+      };
+      cineUntil = time.real + 2.2;
+      cam.locked = false;
+      showHint(coarse ? '왔던 길에 포탈이 열렸다' : '왔던 길에 포탈이 열렸다 — WASD로 이동', 4.5);
+    }
+    if (mode === 'victory' && vt > 5.0) {
+      mode = 'aftermath';
+      modeT = 0;
+    }
+    if (cam.script && time.real > cineUntil) cam.script = null;
+
+    if (portal.active && portal.open > 0.6 && player.state !== 'cine' && portal.dist(player.pos) < 0.95) enterWarp();
+  }
+
+  function enterWarp() {
+    mode = 'warp';
+    modeT = 0;
+    player.state = 'cine';
+    player.actor.play('Idle', { fade: 0.2 });
+    portal.surge = 1;
+    sfx.warp();
+    game._warpFrom = cam.pos.clone();
+    game._warpPlayer = player.pos.clone();
+    cineUntil = Infinity;
+    nextScene = nextScene || import('../crossy/index.js');
+  }
+
+  function updateWarp(rdt) {
+    const t = modeT;
+    const pc = portal.centre(_a);
+    // Pulled in: the hero slides into the disc, the camera rushes after him.
+    const e = Math.min(1, t / 0.9);
+    const ee = e * e * (3 - 2 * e);
+    player.pos.lerpVectors(game._warpPlayer, _b.set(portal.pos.x, 0, portal.pos.z), ee);
+    const dir = _c.subVectors(pc, game._warpFrom);
+    const end = _mv.copy(pc).addScaledVector(dir.normalize(), -0.35);
+    cam.script = { pos: game._warpFrom.clone().lerp(end, ee * ee), target: pc.clone(), k: 30 };
+    if (t > 0.15 && t < 0.2) cam.fovPunch(-10);
+    portal.surge = Math.max(portal.surge, 0.6 + t);
+    post.split = Math.max(post.split, 0.004 + t * 0.02);
+    ui.white = Math.max(0, Math.min(1, (t - 0.35) / 0.7));
+    if (t >= 1.15 && !launching) launchNext();
+  }
+
+  function launchNext() {
+    launching = true;
+    const result = lastResult();
+    (nextScene || import('../crossy/index.js'))
+      .then((m) => {
+        const audioCtx = sfx.handoff();
+        teardown();
+        return m.startCrossy({ entry: opts.entry || 'url', gameState: opts.gameState ? JSON.parse(JSON.stringify(opts.gameState)) : null, act3: result, audioCtx });
+      })
+      .catch((e) => {
+        console.error('[boss3d] next scene failed to start', e);
+        if (stopped) return;
+        launching = false;
+        ui.white = 0;
+        mode = 'aftermath';
+        player.state = 'free';
+        cam.script = null;
+        showHint('다음 장면을 불러오지 못했어. 포탈에 다시 들어가 봐', 4);
+        player.pos.z += 2;
+      });
+  }
+
+  function disposeScene(root) {
+    const seen = new Set();
+    root.traverse((o) => {
+      if (o.geometry && !seen.has(o.geometry)) {
+        seen.add(o.geometry);
+        o.geometry.dispose();
+      }
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        for (const v of Object.values(m)) if (v && v.isTexture && !seen.has(v)) {
+          seen.add(v);
+          v.dispose();
+        }
+        if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture && !seen.has(u.value)) {
+          seen.add(u.value);
+          u.value.dispose();
+        }
+        m.dispose();
+      }
+    });
+  }
+
+  // Leave nothing running: loop, listeners, GPU memory, DOM.
+  function teardown() {
+    if (stopped) return;
+    stopped = true;
+    window.removeEventListener('resize', resize);
+    window.removeEventListener('orientationchange', onOrient);
+    input.dispose();
+    portal.dispose();
+    disposeScene(scene);
+    if (scene.environment) scene.environment.dispose();
+    if (composer.dispose) composer.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    host.remove();
+    if (window.__BOSS3D__ === api) window.__BOSS3D__ = null;
+    running = null;
   }
 
   // ---------------------------------------------------------------- intro cinematic
@@ -807,6 +1041,7 @@ async function boot(opts) {
   }
 
   function frame(now) {
+    if (stopped) return;
     requestAnimationFrame(frame);
     let rdt = (now - last) / 1000;
     last = now;
@@ -817,6 +1052,7 @@ async function boot(opts) {
   }
 
   function tick(rdt, draw) {
+    if (stopped) return;
     time.real += rdt;
     frameTimes.push(rdt);
     if (frameTimes.length > 120) frameTimes.shift();
@@ -925,25 +1161,10 @@ async function boot(opts) {
         mode = 'fadein';
         modeT = 0;
       }
-    } else if (mode === 'victory') {
-      // Soft dying ash rises off the kneeling king; his body and lowered sword remain.
-      if (modeT > 1.2 && modeT < 5.2 && bossActor.rig) {
-        const j = bossActor.rig.j;
-        const pts = [j.chest, j.head, j.hips].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
-        fx.ashFrom(pts, Math.max(0, Math.round((quality === 'high' ? 28 : 16) * rdt)));
-      }
-      // Just the word, held: no result card for now (Act 4 isn't built yet). The hook still fires
-      // so the 2D game can pick the run up later.
-      const a = modeT < 2.2 ? 0 : Math.min(1, (modeT - 2.2) / 0.7);
-      const canRetry = modeT > 5;
-      banner = a > 0 ? { text: '승리', sub: canRetry ? (coarse ? '화면을 눌러 다시 도전' : '아무 키나 눌러 다시 도전') : '', color: '#d6b25e', alpha: a, grow: Math.min(1, (modeT - 2.2) / 6) * 0.05 } : null;
-      endCard = null;
-      if (modeT > 3) fireHook();
-      if (canRetry && input.consume('any') && !opts.onGenreMismatch) {
-        hooked = false;
-        mode = 'fadeout';
-        modeT = 0;
-      } else if (!canRetry) input.clearEdges();
+    } else if (mode === 'victory' || mode === 'aftermath') {
+      updateAftermath(rdt);
+    } else if (mode === 'warp') {
+      updateWarp(rdt);
     } else if (mode === 'fadein') {
       post.fade = Math.max(0, 1 - modeT / 0.6);
       if (modeT >= 0.6) mode = 'fight';
@@ -993,9 +1214,10 @@ async function boot(opts) {
     }
     // Violet rim: breathes slowly, swells in phase 2, drains away as he dies.
     {
-      const want = mode === 'victory' ? 0 : (boss.phase === 2 ? 1.2 : 0.85) * (0.88 + 0.12 * Math.sin(time.real * 1.7));
+      const gone = !boss.alive;
+      const want = gone ? 0 : (boss.phase === 2 ? 1.2 : 0.85) * (0.88 + 0.12 * Math.sin(time.real * 1.7));
       const cur = BOSS_AURA.uAuraStrength.value;
-      BOSS_AURA.uAuraStrength.value = mode === 'victory' ? cur * Math.exp(-rdt * 1.5) : want;
+      BOSS_AURA.uAuraStrength.value = gone ? cur * Math.exp(-rdt * 1.5) : want;
     }
     if (mat.emberSeam) {
       const t = time.real;
@@ -1006,6 +1228,7 @@ async function boot(opts) {
     }
     fx.update(simDt);
     env.update(simDt, time.real);
+    portal.update(rdt, mode === 'warp' ? null : camera.position);
 
     // ---- camera
     const look = input.takeLook();
@@ -1055,6 +1278,21 @@ async function boot(opts) {
     ui.banner = banner && (mode === 'dead' || mode === 'fadeout' || mode === 'victory') ? banner : null;
     ui.endCard = mode === 'victory' ? endCard : null;
     ui.hint = Math.max(0, Math.min(1, hintT));
+    // Portal guidance: a soft glow on the screen edge while the portal is off-screen.
+    ui.guide = null;
+    if (portal.active && mode === 'aftermath' && !cam.script) {
+      portal.centre(_a).project(camera);
+      const behind = _a.z > 1;
+      let gx = _a.x;
+      let gy = _a.y;
+      if (behind) {
+        gx = -gx;
+        gy = -gy;
+      }
+      const off = behind || Math.abs(gx) > 0.92 || Math.abs(gy) > 0.9;
+      if (off) ui.guide = { angle: Math.atan2(-gy * cssH, gx * cssW), alpha: 0.55 + 0.25 * Math.sin(time.real * 2.4) };
+    }
+    if (mode !== 'warp') ui.white = Math.max(0, (ui.white || 0) - rdt * 2);
     ui.touch = coarse || input.isTouch;
     ui.touchLayout = input.layout;
     ui.stick = input.stick;
@@ -1130,7 +1368,7 @@ async function boot(opts) {
   }
 
   const api = {
-    game, renderer, scene, camera, env, fx, sfx, sub, stats, time, ui,
+    game, renderer, scene, camera, env, fx, sfx, sub, stats, time, ui, player, portal,
     get mode() { return mode; },
     get viewer() { return viewer; },
     get pixelRatio() { return pixelRatio; },

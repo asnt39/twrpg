@@ -153,17 +153,60 @@ export class Hud {
       g.globalAlpha = 1;
     }
     if (ui.nameCard > 0.01) this._nameCard(ui, s);
-    if (ui.touch && ui.mode === 'fight') this._touch(ui, s);
+    if (ui.touch && (ui.mode === 'fight' || ui.mode === 'aftermath')) this._touch(ui, s);
+    if (ui.guide) this._guide(ui.guide, s);
     if (ui.banner) this._banner(ui.banner, s);
     if (ui.diffChoice && ui.diffChoice.visible) this._diffChoice(ui.diffChoice, s);
     if (ui.endCard) this._endCard(ui, s);
-    if (ui.hint > 0.01 && ui.mode === 'fight') this._hint(ui, s);
+    if (ui.hint > 0.01 && (ui.mode === 'fight' || ui.mode === 'victory' || ui.mode === 'aftermath')) this._hint(ui, s);
     if (ui.muted) {
       g.font = `${Math.round(12 * s)}px ${SERIF}`;
       g.fillStyle = C.textDim;
       g.textAlign = 'right';
       g.fillText('음소거 (M)', w - 20 * s, 26 * s);
     }
+    // White-out into the portal.
+    if (ui.white > 0.001) {
+      g.fillStyle = `rgba(244,248,255,${Math.min(1, ui.white)})`;
+      g.fillRect(0, 0, w, h);
+    }
+  }
+
+  // Off-screen portal: a cold glow pooled on the screen edge in its direction, nothing else.
+  _guide(gd, s) {
+    const g = this.g;
+    const { w, h } = this;
+    const cx = w / 2;
+    const cy = h / 2;
+    const dx = Math.cos(gd.angle);
+    const dy = Math.sin(gd.angle);
+    // Where the ray from the centre leaves the screen.
+    const tx = dx !== 0 ? (dx > 0 ? (w - cx) / dx : -cx / dx) : Infinity;
+    const ty = dy !== 0 ? (dy > 0 ? (h - cy) / dy : -cy / dy) : Infinity;
+    const t = Math.min(tx, ty);
+    const ex = cx + dx * t;
+    const ey = cy + dy * t;
+    const r = 150 * s;
+    const grad = g.createRadialGradient(ex, ey, 0, ex, ey, r);
+    grad.addColorStop(0, `rgba(150,200,255,${0.38 * gd.alpha})`);
+    grad.addColorStop(0.45, `rgba(110,160,255,${0.14 * gd.alpha})`);
+    grad.addColorStop(1, 'rgba(90,140,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(ex - r, ey - r, r * 2, r * 2);
+    // A small chevron just inside the edge.
+    const ix = ex - dx * 26 * s;
+    const iy = ey - dy * 26 * s;
+    g.save();
+    g.translate(ix, iy);
+    g.rotate(gd.angle);
+    g.strokeStyle = `rgba(200,225,255,${0.7 * gd.alpha})`;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(-6 * s, -8 * s);
+    g.lineTo(4 * s, 0);
+    g.lineTo(-6 * s, 8 * s);
+    g.stroke();
+    g.restore();
   }
 
   _loading(ui, s) {

@@ -89,8 +89,11 @@
   `import('./src/boss3d/index.js').then((m) => m.startBoss3D({ gameState, onGenreMismatch }))` — it hides `#game`
   and draws into its own full-screen WebGL canvas + HUD canvas. Wired into the Act 2 ending: the terminal's `▶ ACT 3 시작` (Z / tap) calls `game.launchAct3()` (scene `'act3'` parks the 2D loop; WebGL/CDN failure returns to the terminal). 다시하기 is ESC / its button.
 - **Flow:** loading → title (any key / tap unlocks audio) → ~6 s intro (three cut shots, eyes ignite, name card,
-  skippable) → fight → `사망` + retry (skips the intro) or a held `승리` banner (hook fires at 3 s, any key retries after 5 s;
-  the old result/terminal card is removed until Act 4 exists).
+  skippable) → fight → `사망` + retry (skips the intro), or on victory: 0.14 s hitstop, armour stays whole, at 1.35 s the king
+  teleports out (dark smoke + red embers + ring, `teleportOut()`), `승리` banner 2.0–5.2 s (hook fires at 3 s), the synth pad
+  fades to ambience, at 3.4 s a portal opens at the arena entrance (`portal.js`, camera reveal, edge glow + chevron in
+  the HUD while it is off-screen). Walking into it (`mode 'warp'`) zooms in, whites out and hands off to
+  `src/crossy/` (`launchNext()` → `teardown()` → `startCrossy`). No retry after a win.
 - **Hook:** on victory `opts.onGenreMismatch(result)` is called and `window` gets
   `CustomEvent('twrpg:genre-mismatch', { detail: result })`; `result = { error: 'ERR_GENRE_MISMATCH', outcome,
   clearTime, deaths, parries, ripostes, hitsTaken, expectedGenre: 'soulslike', nextGenre: 'visual_novel', gameState }`.
@@ -121,6 +124,30 @@
   phase-2 light toggles, a flat "bright" light for inspecting the armour. No fight logic runs; panel drawn by `hud.js _viewer`. `window.__BOSS3D__` exposes
   `advance(sec)` (fixed-step sim, used by the Playwright checks), `setPaused`, `retry`, `skipToFight`, `killBoss`.
 
+## Act 3.5 — road crossing (`src/crossy/`) → visual novel entry (`src/vn/`)
+- **Chain:** boss victory → portal → `startCrossy({ entry, gameState, act3, audioCtx })` → voxel road crossing (quarter-view
+  orthographic Three.js) → shoulder cutscene (완드래곤 is hit by a truck, `[완드래곤 사망]`) → item window next to the
+  injured 오로팜 (`평범한 치료 물약` is added to the carried copy of `gameState.inventory`; it fails with `[효과 없음. 유통기한 지남]`,
+  every other item works with its own line, see `story.js REACT`) → he stands up → `startVN({ …, background, portrait })`
+  → VN layout (blurred roadside, his portrait, 호감도 0 %, first line) → `window` event `twrpg:vn-ready` with
+  `{ affection, gameState, act3, crossy }`. The VN's 3-turn dialogue, 중현 and the return to 2D are not built yet.
+- **Isolation:** neither folder imports from the 2D modules or from `src/boss3d/`; data moves only through the `opts`
+  objects (deep copies). Each scene disposes its renderer / geometry / listeners before the next one starts, and the
+  WebAudio context is handed along (`handoff()`) so mobile needs no new gesture.
+- **Files:** crossy `index.js` (boot, phases `enter/play/cutscene/approach/items/treat/wake/tovn`, director, capture),
+  `world.js` (rows, lanes, scenery), `traffic.js` (trucks, diving roadsters with ground shadow + chevron warning strip),
+  `hero.js` (0.14 s hop, squash/stretch, 3-deep input buffer), `models.js` / `voxel.js` (merged voxel meshes, low-poly cars),
+  `fx.js`, `audio.js`, `hud.js` (canvas HUD, D-pad, dialogue, item window, ERR flash), `input.js` (keys, tap = forward, swipe,
+  D-pad), `story.js` (item list + reactions). vn `index.js`.
+- **Controls:** arrows / WASD hop, Space / Enter confirm, Esc back, M mute; touch: tap = forward, swipe = direction,
+  D-pad bottom-right. A hit is instant death, respawn after 0.45 s at the last green checkpoint row.
+  Phones held upright get the same CSS force-landscape as `#game` / `#boss3d` (`#crossy`, `#vn` in index.html); sizes
+  and pointer coordinates are swapped / mapped back in `crossy/index.js`, `crossy/input.js _pt` and `vn/index.js`.
+- **Debug:** `index.html?crossy=1` (start at the road), `?vn=1` (VN layout alone, no portrait because nothing captured it).
+  `window.__CROSSY__`: `phase`, `setPaused`, `advance(sec)` (sim + one draw), `step(sec)` (sim, no draw — use this for
+  bots under SwiftShader), `press(type, dir)`, `tapAt`, `warpTo(c, r)`, `teardown`. `window.__VN__`: `state`, `advance`, `dispose`.
+  `window.__BOSS3D__` also exposes `player` and `portal`.
+
 ## Verified
 - Playwright (1280x720), scripted with real key input where it matters: house doors in/out (no re-entry
   bounce), pot pickup + empty stove, gate x3 → glitch → castle, bare-headed rock bonk + respawn, pot helmet
@@ -130,7 +157,8 @@
 - No page errors; only the expected 404s for optional PNG overrides.
 
 ## Next Planned Tasks
-1. **Act 4 wiring:** the Act 2 ending now launches `startBoss3D`; the Act 4 visual novel after `twrpg:genre-mismatch` is the next step. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
+1. **Visual novel body:** `src/vn/` opens and shows the first line; the 3-turn dialogue, 호감도 changes, 중현 and the
+   return to the 2D ending start from `twrpg:vn-ready`. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
 2. **Save/Load:** nothing persists across reloads yet (`getExportableGameState()` is the natural payload).
 3. **Graphics polish (left):** pond inner corners are still square, guard has one sleep pose, castle torches
    cast no light, farmer/elder have no walk frames (they don't move yet).
@@ -152,5 +180,5 @@ State on `main` after the Act 3 balance pass (2× HP, heavy cooldown, death immu
   localStorage (`twrpg.boss3d.sfx.<event>`) and the fight uses it on that browser. Nothing is shipped as default yet:
   once the user picks, put the files in `DEFAULT_SAMPLES` and drop the unused candidates.
 - **Open items:** (1) Final SFX picks (see above). (2) BGM file support
-  (user will provide music). (3) Act 4 visual novel after `twrpg:genre-mismatch`. (4) Real-device FPS unchecked
+  (user will provide music). (3) VN body after `twrpg:vn-ready` (see Act 3.5). (4) Real-device FPS unchecked
   (scene ≈ 110k tris after plate tessellation). (5) Hero death pose / 2D king sprite to match the 3D design.

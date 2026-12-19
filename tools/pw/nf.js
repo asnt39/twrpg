@@ -40,7 +40,7 @@ const VENDOR = process.env.THREE_DIR || 'vendor/three';
   await page.screenshot({ path: 'nf_v3.png' });
   await adv(4); const u2 = await page.evaluate(() => { const ui = window.__BOSS3D__.ui; return { banner: ui.banner && ui.banner.text, sub: ui.banner && ui.banner.sub, card: !!ui.endCard, hook: window.__hook }; }); console.log('victory 7s', JSON.stringify(u2));
   await page.screenshot({ path: 'nf_v7.png' });
-  await page.keyboard.press('KeyJ'); await adv(2.0); console.log('retry', JSON.stringify(await st()));
+  await page.keyboard.press('KeyJ'); await adv(2.0); console.log('no retry after victory (expect aftermath)', JSON.stringify(await st()));
   console.log('errors', JSON.stringify(errors));
   await browser.close();
 })();

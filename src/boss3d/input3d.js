@@ -25,12 +25,16 @@ export class Input3D {
     this._gpPrev = [];
     this.lastDevice = 'kb';
 
-    window.addEventListener('keydown', (e) => this._key(e, true));
-    window.addEventListener('keyup', (e) => this._key(e, false));
-    window.addEventListener('blur', () => {
+    // Window-level handlers are kept so dispose() can take them off again when the scene ends.
+    this._onKeyDown = (e) => this._key(e, true);
+    this._onKeyUp = (e) => this._key(e, false);
+    this._onBlur = () => {
       this.keys.clear();
       for (const k of Object.keys(this.held)) this.held[k] = false;
-    });
+    };
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => this._down(e));
     el.addEventListener('pointermove', (e) => this._moveEv(e));
@@ -39,12 +43,13 @@ export class Input3D {
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === el;
     });
-    window.addEventListener('mousemove', (e) => {
+    this._onMouse = (e) => {
       if (this.pointerLocked) {
         this.look.x += e.movementX * 0.0022;
         this.look.y += e.movementY * 0.0022;
       }
-    });
+    };
+    window.addEventListener('mousemove', this._onMouse);
     window.addEventListener('wheel', () => {}, { passive: true });
   }
 
@@ -282,5 +287,15 @@ export class Input3D {
 
   clearEdges() {
     for (const a of ACTIONS) this.edges[a] = false;
+  }
+
+  dispose() {
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    window.removeEventListener('mousemove', this._onMouse);
+    if (document.pointerLockElement === this.el && document.exitPointerLock) document.exitPointerLock();
+    this.keys.clear();
+    this.onFirstGesture = null;
   }
 }
