@@ -9,7 +9,7 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 2. **Resolution & Scaling:** Logical world resolution is fixed at `320x180` with integer scaling + `#1a1c2c` letterbox. Keep `ctx.imageSmoothingEnabled = false` and CSS `image-rendering: pixelated`.
 3. **Sweetie 16 Base Palette, Sheet Tones Allowed:** Code-drawn UI and fallback art use only the colors in `src/palette.js` (`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`). World art drawn in code next to the PNG sheets (shadows, path edges, decor, scenery) may use the sheets' muted tones, but only through named constants and only when `assets.hasSheet('tiles')`; otherwise fall back to Sweetie 16. No alpha/`rgba` and no gradients; use dithering.
 4. **PNG Override Fallback:** `src/assets.js` loads PNGs from `assets/` if present and falls back to 16x16 pixel matrices without errors. Keep `ASSET_MANIFEST` and fallback matrices in sync when adding new sprites.
-5. **PC & Mobile:** Support keyboard/mouse + multitouch pixel GBA D-Pad & A/B buttons (`src/input.js`). Keep `touch-action: none` and `user-select: none`.
+5. **PC & Mobile:** Support keyboard/mouse + multitouch pixel GBA D-Pad & A/B buttons (`src/input.js`). Keep `touch-action: none` and `user-select: none`. Touch devices play in landscape only: held upright they get a canvas-drawn rotate prompt and the game pauses (`input.needsRotate`). In landscape the pad sits in the side letterbox bars; it is hidden on the title and intro.
 
 ## Architecture
 - `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
@@ -21,7 +21,7 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `src/areas.js` — Area data: village `32x24`, two house interiors `12x8`, castle `20x49`; props, doors, hazard zones (slime `battleZone`, `rockZone`, spikes)
 - `src/map.js` — Layout chars → tiles, per-area tile map, collision helpers (`collidesWorld`, `npcBody`)
 - `src/npcs.js` — NPC roster (per area), state-reactive dialogue, guard wake lines, demon king outfit verdict, shared wander movement
-- `src/ui.js` — Canvas-drawn Title, HUD, area banner, Dialogue, Inventory, dither fade, Glitch transition, ending JSON terminal
+- `src/ui.js` — Canvas-drawn Title (2x Galmuri11, pig-hat hero, slot strip), opening intro, rotate prompt, HUD, area banner, Dialogue, Inventory, dither fade, Glitch transition, ending JSON terminal
 - `src/input.js` — Keyboard, mouse, and Canvas GBA multitouch pad (press edges are latched so sub-frame taps are not lost)
 - `src/assets.js` — PNG override loader + Sweetie 16 pixel matrices + procedural tiles (interior/castle)
 - `src/audio.js` — WebAudio 8-bit chiptune SFX synthesizer

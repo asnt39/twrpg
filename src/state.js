@@ -97,7 +97,8 @@ function createPropState() {
 
 export function createInitialState() {
   return {
-    scene: 'title', // 'title' | 'playing' | 'glitch' | 'ending'
+    scene: 'title', // 'title' | 'intro' | 'playing' | 'glitch' | 'ending'
+    intro: null,    // { index, chars, timer } during the opening lines
     areaId: 'village',
     tick: 0,
     elapsed: 0,

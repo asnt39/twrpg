@@ -44,6 +44,12 @@ const FACING_CONE_COS = 0.35; // ~70° either side of the facing direction
 
 const FADE_TIME = 0.22;
 
+export const INTRO_LINES = Object.freeze([
+  '심심해진 마왕이 마을을 치기로 했다.',
+  '그래서 내가 여기로 소환됐다.',
+]);
+const INTRO_CHAR_TIME = 0.05;
+
 // Falling rocks: a shadow grows for ROCK_FALL_TIME, then the rock lands.
 // Tuned so a bare head can't make it through: every volley lands one rock
 // where the player is heading, one on them and two at random, ~4.5 volleys/s.
@@ -125,12 +131,49 @@ export class Game {
     this.showToast('1막 다시 시작!', PALETTE.CYAN, 2.0);
   }
 
+  // Title → two-line intro on black → fade into the village.
   startPlay() {
-    if (this.state.scene === 'title') {
-      audio.unlock();
-      audio.playUiOpen();
-      this.state.scene = 'playing';
+    const s = this.state;
+    if (s.scene !== 'title' || this.fade) return;
+    audio.unlock(); // creates or resumes the AudioContext inside the gesture
+    audio.playUiOpen();
+    s.scene = 'intro';
+    s.intro = { index: 0, chars: 0, timer: 0 };
+  }
+
+  advanceIntro() {
+    const s = this.state;
+    const it = s.intro;
+    if (s.scene !== 'intro' || !it || this.fade) return;
+    const line = INTRO_LINES[it.index];
+    if (it.chars < line.length) {
+      it.chars = line.length; // first tap finishes the line
+      return;
+    }
+    audio.playUiMove();
+    if (it.index < INTRO_LINES.length - 1) {
+      it.index++;
+      it.chars = 0;
+      it.timer = 0;
+      return;
+    }
+    this.startFade(() => {
+      s.scene = 'playing';
+      s.intro = null;
       this.showToast('촌장에게 말을 걸거나 마을을 둘러보자!', PALETTE.GOLD, 2.8);
+    }, 0.45);
+  }
+
+  updateIntro(dt) {
+    const it = this.state.intro;
+    if (!it) return;
+    const line = INTRO_LINES[it.index];
+    if (it.chars >= line.length) return;
+    it.timer += dt;
+    while (it.timer >= INTRO_CHAR_TIME && it.chars < line.length) {
+      it.timer -= INTRO_CHAR_TIME;
+      it.chars++;
+      if (line[it.chars - 1] !== ' ' && it.chars % 2 === 1) audio.playBlip(300);
     }
   }
 
@@ -638,11 +681,18 @@ export class Game {
 
     if (this.fade) this.updateFade(dt);
 
-    // Title screen
+    // Title screen: any button starts
     if (s.scene === 'title') {
-      if (input.justPressed.action || input.justPressed.inventory) {
-        this.startPlay();
-      }
+      const jp = input.justPressed;
+      if (jp.action || jp.inventory || jp.cancel) this.startPlay();
+      return;
+    }
+
+    // Opening lines on black
+    if (s.scene === 'intro') {
+      this.updateIntro(dt);
+      const jp = input.justPressed;
+      if (jp.action || jp.inventory || jp.cancel) this.advanceIntro();
       return;
     }
 

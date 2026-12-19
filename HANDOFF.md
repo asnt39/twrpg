@@ -1,6 +1,11 @@
 # HANDOFF.md
 
 ## Current State (Act 1 village + houses → Act 2 castle, playable end to end)
+- **Title → intro:** title is "장비 칸이 이상한 RPG" (also the tab title) on plain void with sparse scan scratches,
+  the pig-hat hero and a 머/무/신 slot strip. Any key or tap (resumes the AudioContext) opens a two-line typed
+  intro on black (`INTRO_LINES` in game.js, scene `'intro'`); the last tap fades into the village.
+- **Mobile:** landscape only. Upright phones see a rotate prompt and the game pauses; the pad lives in the side
+  letterbox bars and stays hidden on the title and intro.
 - Every map is an **area** in `src/areas.js` (layout + props + doors + hazard zones). `Game.setArea()` caches one
   tile map per area, so cut bushes and scratched paths stay that way when you come back.
 - **Act 1 — village** (`32x24`): elder house + farmer house (now enterable), plaza with well, pond, pig pasture,

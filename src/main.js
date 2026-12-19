@@ -1,13 +1,15 @@
 import { PALETTE } from './palette.js';
 import { assets } from './assets.js';
 import { audio } from './audio.js';
-import { Game } from './game.js';
+import { Game, INTRO_LINES } from './game.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { InputManager } from './input.js';
 import {
   UI_LAYOUT,
   drawPixelText,
   renderTitleScreen,
+  renderIntro,
+  renderRotatePrompt,
   renderHud,
   renderEncounter,
   renderDialogue,
@@ -42,10 +44,13 @@ input.onFirstGesture = () => audio.unlock();
 input.onTouchDetected = () => resizeCanvas();
 input.isOverlayModalOpen = () => (
   game.state.scene === 'title' ||
+  game.state.scene === 'intro' ||
   game.state.scene === 'ending' ||
   game.state.inventoryOpen ||
   !!game.state.dialogue
 );
+// No buttons until the game proper: the title and intro just take a tap.
+input.isPadHidden = () => game.state.scene === 'title' || game.state.scene === 'intro';
 
 let viewportRect = { x: 0, y: 0, w: VIEW_W, h: VIEW_H, scale: 1 };
 
@@ -58,19 +63,13 @@ function resizeCanvas() {
 
   const cw = displayCanvas.width;
   const ch = displayCanvas.height;
-  const isPortrait = cw / Math.max(1, ch) < 1.15;
-
-  // Reserve lower letterbox area in portrait mode so elevated touch controls stay clear of both viewport and bottom nav bar
-  const availH = isPortrait ? Math.floor(ch * 0.58) : ch;
-
-  // Strict Integer Scaling priority (at least 1x)
-  const scale = Math.max(1, Math.floor(Math.min(cw / VIEW_W, availH / VIEW_H)));
+  // Strict Integer Scaling priority (at least 1x). Touch devices only play in
+  // landscape, so there is no portrait control deck to leave room for.
+  const scale = Math.max(1, Math.floor(Math.min(cw / VIEW_W, ch / VIEW_H)));
   const vw = VIEW_W * scale;
   const vh = VIEW_H * scale;
   const vx = Math.floor((cw - vw) / 2);
-  const vy = isPortrait
-    ? Math.max(0, Math.floor((availH - vh) * 0.35))
-    : Math.floor((ch - vh) / 2);
+  const vy = Math.floor((ch - vh) / 2);
 
   viewportRect = { x: vx, y: vy, w: vw, h: vh, scale };
   input.updateViewportAndPadLayout(cw, ch, viewportRect);
@@ -111,6 +110,10 @@ function handleViewportTaps() {
   for (const tap of taps) {
     if (s.scene === 'title') {
       game.startPlay();
+      continue;
+    }
+    if (s.scene === 'intro') {
+      game.advanceIntro();
       continue;
     }
 
@@ -168,8 +171,12 @@ function renderFrame() {
   }
   lastScene = s.scene;
 
-  if (s.scene === 'title') {
+  if (input.needsRotate) {
+    renderRotatePrompt(bufCtx, s);
+  } else if (s.scene === 'title') {
     renderTitleScreen(bufCtx, s);
+  } else if (s.scene === 'intro') {
+    renderIntro(bufCtx, s, INTRO_LINES);
   } else if (s.scene === 'glitch') {
     renderGlitchTransition(bufCtx, snapshotCanvas, s);
   } else if (s.scene === 'ending') {
@@ -222,9 +229,15 @@ function loop(now) {
 
   while (accumulator >= FIXED_DT) {
     input.pollFrame();
-    handleViewportTaps();
-    handleInventoryPointers();
-    game.update(FIXED_DT, input);
+    if (input.needsRotate) {
+      // Held upright: the game waits, and stray taps are dropped.
+      input.consumeViewportTaps();
+      input.consumePointerEvents();
+    } else {
+      handleViewportTaps();
+      handleInventoryPointers();
+      game.update(FIXED_DT, input);
+    }
     accumulator -= FIXED_DT;
   }
 

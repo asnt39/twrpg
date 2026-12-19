@@ -72,7 +72,6 @@ function wrapPixelText(ctx, text, maxWidth, size = 9) {
 }
 
 export const UI_LAYOUT = {
-  titleStartBtn: { x: 86, y: 124, w: 148, h: 22 },
   hudBagBtn: { x: 266, y: 4, w: 50, h: 16 },
   // Separated to bottom-right inside inventory panel (far from top-right hudBagBtn at y=4..20)
   invCloseBtn: { x: 248, y: 148, w: 54, h: 20 },
@@ -92,64 +91,191 @@ export const UI_LAYOUT = {
   endingReplayBtn: { x: 100, y: 150, w: 120, h: 20 },
 };
 
+// ---------------------------------------------------------------- title
+
+const GAME_TITLE = '장비 칸이 이상한 RPG';
+const TITLE_SCALE = 2;
+
+// The title is rendered once, at the pixel font's native size, to a small
+// canvas whose pixels are snapped fully on or off, then drawn at 2x: chunky
+// and clean. Rebuilt once the font has actually loaded.
+let titleCache = null;
+function getTitleSprites() {
+  const fontReady = !document.fonts || (document.fonts.status === 'loaded' && document.fonts.check(FONT_TITLE));
+  if (titleCache && titleCache.fontReady === fontReady) return titleCache;
+
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = FONT_TITLE;
+  const w = Math.ceil(probe.measureText(GAME_TITLE).width) + 2;
+  const h = 15;
+  const tint = (color) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.font = FONT_TITLE;
+    g.textBaseline = 'top';
+    g.fillStyle = color;
+    g.fillText(GAME_TITLE, 0, 1);
+    const img = g.getImageData(0, 0, w, h);
+    const d = img.data;
+    for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 128 ? 255 : 0;
+    g.putImageData(img, 0, 0);
+    return c;
+  };
+  titleCache = { fontReady, w, h, white: tint(PALETTE.WHITE), shadow: tint(PALETTE.DARK_SLATE) };
+  return titleCache;
+}
+
+function drawGameTitle(ctx, cy) {
+  const t = getTitleSprites();
+  const S = TITLE_SCALE;
+  const dw = t.w * S;
+  const dh = t.h * S;
+  const x = Math.round((VIEW_W - dw) / 2);
+  const y = Math.round(cy - dh / 2);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(t.shadow, x, y + S, dw, dh);
+  ctx.drawImage(t.white, x, y, dw, dh);
+}
+
+// Sparse horizontal scan scratches and dust, deterministic per time slice.
+function drawTitleNoise(ctx, state) {
+  const slice = Math.floor(state.elapsed * 2.5);
+  const lines = 7;
+  for (let i = 0; i < lines; i++) {
+    const seed = (i * 2654435761 + Math.floor(slice / (i % 3 + 1)) * 40503) >>> 0;
+    const ly = (seed % 172) + 4;
+    const lx = (seed >>> 8) % 300;
+    const lw = 8 + ((seed >>> 16) % 30);
+    // Keep the scratches out of the centre column where the content sits.
+    if (lx + lw > 80 && lx < 240 && ly > 20) continue;
+    ctx.fillStyle = i % 3 === 0 ? PALETTE.PURPLE : PALETTE.DARK_SLATE;
+    ctx.fillRect(lx, ly, lw, 1);
+    if (i % 2 === 0) ctx.fillRect(lx + lw + 3, ly, 2, 1);
+  }
+  ctx.fillStyle = PALETTE.DARK_SLATE;
+  for (let i = 0; i < 9; i++) {
+    const seed = (i * 1103515245 + 12345) >>> 0;
+    const dx = seed % VIEW_W;
+    const dy = (seed >>> 10) % VIEW_H;
+    if (Math.floor(state.elapsed * 1.5 + i) % 5 === 0) continue; // faint flicker
+    ctx.fillRect(dx, dy, 1, 1);
+  }
+}
+
 export function renderTitleScreen(ctx, state) {
   ctx.imageSmoothingEnabled = false;
-  // Deep night sky backdrop
+  // Same void as the letterbox, so the title has no visible frame at all.
   ctx.fillStyle = PALETTE.VOID;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  drawTitleNoise(ctx, state);
 
-  // Subtle pixel starfield & pixel ground strip
-  for (let i = 0; i < 24; i++) {
-    const sx = (i * 53 + 17) % VIEW_W;
-    const sy = (i * 29 + 9) % 108;
-    const twinkle = Math.floor(state.elapsed * 3 + i) % 4 === 0;
-    ctx.fillStyle = twinkle ? PALETTE.GOLD : i % 2 === 0 ? PALETTE.SLATE : PALETTE.DARK_SLATE;
-    ctx.fillRect(sx, sy, 1, 1);
+  drawGameTitle(ctx, 38);
+
+  // The hero, barefoot, wearing the village pig as a hat: drawn with the
+  // same sprites and offsets the game uses for a pig in the head slot.
+  const cx = VIEW_W / 2;
+  const feetY = 100;
+  const px = cx - 8;
+  const py = feetY - 16;
+  ctx.fillStyle = PALETTE.DARK_SLATE;
+  ctx.fillRect(px + 4, py + 13, 8, 3);
+  ctx.fillRect(px + 3, py + 14, 10, 1);
+  assets.drawHero(ctx, 'down', 0, px - 8, py - 16, 32, 32);
+  const headBaseY = assets.hasSheet('hero') ? py - 12 : py;
+  const headBob = Math.round(Math.sin(state.elapsed * 6) * 0.6);
+  assets.drawSprite(ctx, 'pig', 'pig_right_0', px - 1, headBaseY - 12 + headBob, 18, 14);
+
+  // Three tiny equipment slots: pig in 머, the others empty.
+  const slotW = 16;
+  const gap = 4;
+  const sx0 = Math.round(cx - (slotW * 3 + gap * 2) / 2);
+  const sy = 110;
+  for (let i = 0; i < EQUIP_SLOTS.length; i++) {
+    const slot = EQUIP_SLOTS[i];
+    const x = sx0 + i * (slotW + gap);
+    const filled = slot.id === 'head';
+    drawPixelBox(ctx, x, sy, slotW, slotW, PALETTE.DARK_SLATE, PALETTE.VOID, filled ? PALETTE.SILVER : PALETTE.SLATE);
+    if (filled) assets.drawSprite(ctx, 'pig', 'pig_right_0', x + 2, sy + 2, 12, 12);
+    drawPixelText(ctx, slot.label[0], x + slotW / 2, sy + slotW + 2, PALETTE.SLATE, 'center', 9, false);
   }
 
-  // Pixel village horizon strip
-  ctx.fillStyle = PALETTE.TEAL;
-  ctx.fillRect(0, 148, VIEW_W, 32);
-  ctx.fillStyle = PALETTE.GREEN;
-  ctx.fillRect(0, 150, VIEW_W, 30);
-  ctx.fillStyle = PALETTE.DARK_SLATE;
-  ctx.fillRect(0, 147, VIEW_W, 1);
+  // Blinking start prompt, then the small grey hint.
+  if (Math.floor(state.elapsed * 2.2) % 3 !== 2) {
+    drawPixelText(ctx, '▶ 게임 시작', VIEW_W / 2, 147, PALETTE.WHITE, 'center', 9);
+  }
+  drawPixelText(ctx, 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 162, PALETTE.SLATE, 'center', 9, false);
+}
 
-  // Title banner frame
-  drawPixelBox(ctx, 26, 12, 268, 52, PALETTE.NAVY, PALETTE.VOID, PALETTE.GOLD);
-  drawPixelText(ctx, '평범한 용사의 16비트 RPG', VIEW_W / 2, 21, PALETTE.GOLD, 'center', 12);
-  drawPixelText(ctx, 'ACT 1 : 시작 마을 (장비 규칙 이상 감지)', VIEW_W / 2, 41, PALETTE.CYAN, 'center', 9);
-
-  // Animated sprite showcase using confirmed 1:1 sprite sheets
-  const walkCols = [1, 2, 3, 4];
-  const heroCol = walkCols[Math.floor(state.elapsed * 5) % 4];
-  const bob = Math.floor(state.elapsed * 5) % 2;
+// Phones held upright: a pixel phone tipping onto its side, and the ask.
+export function renderRotatePrompt(ctx, state) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   const cx = VIEW_W / 2;
-  const stageY = 72;
-  drawPixelBox(ctx, cx - 64, stageY, 128, 44, PALETTE.DARK_SLATE, PALETTE.VOID, PALETTE.SLATE);
-  assets.drawNpc(ctx, 'elder', cx - 54, stageY + 8, 32, 32);
-  assets.drawHero(ctx, 'down', heroCol, cx - 16, stageY + 8, 32, 32);
-  assets.drawSprite(ctx, 'pig', `pig_right_${bob}`, cx - 9, stageY + 1 + bob, 18, 14);
-  assets.drawSprite(ctx, 'iron_sword', 'iron_sword', cx + 26, stageY + 14 - bob, 20, 20);
+  const cy = 70;
+  const sideways = Math.floor(state.elapsed / 1.1) % 2 === 1;
+  const w = sideways ? 44 : 24;
+  const h = sideways ? 24 : 44;
+  const x = Math.round(cx - w / 2);
+  const y = Math.round(cy - h / 2);
+  ctx.fillStyle = PALETTE.SILVER;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+  ctx.fillStyle = PALETTE.SILVER;
+  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  // Screen, then a speaker slit on the short edge.
+  ctx.fillStyle = sideways ? PALETTE.NAVY : PALETTE.DARK_SLATE;
+  if (sideways) {
+    ctx.fillRect(x + 6, y + 4, w - 12, h - 8);
+    ctx.fillStyle = PALETTE.SLATE;
+    ctx.fillRect(x + 3, y + h / 2 - 3, 1, 6);
+    // a tiny hero on the sideways screen
+    ctx.fillStyle = PALETTE.WHITE;
+    ctx.fillRect(cx - 2, y + 9, 4, 4);
+    ctx.fillStyle = PALETTE.SKY;
+    ctx.fillRect(cx - 2, y + 13, 4, 2);
+  } else {
+    ctx.fillRect(x + 4, y + 6, w - 8, h - 12);
+    ctx.fillStyle = PALETTE.SLATE;
+    ctx.fillRect(x + w / 2 - 3, y + 3, 6, 1);
+  }
+  // Curved arrow hint, stepped pixels.
+  if (!sideways) {
+    ctx.fillStyle = PALETTE.GOLD;
+    const ax = x + w + 6;
+    const ay = y + 6;
+    ctx.fillRect(ax, ay, 6, 1);
+    ctx.fillRect(ax + 6, ay + 1, 1, 2);
+    ctx.fillRect(ax + 7, ay + 3, 1, 6);
+    ctx.fillRect(ax + 5, ay + 7, 5, 1);
+    ctx.fillRect(ax + 6, ay + 8, 3, 1);
+    ctx.fillRect(ax + 7, ay + 9, 1, 1);
+  }
+  drawPixelText(ctx, '화면을 가로로 돌려주세요', cx, 112, PALETTE.WHITE, 'center', 9, false);
+  drawPixelText(ctx, '가로 화면에서만 플레이할 수 있어요', cx, 128, PALETTE.SLATE, 'center', 9, false);
+}
 
-  // Start button (pixel style, blinks border)
-  const btn = UI_LAYOUT.titleStartBtn;
-  const pulse = Math.floor(state.elapsed * 3.5) % 2 === 0;
-  drawPixelBox(
-    ctx,
-    btn.x,
-    btn.y,
-    btn.w,
-    btn.h,
-    pulse ? PALETTE.BLUE : PALETTE.NAVY,
-    PALETTE.VOID,
-    pulse ? PALETTE.GOLD : PALETTE.SILVER
-  );
-  drawPixelText(ctx, '▶ 게임 시작 (Z / TAP)', VIEW_W / 2, btn.y + 6, PALETTE.WHITE, 'center', 9);
-
-  // Footer controls hint
-  drawPixelText(ctx, '이동: 방향키/WASD   행동: Z/Space   가방: I/Tab', VIEW_W / 2, 160, PALETTE.VOID, 'center', 9, false);
-  drawPixelText(ctx, '이동: 방향키/WASD   행동: Z/Space   가방: I/Tab', VIEW_W / 2, 159, PALETTE.WHITE, 'center', 9, false);
+// Opening lines on black, typed out one at a time.
+export function renderIntro(ctx, state, lines) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = PALETTE.VOID;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  const it = state.intro;
+  if (!it) return;
+  const line = lines[it.index];
+  const shown = line.slice(0, it.chars);
+  ctx.font = FONT_BODY;
+  const fullW = Math.ceil(ctx.measureText(line).width);
+  // Left-aligned at the finished line's start so typing doesn't slide.
+  const x = Math.round((VIEW_W - fullW) / 2);
+  drawPixelText(ctx, shown, x, 84, PALETTE.WHITE, 'left', 9, false);
+  if (it.chars >= line.length && Math.floor(state.elapsed * 2.5) % 2 === 0) {
+    drawPixelText(ctx, '▼', VIEW_W / 2, 104, PALETTE.SLATE, 'center', 9, false);
+  }
+  drawPixelText(ctx, `${it.index + 1}/${lines.length}`, VIEW_W - 8, VIEW_H - 14, PALETTE.DARK_SLATE, 'right', 9, false);
 }
 
 export function renderHud(ctx, state) {
