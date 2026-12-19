@@ -66,7 +66,7 @@ export const ITEMS = Object.freeze({
     slotHint: {
       head: '머리에 얹었다. 푹신해서 돌이 떨어져도 안 아플 듯.',
       weapon: '휘두르면 지푸라기가 사방으로 날린다.',
-      boots: '발에 묶었다! Act 2 낙석/가시 데미지를 무효화한다!',
+      boots: '발에 묶었다! 푹신해서 가시밭도 거뜬하다.',
     },
   },
 });
@@ -122,6 +122,9 @@ export function createInitialState() {
       attackDir: 'down',
       invulnTimer: 0,
       beeStingTimer: 0,
+      hp: 10,          // only slimes take it away; rocks and spikes send you back instead
+      maxHp: 10,
+      hurtTimer: 0,    // red blink after a slime hit
     },
 
     camera: {
@@ -162,6 +165,8 @@ export function createInitialState() {
     projectiles: [], // spinning pig projectiles
     rocks: [],       // falling rocks in the castle: { x, y, t, duration }
     rockSpawnTimer: 0,
+    slimes: [],      // castle corridor slimes, see slimes.js
+    encounter: null, // { t } while the encounter flash plays
     particles: [],   // dust, sparks, leaves, stone rubble, bees
     floatingTexts: [], // pixel popups ("팅!", "1/3", "꿀!")
 
@@ -201,13 +206,18 @@ export function createInitialState() {
       bushesCut: 0,
       chestOpened: false,
       rockBonks: 0,
-      rockBlockedBy: null,     // item id worn on the head (or haybale boots) when a rock was stopped
+      rockBlockedBy: null,     // item id worn on the head when a rock was stopped
       guardWokenBy: null,      // noise source that woke the castle guard
       spikesCrossedWith: null, // item id worn on the feet over the spikes
       spikeBonks: 0,
       potBanged: false,
       ruleBreaks: null,        // slots the demon king counted as rule-breaking
       act2Cleared: false,
+      // Slime corridor. Runtime only: not part of the exported save shape.
+      slimeBattleDone: false,
+      slimeBattleResult: null, // 'won' once all three are down
+      slimesDefeated: 0,
+      slimeKnockouts: 0,
     },
   };
 }

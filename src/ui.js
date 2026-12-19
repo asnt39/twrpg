@@ -184,6 +184,9 @@ export function renderHud(ctx, state) {
     }
   }
 
+  // HP only matters inside the castle, where the slimes are.
+  if (state.areaId === 'castle') drawHpBar(ctx, state);
+
   // Top-right clickable [가방(N)] pixel button
   const bagBtn = UI_LAYOUT.hudBagBtn;
   const hasUnreadItems = state.inventory.length > 0 && !state.inventoryOpen;
@@ -241,6 +244,72 @@ export function renderHud(ctx, state) {
     ctx.restore();
     drawPixelText(ctx, state.toast.text, VIEW_W / 2, ty + 4, state.toast.color, 'center', 9, true);
   }
+}
+
+function drawHpBar(ctx, state) {
+  const p = state.player;
+  const x = 122;
+  const y = 4;
+  const cells = p.maxHp;
+  const w = 22 + cells * 7;
+  const blink = p.hurtTimer > 0 && Math.floor(p.hurtTimer * 20) % 2 === 0;
+  drawPixelBox(ctx, x, y, w, 16, PALETTE.NAVY, PALETTE.VOID, blink ? PALETTE.CRIMSON : PALETTE.SLATE);
+  drawPixelText(ctx, 'HP', x + 4, y + 4, p.hp <= 3 ? PALETTE.CRIMSON : PALETTE.SILVER, 'left', 9);
+  for (let i = 0; i < cells; i++) {
+    const cx = x + 19 + i * 7;
+    const cy = y + 5;
+    const fill = Math.max(0, Math.min(1, p.hp - i)); // 1 full, 0.5 half, 0 empty
+    ctx.fillStyle = PALETTE.DARK_SLATE;
+    ctx.fillRect(cx, cy, 6, 6);
+    if (fill > 0) {
+      const fw = fill >= 1 ? 6 : 3;
+      ctx.fillStyle = PALETTE.CRIMSON;
+      ctx.fillRect(cx, cy, fw, 6);
+      ctx.fillStyle = PALETTE.ORANGE;
+      ctx.fillRect(cx, cy, fw, 2);
+    }
+  }
+}
+
+// Monster encounter: the screen strobes white, then a name card drops in.
+export function renderEncounter(ctx, state) {
+  const enc = state.encounter;
+  if (!enc) return;
+  const t = enc.t;
+  if (t < 0.36) {
+    const phase = Math.floor(t * 22) % 3;
+    if (phase === 0) {
+      ctx.fillStyle = PALETTE.WHITE;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    } else if (phase === 1) {
+      ctx.fillStyle = getLightPattern(ctx);
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    return;
+  }
+  const text = '슬라임 3마리가 나타났다!';
+  ctx.font = FONT_BODY;
+  const w = Math.ceil(ctx.measureText(text).width) + 24;
+  const slide = Math.min(1, (t - 0.36) / 0.12);
+  const bx = Math.round((VIEW_W - w) / 2);
+  const by = Math.round(60 - (1 - slide) * 10);
+  drawPixelBox(ctx, bx, by, w, 18, PALETTE.VOID, PALETTE.VOID, PALETTE.CRIMSON);
+  drawPixelText(ctx, text, VIEW_W / 2, by + 5, PALETTE.WHITE, 'center', 9, false);
+}
+
+let lightPattern = null;
+function getLightPattern(ctx) {
+  if (!lightPattern) {
+    const c = document.createElement('canvas');
+    c.width = 2;
+    c.height = 2;
+    const g = c.getContext('2d');
+    g.fillStyle = PALETTE.WHITE;
+    g.fillRect(0, 0, 1, 1);
+    g.fillRect(1, 1, 1, 1);
+    lightPattern = ctx.createPattern(c, 'repeat');
+  }
+  return lightPattern;
 }
 
 const DIALOGUE_BOX = { x: 8, y: 124, w: VIEW_W - 16, h: 50 };

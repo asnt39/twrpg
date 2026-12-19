@@ -21,6 +21,16 @@ import {
 } from './npcs.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { renderWorld } from './render.js';
+import {
+  createSlimes,
+  updateSlime,
+  slimeAlive,
+  knockSlime,
+  setSlimeState,
+  slimeHurtRect,
+  SLIME_DAMAGE,
+  DEAD_TOTAL,
+} from './slimes.js';
 
 const PLAYER_SPEED = 70; // px/sec
 const ATTACK_COOLDOWN = 0.5; // sec
@@ -35,9 +45,24 @@ const FACING_CONE_COS = 0.35; // ~70° either side of the facing direction
 const FADE_TIME = 0.22;
 
 // Falling rocks: a shadow grows for ROCK_FALL_TIME, then the rock lands.
-const ROCK_FALL_TIME = 0.8;
-const ROCK_INTERVAL = 0.62;
-const ROCK_GRACE = 0.35; // quiet moment after stepping into the hall
+// Tuned so a bare head can't make it through: every volley lands one rock
+// where the player is heading, one on them and two at random, ~4.5 volleys/s.
+// Anything worn on the head blocks them, so with a helmet it's a walk.
+const ROCK_FALL_TIME = 0.5;
+const ROCK_INTERVAL = 0.22;
+const ROCK_RANDOM_PER_VOLLEY = 2;
+const ROCK_GRACE = 0.25; // quiet moment after stepping into the hall
+const ROCK_HIT_HALF_W = 10;
+const ROCK_HIT_HALF_H = 9;
+// Mercy frames after being sent back to a checkpoint. Kept short so they
+// can't be used to sprint across the rock hall or the spike floor.
+const RESPAWN_INVULN = 0.3;
+
+// Slime corridor
+const ENCOUNTER_TIME = 0.75;   // world freezes while the encounter flash plays
+const SLIME_HIT_INVULN = 0.9;  // after a slime hit lands on the player
+const PIG_STUN_CHANCE = 0.5;   // pig shot: chance the slime freezes ("꿀꿀")
+const PIG_BOOTS_BATTLE_SPEED = 1.4;
 
 // How far each kind of racket carries (px). The guard sleeps through
 // sword swings; only properly obnoxious noise reaches him.
@@ -170,6 +195,11 @@ export class Game {
     s.floatingTexts.length = 0;
     s.rockSpawnTimer = ROCK_GRACE;
     s.nearbyInteractable = null;
+    // An unfinished slime fight starts over from the top next time.
+    if (!s.flags.slimeBattleDone) {
+      s.slimes = [];
+      s.encounter = null;
+    }
 
     // The player arrives standing on (or right by) the way back; it only
     // works again once they have stepped off it.
@@ -668,6 +698,15 @@ export class Game {
       return;
     }
 
+    // Encounter flash: everything holds still for a beat, then the slimes go.
+    if (s.encounter) {
+      s.encounter.t += dt;
+      this.updateParticles(dt);
+      this.updateFloatingTexts(dt);
+      if (s.encounter.t >= ENCOUNTER_TIME) this.beginSlimeFight();
+      return;
+    }
+
     // Dialogue overlay
     if (s.dialogue) {
       const dlg = s.dialogue;
@@ -716,12 +755,17 @@ export class Game {
     if (s.player.invulnTimer > 0) {
       s.player.invulnTimer = Math.max(0, s.player.invulnTimer - dt);
     }
+    if (s.player.hurtTimer > 0) {
+      s.player.hurtTimer = Math.max(0, s.player.hurtTimer - dt);
+    }
 
     // World simulation
     this.updatePlayer(dt, input);
     this.updateBeeHeadSelfDamage(dt);
     this.updateFieldPig(dt);
     this.updateNpcs(dt);
+    this.updateSlimeBattle(dt);
+    if (this.fade || s.encounter) return;
     this.updateProjectiles(dt);
     this.updateRocks(dt);
     this.updateParticles(dt);
@@ -785,6 +829,7 @@ export class Game {
     let moveSpeed = PLAYER_SPEED;
     if (hasSwordBoots) moveSpeed *= 1.06;
     if (boots === 'iron_pot') moveSpeed *= 0.9; // two pots are not running shoes
+    if (boots === 'village_pig' && this.slimeFightActive()) moveSpeed *= PIG_BOOTS_BATTLE_SPEED;
 
     const box = PLAYER_BOX;
     const opts = { ignoreBushes: hasSwordBoots };
@@ -1322,6 +1367,11 @@ export class Game {
   // Shared melee hit check against collectible props (beehive/haybale) and NPCs (elder dentures, reactions)
   hitEntitiesInBox(hitX, hitY, hitW, hitH, source) {
     const s = this.state;
+    for (const sl of s.slimes) {
+      if (!slimeAlive(sl)) continue;
+      const r = slimeHurtRect(sl);
+      if (rectOverlaps(hitX, hitY, hitW, hitH, r.x, r.y, r.w, r.h)) this.hitSlime(sl, source);
+    }
     for (const prop of this.area.props) {
       const st = s.props[prop.id];
       if (!st || !st.present) continue;
@@ -1520,6 +1570,7 @@ export class Game {
     this.spawnFloatingText(hx, hy - 12, '깡!', PALETTE.SILVER);
     this.makeNoise(p.x + 8, p.y + 8, NOISE_RADIUS.pot_weapon, 'pot_weapon');
     this.hitEntitiesInBox(hx - 9, hy - 9, 18, 18, 'pot');
+    this.stunSlimesNear(p.x + 8, p.y + 10, 44, 1.1, '띵...');
 
     const gate = this.area.gate;
     if (gate && !s.gate.destroyed) {
@@ -1636,6 +1687,18 @@ export class Game {
         }
       }
 
+      // Slimes take a pig to the face.
+      const hitSlime = s.slimes.find((sl) => {
+        if (!slimeAlive(sl)) return false;
+        const r = slimeHurtRect(sl);
+        return rectOverlaps(nextX + 3, nextY + 3, 10, 10, r.x, r.y, r.w, r.h);
+      });
+      if (hitSlime) {
+        this.bounceProjectile(proj, nextX, nextY, '꿀꿀!');
+        this.hitSlime(hitSlime, 'pig');
+        continue;
+      }
+
       // Villagers (and worse) get bonked by flying pigs.
       const hitNpc = npcs.find((n) => {
         const b = npcBody(n);
@@ -1727,6 +1790,246 @@ export class Game {
     }
   }
 
+  // ------------------------------------------------------- slime corridor
+
+  slimeFightActive() {
+    const s = this.state;
+    return !s.flags.slimeBattleDone && s.slimes.some(slimeAlive);
+  }
+
+  updateSlimeBattle(dt) {
+    const s = this.state;
+    const zone = this.area.battleZone;
+    if (!zone || s.flags.slimeBattleDone) return;
+    const p = s.player;
+    const fx = p.x + 8;
+    const fy = p.y + 14;
+
+    if (s.slimes.length === 0) {
+      const t = zone.trigger;
+      if (fx >= t.x && fx < t.x + t.w && fy >= t.y && fy < t.y + t.h) this.startSlimeEncounter(zone);
+      return;
+    }
+
+    for (const sl of s.slimes) {
+      if (updateSlime(this, sl, dt, zone.arena, s.slimes)) this.slimeHitsPlayer(sl);
+      if (this.fade) return; // knocked out
+    }
+
+    if (s.slimes.every((sl) => !slimeAlive(sl) && sl.deadT >= DEAD_TOTAL)) {
+      this.endSlimeBattle('won');
+    }
+  }
+
+  startSlimeEncounter(zone) {
+    const s = this.state;
+    s.slimes = createSlimes(zone);
+    s.encounter = { t: 0 };
+    s.toast = null;
+    s.player.moving = false;
+    s.player.animTimer = 0;
+    audio.playEncounter();
+    this.triggerShake(2, 0.2);
+  }
+
+  beginSlimeFight() {
+    const s = this.state;
+    s.encounter = null;
+    for (const sl of s.slimes) {
+      setSlimeState(sl, 'chase');
+      this.spawnFloatingText(sl.x, sl.y - 26, '!', PALETTE.CRIMSON);
+    }
+    this.showToast('슬라임 3마리! 북쪽 창살은 전부 잡아야 열린다.', PALETTE.GOLD, 3.0);
+    const eq = s.equipment;
+    if (!eq.weapon) {
+      this.hintOnce('slime_no_weapon', '[무기] 슬롯이 비었다! 가방에서 뭐라도 쥐어보자.', PALETTE.CRIMSON, 3.0);
+    } else if (eq.boots === 'village_pig') {
+      this.hintOnce('slime_pig_boots', '순돌이 신발이 들썩인다. 이 발이면 몸통박치기쯤은 피할 수 있다!', PALETTE.LIME, 3.0);
+    }
+  }
+
+  onSlimeWindup() {
+    audio.playSlimeWindup();
+  }
+
+  onSlimeLunge() {
+    audio.playSlimeLunge();
+  }
+
+  hitSlime(sl, source) {
+    const s = this.state;
+    const p = s.player;
+    const px = p.x + 8;
+    const py = p.y + 12;
+    const top = sl.y - 24 - sl.z;
+
+    // No-damage weapons: the pot only stuns (see bangPot), hay only shoves.
+    if (source === 'pot') return;
+    if (source === 'haybale') {
+      knockSlime(sl, px, py, 160);
+      this.spawnFloatingText(sl.x, top, '밀려남', PALETTE.SILVER);
+      this.hintOnce('slime_hay_weapon', '건초로는 밀어내기만 된다. 데미지는 없다!', PALETTE.SILVER, 2.4);
+      return;
+    }
+
+    sl.hp -= 1;
+    sl.flash = 0.16;
+    sl.shake = 0.26;
+    audio.playSlimeHit();
+    this.triggerHitStop(2);
+    this.triggerShake(1.4, 0.08);
+    this.spawnParticles(sl.x, sl.y - 8, 8, [PALETTE.LIME, PALETTE.GREEN, PALETTE.WHITE], 20, 60, 0.3, 2);
+    knockSlime(sl, px, py, 95);
+
+    if (sl.hp <= 0) {
+      this.killSlime(sl);
+      return;
+    }
+
+    setSlimeState(sl, 'hurt');
+    if (source === 'dentures') {
+      // Panic: it was bitten by a set of teeth with nobody attached.
+      setSlimeState(sl, 'panic');
+      sl.panicT = 1.4;
+      const lines = ['히익! 이빨!', '물었어?!', '틀니 무서워!'];
+      this.spawnFloatingText(sl.x, top, lines[s.flags.slimesDefeated % lines.length], PALETTE.WHITE);
+      this.hintOnce('slime_dentures', '틀니에 물린 슬라임이 겁에 질려 도망친다!', PALETTE.LIME, 2.4);
+    } else if (source === 'beehive') {
+      this.spawnBeeParticles(sl.x, sl.y - 12, 10);
+      this.spawnFloatingText(sl.x, top, '윙윙!', PALETTE.GOLD);
+    } else if (source === 'pig') {
+      if (Math.random() < PIG_STUN_CHANCE) {
+        setSlimeState(sl, 'stun');
+        sl.stunT = 1.6;
+        this.spawnFloatingText(sl.x, top, '꿀꿀?!', PALETTE.ORANGE);
+        this.hintOnce('slime_pig_stun', '꿀꿀! 날아온 돼지에 슬라임이 얼어붙었다.', PALETTE.LIME, 2.4);
+      } else {
+        this.spawnFloatingText(sl.x, top, '-1', PALETTE.WHITE);
+      }
+    } else {
+      this.spawnFloatingText(sl.x, top, '-1', PALETTE.WHITE);
+    }
+  }
+
+  killSlime(sl) {
+    const s = this.state;
+    setSlimeState(sl, 'dead');
+    sl.deadT = 0;
+    sl.z = 0;
+    s.flags.slimesDefeated++;
+    audio.playSlimeDie();
+    this.spawnParticles(sl.x, sl.y - 6, 12, [PALETTE.LIME, PALETTE.GREEN, PALETTE.TEAL], 15, 50, 0.45, 2);
+    this.spawnFloatingText(sl.x, sl.y - 24, '스르륵...', PALETTE.LIME);
+  }
+
+  stunSlimesNear(x, y, radius, time, label) {
+    let n = 0;
+    for (const sl of this.state.slimes) {
+      if (!slimeAlive(sl)) continue;
+      if (Math.hypot(sl.x - x, sl.y - y) > radius) continue;
+      setSlimeState(sl, 'stun');
+      sl.stunT = time;
+      this.spawnFloatingText(sl.x, sl.y - 24, label, PALETTE.SILVER);
+      n++;
+    }
+    if (n > 0) this.hintOnce('slime_pot_weapon', '냄비 소리에 슬라임이 멍해졌다! 데미지는 없다.', PALETTE.SILVER, 2.4);
+    return n;
+  }
+
+  slimeHitsPlayer(sl) {
+    const s = this.state;
+    const p = s.player;
+    if (p.invulnTimer > 0 || this.fade) return;
+    const head = s.equipment.head;
+    const boots = s.equipment.boots;
+    const hx = p.x + 8;
+    const hy = p.y - 10;
+
+    // Pot helmet + standing your ground = guard. Nothing gets through.
+    if (head === 'iron_pot' && !p.moving) {
+      p.invulnTimer = 0.4;
+      audio.playPotClang();
+      this.triggerShake(1.4, 0.08);
+      this.spawnParticles(hx, hy, 6, [PALETTE.WHITE, PALETTE.SILVER, PALETTE.GOLD], 20, 60, 0.25, 1);
+      this.spawnFloatingText(hx, hy - 6, '깡! 0', PALETTE.SILVER);
+      knockSlime(sl, hx, p.y + 12, 110);
+      this.hintOnce('slime_pot_guard', '냄비 투구 방어! 가만히 서 있으면 몸통박치기가 안 통한다.', PALETTE.LIME, 2.8);
+      return;
+    }
+
+    let dmg = SLIME_DAMAGE;
+    if (boots === 'haybale') {
+      dmg = SLIME_DAMAGE / 2;
+      this.hintOnce('slime_hay_boots', '건초 신발이 충격을 흡수했다! 데미지 절반.', PALETTE.LIME, 2.4);
+    }
+    p.hp = Math.max(0, p.hp - dmg);
+    p.invulnTimer = SLIME_HIT_INVULN;
+    p.hurtTimer = 0.4;
+    audio.playHurt();
+    this.triggerHitStop(2);
+    this.triggerShake(2.4, 0.14);
+    this.spawnFloatingText(hx, hy - 6, `-${dmg}`, PALETTE.CRIMSON);
+    this.pushPlayerFrom(sl.x, sl.y, 10);
+    knockSlime(sl, hx, p.y + 12, 60);
+
+    if (p.hp <= 0) this.slimeKnockout();
+  }
+
+  pushPlayerFrom(fromX, fromY, dist) {
+    const s = this.state;
+    const p = s.player;
+    const dx = p.x + 8 - fromX;
+    const dy = p.y + 14 - fromY;
+    const d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d;
+    const uy = dy / d;
+    const b = PLAYER_BOX;
+    for (let i = 0; i < dist; i++) {
+      const nx = p.x + ux;
+      const ny = p.y + uy;
+      if (collidesWorld(this.map, s, nx + b.x, ny + b.y, b.w, b.h)) break;
+      p.x = nx;
+      p.y = ny;
+    }
+  }
+
+  slimeKnockout() {
+    const s = this.state;
+    const p = s.player;
+    s.flags.slimeKnockouts++;
+    p.invulnTimer = 2;
+    audio.playKnockout();
+    this.triggerShake(3, 0.25);
+    this.spawnFloatingText(p.x + 8, p.y - 20, '털썩...', PALETTE.CRIMSON);
+    this.showToast(
+      s.flags.slimeKnockouts === 1
+        ? '슬라임한테 당했다... 입구에서 정신을 차렸다.'
+        : '냄비 투구는 가만히 서 있으면 방어. 건초 신발은 데미지 절반.',
+      PALETTE.CRIMSON,
+      3.2
+    );
+    const entry = this.area.entry;
+    this.startFade(() => {
+      p.hp = p.maxHp;
+      this.arriveInArea('castle', entry, false);
+    }, 0.45);
+  }
+
+  endSlimeBattle(result) {
+    const s = this.state;
+    s.flags.slimeBattleDone = true;
+    s.flags.slimeBattleResult = result;
+    audio.playVictory();
+    audio.playGateClang();
+    this.triggerShake(1.6, 0.12);
+    const seal = this.area.battleZone.seal;
+    for (let tx = seal.fromX; tx <= seal.toX; tx++) {
+      this.spawnParticles(tx * TILE_SIZE + 8, seal.row * TILE_SIZE + 8, 4, [PALETTE.SILVER, PALETTE.WHITE, PALETTE.SLATE], 15, 45, 0.35, 1);
+    }
+    this.showToast('슬라임을 전부 해치웠다! 창살이 올라갔다. 위쪽은 낙석 구간.', PALETTE.LIME, 2.8);
+    s.slimes = [];
+  }
+
   // ------------------------------------------------------------- act 2
 
   arriveInCastle() {
@@ -1806,17 +2109,18 @@ export class Game {
     if (s.rockSpawnTimer > 0) return;
     s.rockSpawnTimer = ROCK_INTERVAL;
 
-    // Aim where the player will be if they keep walking, so running in a
-    // straight line doesn't work, but a sidestep still can.
+    // Aim where the player will be if they keep walking, plus one on top of
+    // them for standing still, plus random cover so there's no safe lane.
     const lead = p.moving ? this.getFacingVector(p.facing) : { x: 0, y: 0 };
     const reach = PLAYER_SPEED * ROCK_FALL_TIME;
     this.dropRock(fx + lead.x * reach, fy + lead.y * reach, zone);
-    if (Math.random() < 0.5) {
-      this.dropRock(zone.x + 8 + Math.random() * (zone.w - 16), zone.y + 8 + Math.random() * (zone.h - 16), zone);
+    this.dropRock(fx + (Math.random() - 0.5) * 28, fy + (Math.random() - 0.5) * 20, zone, true);
+    for (let i = 0; i < ROCK_RANDOM_PER_VOLLEY; i++) {
+      this.dropRock(zone.x + 8 + Math.random() * (zone.w - 16), zone.y + 8 + Math.random() * (zone.h - 16), zone, true);
     }
   }
 
-  dropRock(x, y, zone) {
+  dropRock(x, y, zone, quiet = false) {
     const jx = (Math.random() - 0.5) * 10;
     const jy = (Math.random() - 0.5) * 8;
     this.state.rocks.push({
@@ -1825,19 +2129,20 @@ export class Game {
       t: 0,
       duration: ROCK_FALL_TIME,
     });
-    audio.playRockFall();
+    // One whistle per volley; four at once is just noise.
+    if (!quiet) audio.playRockFall();
   }
 
   landRock(r) {
     const p = this.state.player;
     const dx = p.x + 8 - r.x;
     const dy = p.y + 11 - r.y;
-    if (Math.abs(dx) < 9 && Math.abs(dy) < 8 && p.invulnTimer <= 0) {
+    if (Math.abs(dx) < ROCK_HIT_HALF_W && Math.abs(dy) < ROCK_HIT_HALF_H && p.invulnTimer <= 0) {
       this.rockHitsPlayer(r);
       return;
     }
     audio.playRockImpact();
-    this.triggerShake(1.2, 0.08);
+    this.triggerShake(1.0, 0.06);
     this.spawnParticles(r.x, r.y, 8, [PALETTE.SLATE, PALETTE.SILVER, PALETTE.DARK_SLATE], 20, 60, 0.35, 2);
   }
 
@@ -1849,24 +2154,12 @@ export class Game {
     const hx = p.x + 8;
     const hy = p.y - 12;
 
-    // Haybale in Boots absorbs falling rock impact completely even if bare-headed!
-    if (boots === 'haybale' && !head) {
-      s.flags.rockBlockedBy = 'haybale';
-      p.invulnTimer = 0.4;
-      audio.playHayCushion();
-      this.triggerHitStop(2);
-      this.triggerShake(1.4, 0.08);
-      this.spawnParticles(hx, p.y + 12, 12, [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE], 22, 68, 0.35, 2);
-      this.spawnFloatingText(hx, hy - 8, '푹신! 무효!', PALETTE.LIME);
-      this.hintOnce('rock_haybale_boots', '건초 더미 신발이 낙석 충격을 완벽히 흡수했다!', PALETTE.LIME);
-      return;
-    }
-
+    // Only the head slot counts here: anything worn up there stops the rock.
     if (head) {
       s.flags.rockBlockedBy = head;
       p.invulnTimer = 0.35;
-      this.triggerHitStop(2);
-      this.triggerShake(1.8, 0.1);
+      this.triggerHitStop(1);
+      this.triggerShake(1.6, 0.08);
       this.spawnParticles(hx, hy, 10, [PALETTE.SLATE, PALETTE.SILVER, PALETTE.WHITE], 25, 75, 0.35, 2);
       if (head === 'iron_pot') {
         audio.playPotClang();
@@ -1897,9 +2190,9 @@ export class Game {
       return;
     }
 
-    // Bare-headed (and without haybale boots): bonk, back to the start of the hall.
+    // Bare-headed: knocked out, back to the checkpoint below the hall.
     s.flags.rockBonks++;
-    p.invulnTimer = 1.0;
+    p.invulnTimer = RESPAWN_INVULN;
     audio.playBonk();
     this.triggerHitStop(4);
     this.triggerShake(3.2, 0.2);
@@ -1907,8 +2200,8 @@ export class Game {
     this.spawnFloatingText(hx, hy - 8, '쿵!', PALETTE.CRIMSON);
     this.showToast(
       s.flags.rockBonks === 1
-        ? '아야! 맨머리로는 못 지나가겠다.'
-        : '[머리] 슬롯에 뭐라도 쓰거나 [신발]에 건초 더미를 신어보자.',
+        ? '쾅! 맨머리로는 절대 못 지나가겠다.'
+        : '[머리] 슬롯에 뭐라도 써보자. 진짜 뭐든.',
       PALETTE.CRIMSON,
       2.8
     );
@@ -1941,7 +2234,7 @@ export class Game {
 
     if (p.invulnTimer > 0) return;
     s.flags.spikeBonks++;
-    p.invulnTimer = 1.0;
+    p.invulnTimer = RESPAWN_INVULN;
     audio.playBonk();
     this.triggerHitStop(3);
     this.triggerShake(2.6, 0.16);

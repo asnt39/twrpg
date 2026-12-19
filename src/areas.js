@@ -218,54 +218,92 @@ export const AREAS = Object.freeze({
       'XXXXXccccqqccccXXXXX', // 6
       'XXXXXccccqqccccXXXXX', // 7
       'XXXXXZZZZqqZZZZXXXXX', // 8
-      'XXXXXXccccccccXXXXXX', // 9
-      'XXXXXX^^^^^^^^XXXXXX', // 10 spike floor
-      'XXXXXX^^^^^^^^XXXXXX', // 11
-      'XXXXXXccccccccXXXXXX', // 12
-      'XXXXXXZZZZcZZZXXXXXX', // 13 one-tile doorway, guard sleeps in it
-      'XXXXXXZZZZcZZZXXXXXX', // 14
-      'XXXXXXcJccccccXXXXXX', // 15 falling rock hall 15..21
-      'XXXXXXccccccccXXXXXX', // 16
-      'XXXXXXccccccccXXXXXX', // 17
-      'XXXXXXccccccccXXXXXX', // 18
-      'XXXXXXccccccccXXXXXX', // 19
-      'XXXXXXccccccccXXXXXX', // 20
+      'XXXXXXZccqqccZXXXXXX', // 9
+      'XXXXXXLccqqccLXXXXXX', // 10  long hall to the throne room
+      'XXXXXXZccqqccZXXXXXX', // 11
+      'XXXXXXZccqqccZXXXXXX', // 12  pillars 7/12 × 12,17
+      'XXXXXXLccqqccLXXXXXX', // 13  torches
+      'XXXXXXZccqqccZXXXXXX', // 14
+      'XXXXXXZccqqccZXXXXXX', // 15
+      'XXXXXXLccqqccLXXXXXX', // 16  torches
+      'XXXXXXZccqqccZXXXXXX', // 17
+      'XXXXXXZccqqccZXXXXXX', // 18
+      'XXXXXXLccqqccLXXXXXX', // 19  torches
+      'XXXXXXZccqqccZXXXXXX', // 20
       'XXXXXXccccccccXXXXXX', // 21
-      'XXXXXcJccccccJcXXXXX', // 22
-      'XXXXXccccccccccXXXXX', // 23
-      'XXXXXccccccccccXXXXX', // 24 arrival
-      'XXXXXccccDDccccXXXXX', // 25 return portal 9..10 → village
-      'XXXXXccccccccccXXXXX', // 26
-      'XXXXXXXXXXXXXXXXXXXX', // 27
+      'XXXXXX^^^^^^^^XXXXXX', // 22  spike floor 22..28 (7 rows)
+      'XXXXXX^^^^^^^^XXXXXX', // 23
+      'XXXXXX^^^^^^^^XXXXXX', // 24
+      'XXXXXX^^^^^^^^XXXXXX', // 25
+      'XXXXXX^^^^^^^^XXXXXX', // 26
+      'XXXXXX^^^^^^^^XXXXXX', // 27
+      'XXXXXX^^^^^^^^XXXXXX', // 28
+      'XXXXXXccccccccXXXXXX', // 29  spike checkpoint
+      'XXXXXXZZZZcZZZXXXXXX', // 30  one-tile doorway, guard sleeps in it
+      'XXXXXXZZZZcZZZXXXXXX', // 31
+      'XXXXXXcJccccccXXXXXX', // 32  falling rock hall 32..38
+      'XXXXXXccccccccXXXXXX', // 33
+      'XXXXXXccccccccXXXXXX', // 34
+      'XXXXXXccccccccXXXXXX', // 35
+      'XXXXXXccccccccXXXXXX', // 36
+      'XXXXXXccccccccXXXXXX', // 37
+      'XXXXXXccccccccXXXXXX', // 38
+      'XXXXXcJccccccJcXXXXX', // 39  signs
+      'XXXXXXccccccccXXXXXX', // 40  slime room 40..42: three slimes wait here
+      'XXXXXLccccccccLXXXXX', // 41  torches
+      'XXXXXXccccccccXXXXXX', // 42
+      'XXXXXccccccccccXXXXX', // 43
+      'XXXXXccccccccccXXXXX', // 44
+      'XXXXXccccccccccXXXXX', // 45  arrival
+      'XXXXXccccDDccccXXXXX', // 46  return portal 9..10 → village
+      'XXXXXccccccccccXXXXX', // 47
+      'XXXXXXXXXXXXXXXXXXXX', // 48
     ],
-    entry: tileSpawn(9, 24, 'up'),
+    entry: tileSpawn(9, 45, 'up'),
     // The way home: drops the player back on the village side of the broken gate.
-    portal: { tileX: 9, tileY: 25, to: 'village', spawn: tileSpawn(15, 18, 'up') },
+    portal: { tileX: 9, tileY: 46, to: 'village', spawn: tileSpawn(15, 18, 'up') },
     buildings: [],
     props: [
       { id: 'throne', type: 'throne', tileX: 9, tileY: 2 },
+      { id: 'pillar_w1', type: 'pillar', tileX: 7, tileY: 12 },
+      { id: 'pillar_e1', type: 'pillar', tileX: 12, tileY: 12 },
+      { id: 'pillar_w2', type: 'pillar', tileX: 7, tileY: 17 },
+      { id: 'pillar_e2', type: 'pillar', tileX: 12, tileY: 17 },
       {
-        id: 'sign_rocks', type: 'examine', speaker: '안내판', tileX: 6, tileY: 22,
-        pages: ['[낙석 주의] 이 앞 천장 공사 중. 머리 보호구 착용 필수.', '— 마왕성 시설관리팀'],
+        id: 'sign_rocks', type: 'examine', speaker: '안내판', tileX: 6, tileY: 39,
+        pages: ['[낙석 주의] 이 앞 천장 공사 중. 머리 보호구 착용 필수.', '맨머리 통행 시 생명을 보장하지 않음. — 마왕성 시설관리팀'],
       },
       {
-        id: 'sign_spikes', type: 'examine', speaker: '안내판', tileX: 13, tileY: 22,
-        pages: ['[층별 안내] 낙석 구간 → 경비 초소 → 가시밭 → 알현실', '가시밭은 신발 없이 건너지 마시오. 진짜 아픔.'],
+        id: 'sign_spikes', type: 'examine', speaker: '안내판', tileX: 13, tileY: 39,
+        pages: ['[층별 안내] 슬라임 복도 → 낙석 구간 → 경비 초소 → 가시밭 → 긴 복도 → 알현실', '가시밭은 꽤 길다. 신발 없이 건너지 마시오. 진짜 아픔.'],
       },
       {
-        id: 'sign_guard', type: 'examine', speaker: '안내판', tileX: 7, tileY: 15,
+        id: 'sign_guard', type: 'examine', speaker: '안내판', tileX: 7, tileY: 32,
         pages: ['[경비 초소] 현재 취침 중. 조용히 하시오.', '(시끄럽게 하면 깰지도 모른다.)'],
       },
     ],
     doors: [],
+    // Slime fight on the map. Walking into the room wakes them once, and
+    // iron bars keep the north exit shut until all three are gone.
+    battleZone: {
+      trigger: { x: 6 * TILE_SIZE, y: 40 * TILE_SIZE, w: 8 * TILE_SIZE, h: 3 * TILE_SIZE - 4 },
+      // Slimes never leave this box (feet coordinates).
+      arena: { x: 6 * TILE_SIZE, y: 40 * TILE_SIZE + 8, w: 8 * TILE_SIZE, h: 3 * TILE_SIZE + 20 },
+      seal: { row: 39, fromX: 7, toX: 12 }, // bars between the two signs
+      spawns: [
+        { x: 7 * TILE_SIZE + 12, y: 40 * TILE_SIZE + 14 },
+        { x: 10 * TILE_SIZE, y: 40 * TILE_SIZE + 10 },
+        { x: 12 * TILE_SIZE + 4, y: 40 * TILE_SIZE + 14 },
+      ],
+    },
     rockZone: {
       x: 6 * TILE_SIZE,
-      y: 15 * TILE_SIZE,
+      y: 32 * TILE_SIZE,
       w: 8 * TILE_SIZE,
       h: 7 * TILE_SIZE,
-      respawn: tileSpawn(9, 23, 'up'),
+      respawn: tileSpawn(9, 40, 'up'),
     },
-    spikeRespawn: tileSpawn(10, 12, 'up'),
+    spikeRespawn: tileSpawn(10, 29, 'up'),
   },
 });
 

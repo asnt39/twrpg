@@ -55,6 +55,7 @@ const PROP_FOOTPRINT = {
   woodpile: { w: 2, h: 1 },
   veg_patch: { w: 2, h: 1 },
   bench: { w: 2, h: 1 },
+  pillar: { w: 1, h: 1 },
 };
 
 export function createAreaMap(area) {
@@ -104,6 +105,7 @@ export function isTileSolid(map, state, tx, ty, options = {}) {
   if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return true;
   if (!state.gate.destroyed && isGateTile(map, tx, ty)) return true;
   if (map.blocked.has(`${tx},${ty}`)) return true;
+  if (isSealTile(map, state, tx, ty)) return true;
 
   // Dynamic collectible props (beehive, haybale) block only while still on the ground
   for (const prop of map.area.props) {
@@ -116,6 +118,13 @@ export function isTileSolid(map, state, tx, ty, options = {}) {
   if (ignoreBushes && t === 'bush') return false;
   if (ignoreWater && t === 'water') return false;
   return SOLID_TILES.has(t);
+}
+
+// The slime room's north bars: solid until the fight is won.
+export function isSealTile(map, state, tx, ty) {
+  const seal = map.area.battleZone && map.area.battleZone.seal;
+  if (!seal || state.flags.slimeBattleDone) return false;
+  return ty === seal.row && tx >= seal.fromX && tx <= seal.toX;
 }
 
 export function rectOverlaps(ax, ay, aw, ah, bx, by, bw, bh) {

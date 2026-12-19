@@ -1,0 +1,353 @@
+{
+  "cell_size": [
+    32,
+    32
+  ],
+  "sheet_layout": {
+    "cols": 5,
+    "rows": 4,
+    "file": "twrpg_slime_sheet_160x128.png"
+  },
+  "outline_hex": "#14121c",
+  "rows": [
+    "down",
+    "left",
+    "right",
+    "up"
+  ],
+  "cols_default": [
+    "idle",
+    "squash",
+    "jump",
+    "attack",
+    "hurt"
+  ],
+  "special_frames": {
+    "dead": {
+      "row": 3,
+      "col": 4
+    }
+  },
+  "frames": [
+    {
+      "row": 0,
+      "col": 0,
+      "direction": "down",
+      "action": "idle",
+      "sheet_rect": [
+        0,
+        0,
+        32,
+        32
+      ],
+      "tight_size": [
+        23,
+        17
+      ]
+    },
+    {
+      "row": 0,
+      "col": 1,
+      "direction": "down",
+      "action": "squash",
+      "sheet_rect": [
+        32,
+        0,
+        32,
+        32
+      ],
+      "tight_size": [
+        26,
+        16
+      ]
+    },
+    {
+      "row": 0,
+      "col": 2,
+      "direction": "down",
+      "action": "jump",
+      "sheet_rect": [
+        64,
+        0,
+        32,
+        32
+      ],
+      "tight_size": [
+        19,
+        27
+      ]
+    },
+    {
+      "row": 0,
+      "col": 3,
+      "direction": "down",
+      "action": "attack",
+      "sheet_rect": [
+        96,
+        0,
+        32,
+        32
+      ],
+      "tight_size": [
+        25,
+        17
+      ]
+    },
+    {
+      "row": 0,
+      "col": 4,
+      "direction": "down",
+      "action": "hurt",
+      "sheet_rect": [
+        128,
+        0,
+        32,
+        32
+      ],
+      "tight_size": [
+        24,
+        17
+      ]
+    },
+    {
+      "row": 1,
+      "col": 0,
+      "direction": "left",
+      "action": "idle",
+      "sheet_rect": [
+        0,
+        32,
+        32,
+        32
+      ],
+      "tight_size": [
+        23,
+        17
+      ]
+    },
+    {
+      "row": 1,
+      "col": 1,
+      "direction": "left",
+      "action": "squash",
+      "sheet_rect": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "tight_size": [
+        26,
+        15
+      ]
+    },
+    {
+      "row": 1,
+      "col": 2,
+      "direction": "left",
+      "action": "jump",
+      "sheet_rect": [
+        64,
+        32,
+        32,
+        32
+      ],
+      "tight_size": [
+        21,
+        24
+      ]
+    },
+    {
+      "row": 1,
+      "col": 3,
+      "direction": "left",
+      "action": "attack",
+      "sheet_rect": [
+        96,
+        32,
+        32,
+        32
+      ],
+      "tight_size": [
+        25,
+        17
+      ]
+    },
+    {
+      "row": 1,
+      "col": 4,
+      "direction": "left",
+      "action": "hurt",
+      "sheet_rect": [
+        128,
+        32,
+        32,
+        32
+      ],
+      "tight_size": [
+        24,
+        17
+      ]
+    },
+    {
+      "row": 2,
+      "col": 0,
+      "direction": "right",
+      "action": "idle",
+      "sheet_rect": [
+        0,
+        64,
+        32,
+        32
+      ],
+      "tight_size": [
+        23,
+        17
+      ]
+    },
+    {
+      "row": 2,
+      "col": 1,
+      "direction": "right",
+      "action": "squash",
+      "sheet_rect": [
+        32,
+        64,
+        32,
+        32
+      ],
+      "tight_size": [
+        26,
+        15
+      ]
+    },
+    {
+      "row": 2,
+      "col": 2,
+      "direction": "right",
+      "action": "jump",
+      "sheet_rect": [
+        64,
+        64,
+        32,
+        32
+      ],
+      "tight_size": [
+        21,
+        24
+      ]
+    },
+    {
+      "row": 2,
+      "col": 3,
+      "direction": "right",
+      "action": "attack",
+      "sheet_rect": [
+        96,
+        64,
+        32,
+        32
+      ],
+      "tight_size": [
+        25,
+        17
+      ]
+    },
+    {
+      "row": 2,
+      "col": 4,
+      "direction": "right",
+      "action": "hurt",
+      "sheet_rect": [
+        128,
+        64,
+        32,
+        32
+      ],
+      "tight_size": [
+        24,
+        17
+      ]
+    },
+    {
+      "row": 3,
+      "col": 0,
+      "direction": "up",
+      "action": "idle",
+      "sheet_rect": [
+        0,
+        96,
+        32,
+        32
+      ],
+      "tight_size": [
+        23,
+        17
+      ]
+    },
+    {
+      "row": 3,
+      "col": 1,
+      "direction": "up",
+      "action": "squash",
+      "sheet_rect": [
+        32,
+        96,
+        32,
+        32
+      ],
+      "tight_size": [
+        26,
+        15
+      ]
+    },
+    {
+      "row": 3,
+      "col": 2,
+      "direction": "up",
+      "action": "jump",
+      "sheet_rect": [
+        64,
+        96,
+        32,
+        32
+      ],
+      "tight_size": [
+        19,
+        28
+      ]
+    },
+    {
+      "row": 3,
+      "col": 3,
+      "direction": "up",
+      "action": "attack",
+      "sheet_rect": [
+        96,
+        96,
+        32,
+        32
+      ],
+      "tight_size": [
+        21,
+        23
+      ]
+    },
+    {
+      "row": 3,
+      "col": 4,
+      "direction": "up",
+      "action": "dead",
+      "sheet_rect": [
+        128,
+        96,
+        32,
+        32
+      ],
+      "tight_size": [
+        26,
+        19
+      ]
+    }
+  ]
+}
