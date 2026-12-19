@@ -277,6 +277,11 @@ export class InputManager {
       this.viewportTaps.push({ x: lx, y: ly });
       this.pointerEvents.push({ type: 'down', id, x: lx, y: ly });
       this.activePointers.set(id, { role: 'viewport' });
+    } else if (!this.needsRotate) {
+      // Tapped the dark bars around the picture: still counts as "next" for
+      // title / intro / dialogue. The coordinates fall outside the 320x180
+      // area, so nothing positional (bag button, choice rows) can match.
+      this.viewportTaps.push({ x: (pt.x - vp.x) / vp.scale, y: (pt.y - vp.y) / vp.scale, outside: true });
     }
   }
 
