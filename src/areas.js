@@ -234,11 +234,13 @@ export const AREAS = Object.freeze({
       'XXXXXcJccccccJcXXXXX', // 22
       'XXXXXccccccccccXXXXX', // 23
       'XXXXXccccccccccXXXXX', // 24 arrival
-      'XXXXXccccDDccccXXXXX', // 25
+      'XXXXXccccDDccccXXXXX', // 25 return portal 9..10 → village
       'XXXXXccccccccccXXXXX', // 26
       'XXXXXXXXXXXXXXXXXXXX', // 27
     ],
     entry: tileSpawn(9, 24, 'up'),
+    // The way home: drops the player back on the village side of the broken gate.
+    portal: { tileX: 9, tileY: 25, to: 'village', spawn: tileSpawn(15, 18, 'up') },
     buildings: [],
     props: [
       { id: 'throne', type: 'throne', tileX: 9, tileY: 2 },
