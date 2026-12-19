@@ -1192,6 +1192,15 @@ export class Game {
     }
   }
 
+  // The one line shown when something is picked up. Effects and sounds stay;
+  // no floating popups, system dialogue or hints on top of it.
+  announcePickup(itemId) {
+    const name = ITEMS[itemId].name;
+    const last = name.charCodeAt(name.length - 1);
+    const hasBatchim = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
+    this.showToast(`${name}${hasBatchim ? '을' : '를'} 획득했다!`, PALETTE.GOLD, 2.4);
+  }
+
   // Anything you can take asks first: examine it, or take it.
   openPickupChoice(speaker, text, pitch, lookLabel, lookLines, onTake, onLook = null) {
     this.openDialogue(speaker, [text], pitch, null, [
@@ -1312,11 +1321,7 @@ export class Game {
     const sx = prop.tileX * TILE_SIZE + 8;
     const sy = prop.tileY * TILE_SIZE + 6;
     this.spawnParticles(sx, sy, 14, [PALETTE.GOLD, PALETTE.WHITE, PALETTE.CYAN], 20, 65, 0.45, 2);
-    this.spawnFloatingText(sx, sy - 6, '철검 획득!', PALETTE.GOLD);
-    this.openDialogue('시스템', [
-      '[철검]을 획득했다!',
-      '인벤토리(I / Tab / B 버튼)에서 [머리 / 무기 / 신발] 중 원하는 슬롯에 장착해 보자.',
-    ], 520);
+    this.announcePickup('iron_sword');
   }
 
   takePot(prop) {
@@ -1335,11 +1340,7 @@ export class Game {
     audio.playPotClang();
     audio.playItemGet();
     this.spawnParticles(cx, cy, 10, [PALETTE.SILVER, PALETTE.WHITE, PALETTE.GOLD], 18, 55, 0.4, 2);
-    this.spawnFloatingText(cx, cy - 8, '냄비 획득!', PALETTE.SILVER);
-    this.openDialogue('시스템', [
-      '[무쇠 냄비]를 획득했다!',
-      '살짝 건드렸는데도 온 집이 울린다. 머리 / 무기 / 신발, 어디에 써볼까?',
-    ], 520);
+    this.announcePickup('iron_pot');
   }
 
   obtainDentures(elder) {
@@ -1355,8 +1356,7 @@ export class Game {
     this.triggerHitStop(2);
     this.triggerShake(1.6, 0.1);
     this.spawnParticles(ex, ey, 12, [PALETTE.WHITE, PALETTE.CRIMSON, PALETTE.GOLD], 20, 60, 0.4, 2);
-    this.spawnFloatingText(ex, ey - 10, '촌장님 틀니 주웠다!', PALETTE.WHITE);
-    this.showToast('[촌장님 틀니] 획득! 이제 촌장님 발음이 뭉개진다...', PALETTE.GOLD, 2.8);
+    this.announcePickup('dentures');
   }
 
   takeBeehive(prop) {
@@ -1374,8 +1374,7 @@ export class Game {
     this.triggerHitStop(2);
     this.triggerShake(1.5, 0.08);
     this.spawnBeeParticles(bx, by, 10);
-    this.spawnFloatingText(bx, by - 12, '벌집 주웠다!', PALETTE.GOLD);
-    this.showToast('[벌집] 획득! 무기에 끼면 벌 공격, 머리에 쓰면 주의!', PALETTE.GOLD, 2.8);
+    this.announcePickup('beehive');
   }
 
   takeHaybale(prop) {
@@ -1392,8 +1391,7 @@ export class Game {
     audio.playItemGet();
     this.triggerHitStop(2);
     this.spawnParticles(hx, hy, 12, [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE], 20, 58, 0.4, 2);
-    this.spawnFloatingText(hx, hy - 12, '건초 더미 주웠다!', PALETTE.GOLD);
-    this.showToast('[건초 더미] 획득! 신발에 끼면 2막 낙석/가시 무효화!', PALETTE.LIME, 2.8);
+    this.announcePickup('haybale');
   }
 
   // Twisted Rule 2: the living Village Pig can be taken like any item (after the choice prompt).
@@ -1410,8 +1408,7 @@ export class Game {
     this.triggerHitStop(2);
     this.triggerShake(1.5, 0.08);
     this.spawnParticles(px, py, 12, [PALETTE.ORANGE, PALETTE.GOLD, PALETTE.WHITE], 20, 58, 0.4, 2);
-    this.spawnFloatingText(px, py - 12, '마을 돼지 주웠다!', PALETTE.ORANGE);
-    this.showToast('[마을 돼지]가 인벤토리에 들어왔다! (I / B)', PALETTE.ORANGE, 2.6);
+    this.announcePickup('village_pig');
   }
 
   // Shared melee hit check against collectible props (beehive/haybale) and NPCs (elder dentures, reactions)
