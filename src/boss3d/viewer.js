@@ -236,7 +236,7 @@ export function createViewer(ctx) {
     const { s } = layout(size.w, size.h);
     ui.viewer = {
       s, buttons, info,
-      title: '마왕 말레키스 · 모델 뷰어',
+      title: '마왕 오로팜 · 모델 뷰어',
       hint: '드래그 회전 · 휠/핀치 확대 · 오른쪽 드래그/두 손가락 이동 · 숫자 1~6 시점 · Space 정지',
     };
   }

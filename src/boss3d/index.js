@@ -41,12 +41,13 @@ async function boot(opts) {
   const dynRes = params.get('dyn') !== '0';
 
   // ---------------------------------------------------------------- DOM
+  const deferReveal = !!opts.deferReveal;
   const old = document.getElementById('game');
-  if (old) old.style.display = 'none';
-  document.body.style.background = '#000';
+  if (old && !deferReveal) old.style.display = 'none';
+  if (!deferReveal) document.body.style.background = '#000';
   const host = document.createElement('div');
   host.id = 'boss3d';
-  host.style.cssText = 'position:fixed;inset:0;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;z-index:40;';
+  host.style.cssText = 'position:fixed;inset:0;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;z-index:40;' + (deferReveal ? 'opacity:0;pointer-events:none;' : '');
   const glCanvas = document.createElement('canvas');
   glCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
   const hudCanvas = document.createElement('canvas');
@@ -94,6 +95,7 @@ async function boot(opts) {
   };
   sizeHud();
   const say = async (text) => {
+    if (deferReveal) return;
     ui.loadingText = text;
     hud.draw(ui, 0);
     await nextFrame();
@@ -522,6 +524,7 @@ async function boot(opts) {
     modeT = 0;
     game.fighting = false;
     sub.clear();
+    sub.show('쉽노ㅋㅋ', 999, { force: true });
     stats.deaths++;
     game.slowmo(0.35, 0.7);
     cam.addTrauma(0.4);
@@ -960,7 +963,14 @@ async function boot(opts) {
   stageIntro();
   // Warm up shaders so the first parry flash doesn't hitch.
   renderer.compile(scene, camera);
-  if (params.get('view') === '1') applyViewMode();
+  let startPaused = false;
+  if (deferReveal && params.get('view') !== '1' && !poseParam) {
+    // Wait invisibly behind the 2D game until the slash transition finishes and calls reveal().
+    mode = 'standby';
+    modeT = 0;
+    startPaused = true;
+    paused = true;
+  } else if (params.get('view') === '1') applyViewMode();
   else if (poseParam) applyPoseMode();
   else if (params.get('skip') === '1') {
     bossActor.setTime(4.19);
@@ -977,14 +987,43 @@ async function boot(opts) {
     game._introCue2 = false;
     input.clearEdges();
   }
+  if (startPaused) paused = true;
   last = performance.now();
   requestAnimationFrame(frame);
+
+  function reveal(gameState) {
+    if (gameState !== undefined) opts.gameState = gameState;
+    if (old) old.style.display = 'none';
+    document.body.style.background = '#000';
+    host.style.opacity = '1';
+    host.style.pointerEvents = '';
+    resize();
+    sfx.unlock();
+    sfx.startAmbience();
+    if (params.get('skip') === '1') {
+      bossActor.setTime(4.19);
+      placeActors();
+      cam.snapBehind(player.pos, boss.chest(_a));
+      beginFight();
+    } else {
+      mode = 'intro';
+      modeT = 0;
+      game._introCue1 = false;
+      game._introCue2 = false;
+      input.clearEdges();
+    }
+    paused = false;
+    last = performance.now();
+    // Draw the very first 3D frame synchronously so zero black/loading frame flashes.
+    tick(1 / 60, true);
+  }
 
   const api = {
     game, renderer, scene, camera, env, fx, sfx, sub, stats, time, ui,
     get mode() { return mode; },
     get viewer() { return viewer; },
     get pixelRatio() { return pixelRatio; },
+    reveal,
     fps() {
       const s = frameTimes.reduce((a, b) => a + b, 0);
       return frameTimes.length ? frameTimes.length / s : 0;

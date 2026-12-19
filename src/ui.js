@@ -206,8 +206,8 @@ export function renderTitleScreen(ctx, state) {
   }
   const tb = UI_LAYOUT.titleBossBtn;
   drawPixelBox(ctx, tb.x, tb.y, tb.w, tb.h, PALETTE.CRIMSON, PALETTE.VOID, PALETTE.GOLD);
-  drawPixelText(ctx, '▶ 마왕 전투 바로가기', tb.x + tb.w / 2, tb.y + 4, PALETTE.WHITE, 'center', 9);
-  drawPixelText(ctx, 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 168, PALETTE.SLATE, 'center', 9, false);
+  drawPixelText(ctx, state.act3Preparing ? '마왕 소환 준비 중...' : '▶ 마왕 전투 바로가기', tb.x + tb.w / 2, tb.y + 4, PALETTE.WHITE, 'center', 9);
+  drawPixelText(ctx, state.act3Preparing ? '잠시만 기다려 줘' : 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 168, state.act3Preparing ? PALETTE.GOLD : PALETTE.SLATE, 'center', 9, false);
 }
 
 // Phones held upright: a pixel phone tipping onto its side, and the ask.
@@ -735,86 +735,156 @@ export function renderGlitchTransition(ctx, worldCanvas, state) {
   drawPixelText(ctx, '장비 데이터 보존 중... (ERR_SLOT_RULES)', VIEW_W / 2, 93, PALETTE.CYAN, 'center', 9);
 }
 
-// Act 2 -> Act 3 dimension break: diagonal slash splitting the 2D frame apart,
-// then a short ERR_GENRE_MISMATCH glitch. Strictly Sweetie 16, no alpha/rgba.
+// Act 2 -> Act 3 dimension break: 3-hit cross slash, impact flash, diagonal split
+// pulling open an ERR_GENRE_MISMATCH abyss. Strictly Sweetie 16, no alpha/rgba.
+function drawPixelSlash(ctx, x0, y0, x1, y1, progress, thick, outerColor, coreColor, sparks = 0, seed = 1) {
+  const u = Math.max(0, Math.min(1, progress));
+  if (u <= 0) return;
+  const steps = 96;
+  const drawTo = Math.floor(steps * u);
+  for (let i = 0; i <= drawTo; i++) {
+    const t = i / steps;
+    const x = Math.round(x0 + (x1 - x0) * t);
+    const y = Math.round(y0 + (y1 - y0) * t);
+    // Taper sharply at both ends like a sword cut.
+    const taper = Math.sin(t * Math.PI);
+    const r = Math.max(1, Math.round(thick * (0.35 + 0.65 * taper)));
+    ctx.fillStyle = outerColor;
+    ctx.fillRect(x - 1, y - r, 3, r * 2 + 1);
+    const cr = Math.max(0, r - 2);
+    ctx.fillStyle = coreColor;
+    ctx.fillRect(x - 1, y - cr, 2, cr * 2 + 1);
+  }
+  if (sparks > 0 && u > 0.15) {
+    const palette = [PALETTE.WHITE, PALETTE.GOLD, PALETTE.ORANGE, PALETTE.CRIMSON];
+    for (let k = 0; k < sparks; k++) {
+      const h = ((k * 2654435761 + seed * 40503) >>> 0);
+      const t = ((h % 1000) / 1000) * u;
+      const sx = x0 + (x1 - x0) * t;
+      const sy = y0 + (y1 - y0) * t;
+      const ang = (((h >>> 10) % 628) / 100);
+      const dist = (4 + ((h >>> 20) % 28)) * u;
+      const px = Math.round(sx + Math.cos(ang) * dist);
+      const py = Math.round(sy + Math.sin(ang) * dist);
+      const sz = (h & 3) === 0 ? 2 : 1;
+      ctx.fillStyle = palette[k % palette.length];
+      ctx.fillRect(px, py, sz, sz);
+    }
+  }
+}
+
 export function renderAct3SlashGlitch(ctx, worldCanvas, state) {
-  const dur = state.act3GlitchDuration || 1.15;
+  const dur = state.act3GlitchDuration || 1.45;
   const p = Math.min(1, (state.act3GlitchTimer || 0) / dur);
 
+  // Brief impact flash right as the main cut lands.
+  if (p >= 0.14 && p < 0.18) {
+    ctx.fillStyle = p < 0.16 ? PALETTE.WHITE : PALETTE.CRIMSON;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    drawPixelSlash(ctx, 0, 152, VIEW_W, 32, 1, 7, PALETTE.VOID, PALETTE.WHITE, 28, 7);
+    return;
+  }
+
+  // Deep abyss revealed behind the split halves.
   ctx.fillStyle = PALETTE.VOID;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  // Split the frozen 2D frame in half along a diagonal slash that pulls apart.
-  const sep = p < 0.14 ? 0 : Math.round(Math.pow((p - 0.14) / 0.86, 1.35) * 42);
+  // Vertical abyss cracks / red void blocks behind the torn screen.
+  if (p > 0.30) {
+    const bp = (p - 0.30) / 0.70;
+    const cols = [PALETTE.CRIMSON, PALETTE.PURPLE, PALETTE.DARK_SLATE];
+    const bars = 12 + Math.floor(bp * 20);
+    for (let i = 0; i < bars; i++) {
+      const seed = (i * 1103515245 + Math.floor(p * 30) * 12345) >>> 0;
+      const bx = seed % VIEW_W;
+      const by = (seed >>> 9) % VIEW_H;
+      const bw = 6 + ((seed >>> 17) % 44);
+      const bh = 1 + ((seed >>> 22) % 3);
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(bx, by, bw, bh);
+    }
+  }
+
+  // Split along the main diagonal (0,152) -> (320,32) and slide apart cleanly.
+  const splitU = p < 0.30 ? 0 : Math.pow((p - 0.30) / 0.70, 1.45);
+  const sepX = Math.round(splitU * 72);
+  const sepY = Math.round(splitU * 34);
+  const jitter = p > 0.30 && p < 0.85 ? Math.round((Math.random() * 2 - 1) * (1 + splitU * 4)) : 0;
+
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(VIEW_W, 0);
-  ctx.lineTo(VIEW_W, 44);
-  ctx.lineTo(0, 146);
+  ctx.lineTo(VIEW_W, 32);
+  ctx.lineTo(0, 152);
   ctx.closePath();
   ctx.clip();
-  ctx.drawImage(worldCanvas, -sep, -Math.round(sep * 0.35));
+  ctx.drawImage(worldCanvas, -sepX + jitter, -sepY);
   ctx.restore();
 
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(0, 146);
-  ctx.lineTo(VIEW_W, 44);
+  ctx.moveTo(0, 152);
+  ctx.lineTo(VIEW_W, 32);
   ctx.lineTo(VIEW_W, VIEW_H);
   ctx.lineTo(0, VIEW_H);
   ctx.closePath();
   ctx.clip();
-  ctx.drawImage(worldCanvas, sep, Math.round(sep * 0.35));
+  ctx.drawImage(worldCanvas, sepX - jitter, sepY);
   ctx.restore();
 
-  // Horizontal noise slices & solid Sweetie 16 blocks during the glitch phase.
-  if (p > 0.22) {
-    const np = (p - 0.22) / 0.78;
-    const sliceH = 6;
+  // Sharp glowing torn edges along the two separated halves.
+  if (p >= 0.30 && p < 0.90) {
+    drawPixelSlash(ctx, -sepX, 152 - sepY, VIEW_W - sepX, 32 - sepY, 1, 2, PALETTE.CRIMSON, PALETTE.WHITE, 0, 2);
+    drawPixelSlash(ctx, sepX, 152 + sepY, VIEW_W + sepX, 32 + sepY, 1, 2, PALETTE.CRIMSON, PALETTE.GOLD, 0, 3);
+  }
+
+  // Glitch slices ripping across the screen as the world breaks apart.
+  if (p > 0.38) {
+    const np = (p - 0.38) / 0.62;
+    const sliceH = 5;
     const glitchColors = [PALETTE.CRIMSON, PALETTE.WHITE, PALETTE.PURPLE, PALETTE.GOLD];
     for (let y = 0; y < VIEW_H; y += sliceH) {
-      if (Math.random() < 0.14 + np * 0.4) {
-        const jitter = Math.round((Math.random() * 2 - 1) * (8 + np * 36));
-        ctx.drawImage(worldCanvas, 0, y, VIEW_W, sliceH, jitter, y, VIEW_W, sliceH);
+      if (Math.random() < 0.14 + np * 0.42) {
+        const dx = Math.round((Math.random() * 2 - 1) * (8 + np * 42));
+        ctx.drawImage(worldCanvas, 0, y, VIEW_W, sliceH, dx, y, VIEW_W, sliceH);
       }
-      if (Math.random() < 0.18 + np * 0.35) {
+      if (Math.random() < 0.16 + np * 0.34) {
         ctx.fillStyle = glitchColors[Math.floor(Math.random() * glitchColors.length)];
         const bx = Math.floor(Math.random() * VIEW_W);
-        const bw = 10 + Math.floor(Math.random() * 68);
-        ctx.fillRect(bx, y, bw, Math.random() < 0.55 ? 2 : sliceH);
+        const bw = 12 + Math.floor(Math.random() * 78);
+        ctx.fillRect(bx, y, bw, Math.random() < 0.6 ? 2 : sliceH);
       }
     }
   }
 
-  // Stepped diagonal blade flash across the screen.
-  const slashX = Math.min(VIEW_W, Math.round((p / 0.22) * VIEW_W));
-  if (p < 0.78) {
-    const thickness = p < 0.28 ? 5 : p < 0.5 ? 3 : 1;
-    for (let x = 0; x < slashX; x += 2) {
-      const y = Math.round(146 - (x / VIEW_W) * 102);
-      ctx.fillStyle = PALETTE.CRIMSON;
-      ctx.fillRect(x, y - thickness, 3, thickness * 2 + 1);
-      ctx.fillStyle = p < 0.4 ? PALETTE.WHITE : PALETTE.GOLD;
-      ctx.fillRect(x, y - Math.max(0, thickness - 2), 3, Math.max(1, thickness - 1));
-    }
+  // Stage 1: razor-thin telegraph gleam.
+  if (p < 0.14) {
+    drawPixelSlash(ctx, 0, 152, VIEW_W, 32, p / 0.14, 1, PALETTE.GOLD, PALETTE.WHITE, 0, 1);
+  }
+  // Stage 2: dramatic 3-hit cross-slash barrage with pixel sparks.
+  if (p >= 0.18 && p < 0.56) {
+    const fadeW = p < 0.34 ? 1 : (0.56 - p) / 0.22;
+    drawPixelSlash(ctx, 0, 152, VIEW_W, 32, Math.min(1, (p - 0.14) / 0.08), Math.max(1, Math.round(5 * fadeW)), PALETTE.CRIMSON, PALETTE.WHITE, 26, 11);
+    drawPixelSlash(ctx, 22, 0, VIEW_W - 22, VIEW_H, Math.min(1, (p - 0.19) / 0.09), Math.max(1, Math.round(4 * fadeW)), PALETTE.PURPLE, PALETTE.GOLD, 18, 23);
+    drawPixelSlash(ctx, VIEW_W, 68, 0, 108, Math.min(1, (p - 0.24) / 0.09), Math.max(1, Math.round(3 * fadeW)), PALETTE.CRIMSON, PALETTE.WHITE, 14, 37);
   }
 
-  // CRT scanlines (solid void pixels).
+  // Crisp CRT scanlines (solid void pixels).
   ctx.fillStyle = PALETTE.VOID;
   for (let y = 0; y < VIEW_H; y += 3) {
     ctx.fillRect(0, y, VIEW_W, 1);
   }
 
-  // ERR_GENRE_MISMATCH banner.
-  if (p > 0.34) {
-    const blink = Math.floor(p * 18) % 2 === 0;
+  // ERR_GENRE_MISMATCH banner sitting inside the torn rift.
+  if (p > 0.42 && p < 0.92) {
+    const blink = Math.floor(p * 20) % 2 === 0;
     drawPixelBox(ctx, 48, 72, 224, 34, PALETTE.VOID, PALETTE.CRIMSON, blink ? PALETTE.WHITE : PALETTE.CRIMSON);
     drawPixelText(ctx, 'ERR_GENRE_MISMATCH', VIEW_W / 2, 79, PALETTE.CRIMSON, 'center', 10);
     drawPixelText(ctx, '무대 재구성 중... (2D → 3D)', VIEW_W / 2, 93, PALETTE.WHITE, 'center', 9);
   }
 
-  // Final solid dither wipe into black before Three.js takes over.
+  // Final solid 4x4 ordered-dither wipe into black before reveal() snaps to live 3D.
   if (p > 0.84) {
     const level = Math.min(16, Math.round(((p - 0.84) / 0.16) * 16));
     renderFade(ctx, { fadeLevel: level / 16 });

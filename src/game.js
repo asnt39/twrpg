@@ -114,7 +114,7 @@ const PIG_HIT_REACTIONS = Object.freeze({
   elder: '어이쿠!',
   blacksmith: '화로 조심해!',
   village_guard: '경비 방해다!',
-  farmer: '순돌아?!',
+  farmer: '우살아?!',
   kid: '우와아!',
   guard: '아야!',
   demon_king: '...무례하군.',
@@ -722,12 +722,16 @@ export class Game {
 
     if (this.fade) this.updateFade(dt);
 
-    // Title screen: any button starts
+    // Title screen: any button starts (ignored while preparing the Act 3 shortcut).
     if (s.scene === 'title') {
+      if (s.act3Preparing) return;
       const jp = input.justPressed;
       if (jp.action || jp.inventory || jp.cancel) this.startPlay();
       return;
     }
+
+    // Waiting silently for the preloaded 3D scene before firing the slash break.
+    if (s.scene === 'act3_prep') return;
 
     // Opening lines on black
     if (s.scene === 'intro') {
@@ -750,7 +754,7 @@ export class Game {
     if (s.scene === 'act3_glitch') {
       s.act3GlitchTimer += dt;
       if (s.act3GlitchTimer >= s.act3GlitchDuration) {
-        this.launchAct3();
+        this.revealAct3();
       }
       return;
     }
@@ -1225,8 +1229,8 @@ export class Game {
       case 'prop': this.useProp(near.ref); return;
       case 'ground': this.useGroundItem(near.ref); return;
       case 'pig':
-        this.openPickupChoice('순돌이', '귀여운 돼지다. 듣던 대로 엄청 무거워 보인다. 어떻게 할까?', 300,
-          '쓰다듬는다', ['순돌이가 꿀꿀거리며 손에 코를 비벼댄다.', '따뜻하고 묵직하다. 진짜 묵직하다.'],
+        this.openPickupChoice('우살이', '귀여운 돼지다. 듣던 대로 엄청 무거워 보인다. 어떻게 할까?', 300,
+          '쓰다듬는다', ['우살이가 꿀꿀거리며 손에 코를 비벼댄다.', '따뜻하고 묵직하다. 진짜 묵직하다.'],
           () => this.pickupPig(), () => audio.playPigPickup());
         return;
       default: break;
@@ -1304,7 +1308,7 @@ export class Game {
           () => this.takeHaybale(prop));
         break;
       case 'bucket':
-        this.openDialogue('우물 양동이', ['시원한 우물물이 찰랑거린다. 순돌이가 가끔 훔쳐 마신다.'], 420);
+        this.openDialogue('우물 양동이', ['시원한 우물물이 찰랑거린다. 우살이가 가끔 훔쳐 마신다.'], 420);
         break;
       case 'anvil':
         this.openDialogue('대장간 모루', ['수백 번 두드린 흔적이 남은 묵직한 모루다.'], 280);
@@ -1329,7 +1333,10 @@ export class Game {
       onClose = () => this.obtainDentures(npc);
     } else if (npc.id === 'demon_king') {
       s.flags.ruleBreaks = countRuleBreaks(s.equipment);
-      onClose = () => this.startAct3Break();
+      // Preload the 3D arena while the player reads the 4th-wall lines so there is
+      // zero loading screen after the screen slash.
+      this.preloadAct3();
+      onClose = () => this.startAct3Break('ending');
     }
     this.openDialogue(def.name, getNpcLines(npc.id, s), def.pitch, onClose);
   }
@@ -1372,7 +1379,7 @@ export class Game {
     this.openDialogue('낡은 상자', [
       '상자 안에 꼬깃꼬깃한 쪽지 한 장과 가죽 신발 한 켤레가 들어 있다.',
       '[촌장의 메모] 돌문 봉인은 아주 묵직하고 단단한 것을 세 번 던져 맞히면 풀린다.',
-      '추신. 순돌이 체중 재보니 백이십 근. 다이어트 시킬 것.',
+      '추신. 우살이 체중 재보니 백이십 근. 다이어트 시킬 것.',
     ], 460, () => {
       s.inventory.push('normal_shoes');
       audio.playItemGet();
@@ -2137,7 +2144,7 @@ export class Game {
     if (!eq.weapon) {
       this.hintOnce('slime_no_weapon', '[무기] 슬롯이 비었다! 가방에서 뭐라도 쥐어보자.', PALETTE.CRIMSON, 3.0);
     } else if (eq.boots === 'village_pig') {
-      this.hintOnce('slime_pig_boots', '순돌이 신발이 들썩인다. 이 발이면 몸통박치기쯤은 피할 수 있다!', PALETTE.LIME, 3.0);
+      this.hintOnce('slime_pig_boots', '우살이 신발이 들썩인다. 이 발이면 몸통박치기쯤은 피할 수 있다!', PALETTE.LIME, 3.0);
     }
   }
 
@@ -2341,15 +2348,72 @@ export class Game {
     s.fadeLevel = 1;
   }
 
-  // Act 2 -> Act 3: diagonal slash + short ERR_GENRE_MISMATCH glitch, then straight into 3D.
-  startAct3Break() {
+  // Preloads src/boss3d/ hidden behind the 2D canvas so the slash cuts straight
+  // into the live 3D arena with zero loading screen.
+  preloadAct3() {
+    if (this._act3Promise) return this._act3Promise;
     const s = this.state;
-    s.flags.act2Cleared = true;
+    this._act3Api = null;
+    this._act3Promise = import('./boss3d/index.js')
+      .then((m) => m.startBoss3D({ entry: 'game', deferReveal: true, gameState: getExportableGameState(s) }))
+      .then((api) => {
+        this._act3Api = api;
+        return api;
+      })
+      .catch((e) => {
+        this._act3Promise = null;
+        this._act3Api = null;
+        document.getElementById('boss3d')?.remove();
+        throw e;
+      });
+    return this._act3Promise;
+  }
+
+  _beginSlashGlitch() {
+    const s = this.state;
+    s.act3Preparing = false;
     s.scene = 'act3_glitch';
     s.act3GlitchTimer = 0;
-    s.act3GlitchDuration = 1.15;
+    s.act3GlitchDuration = 1.45;
     audio.playPortalEnter();
-    this.triggerShake(4, 0.35);
+    this.triggerShake(5, 0.45);
+  }
+
+  // Wait silently (keeping the 2D scene visible) until the 3D arena is compiled,
+  // then fire the screen slash straight into the live 3D cutscene.
+  startAct3Break(fallbackScene = 'ending') {
+    const s = this.state;
+    if (fallbackScene !== 'title') s.flags.act2Cleared = true;
+    this._act3Fallback = fallbackScene;
+    if (this._act3Api) {
+      this._beginSlashGlitch();
+      return;
+    }
+    s.act3Preparing = true;
+    if (fallbackScene !== 'title') s.scene = 'act3_prep';
+    this.preloadAct3()
+      .then(() => {
+        if (s.scene === 'act3_prep' || (s.scene === 'title' && s.act3Preparing)) {
+          this._beginSlashGlitch();
+        }
+      })
+      .catch((e) => {
+        console.error('[act3] could not preload', e);
+        s.act3Preparing = false;
+        s.scene = fallbackScene;
+        this.showToast('3D를 열 수 없어. 다시하기로 돌아가', PALETTE.CYAN, 2.5);
+      });
+  }
+
+  revealAct3() {
+    const s = this.state;
+    const api = this._act3Api;
+    if (!api || typeof api.reveal !== 'function') {
+      this.launchAct3();
+      return;
+    }
+    s.scene = 'act3';
+    api.reveal(getExportableGameState(s));
   }
 
   // Act 3 is a separate WebGL overlay (src/boss3d/). It hides #game, so the 2D scene parks on
@@ -2358,7 +2422,11 @@ export class Game {
     const s = this.state;
     const prevScene = s.scene;
     if (prevScene !== 'ending' && prevScene !== 'act3_glitch' && prevScene !== 'title') return;
-    const fallbackScene = prevScene === 'title' ? 'title' : 'ending';
+    const fallbackScene = prevScene === 'title' ? 'title' : this._act3Fallback || 'ending';
+    if (prevScene === 'ending') {
+      this.startAct3Break('ending');
+      return;
+    }
     s.scene = 'act3';
     import('./boss3d/index.js')
       .then((m) => m.startBoss3D({ entry: 'game', autoIntro: true, gameState: getExportableGameState(s) }))
@@ -2500,7 +2568,7 @@ export class Game {
       } else if (head === 'village_pig') {
         audio.playPigBounce();
         this.spawnFloatingText(hx, hy - 8, '꿀!', PALETTE.ORANGE);
-        this.hintOnce('rock_pig', '순돌이가 머리로 돌을 받아냈다! ...괜찮겠지?', PALETTE.LIME);
+        this.hintOnce('rock_pig', '우살이가 머리로 돌을 받아냈다! ...괜찮겠지?', PALETTE.LIME);
       } else if (head === 'dentures') {
         audio.playBite();
         this.spawnFloatingText(hx, hy - 8, '아작!', PALETTE.WHITE);
@@ -2551,7 +2619,7 @@ export class Game {
     if (boots && !isNormalItem(boots)) {
       s.flags.spikesCrossedWith = boots;
       const msg = {
-        village_pig: '순돌이가 가시를 밟고 꿀꿀... 괜찮아 보인다. 아마도.',
+        village_pig: '우살이가 가시를 밟고 꿀꿀... 괜찮아 보인다. 아마도.',
         iron_pot: '냄비 바닥은 가시 따위 안 뚫린다! 땡그랑!',
         dentures: '틀니가 가시를 아작아작 씹으며 지나간다!',
         beehive: '벌집 밑창이 가시를 막아줬다! 벌들이 화났다!',

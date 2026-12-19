@@ -46,13 +46,14 @@ input.onTouchDetected = () => resizeCanvas();
 input.isOverlayModalOpen = () => (
   game.state.scene === 'title' ||
   game.state.scene === 'intro' ||
+  game.state.scene === 'act3_prep' ||
   game.state.scene === 'act3_glitch' ||
   game.state.scene === 'ending' ||
   game.state.inventoryOpen ||
   !!game.state.dialogue
 );
 // No buttons until the game proper: the title and intro just take a tap.
-input.isPadHidden = () => game.state.scene === 'title' || game.state.scene === 'intro' || game.state.scene === 'act3_glitch';
+input.isPadHidden = () => game.state.scene === 'title' || game.state.scene === 'intro' || game.state.scene === 'act3_prep' || game.state.scene === 'act3_glitch';
 
 let viewportRect = { x: 0, y: 0, w: VIEW_W, h: VIEW_H, scale: 1 };
 
@@ -112,10 +113,11 @@ function handleViewportTaps() {
   const s = game.state;
   for (const tap of taps) {
     if (s.scene === 'title') {
+      if (s.act3Preparing) continue;
       const tb = UI_LAYOUT.titleBossBtn;
       if (rectOverlaps(tap.x, tap.y, 1, 1, tb.x - 4, tb.y - 3, tb.w + 8, tb.h + 6)) {
         audio.playUiOpen();
-        game.launchAct3();
+        game.startAct3Break('title');
       } else {
         game.startPlay();
       }

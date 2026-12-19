@@ -1,4 +1,4 @@
-// 심심한 마왕, 말레키스 — the demon king's brain.
+// 마왕 오로팜 — the demon king's brain.
 // Every attack is a clip plus a timeline: tracking windows (when he can still turn to
 // follow you), lunges, hit volumes, effect cues. The off-beat comes from a "hold"
 // segment that is stretched by a random amount each time, so the slam lands late
@@ -9,7 +9,7 @@ import { WALK_R } from './environment.js';
 import { sfx } from './audio3d.js';
 
 export const BOSS_CFG = {
-  name: '심심한 마왕, 말레키스',
+  name: '마왕 오로팜',
   maxHp: 2500,
   maxPosture: 100,
   radius: 0.85,
