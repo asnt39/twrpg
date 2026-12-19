@@ -59,7 +59,8 @@ export class Player {
     this.pos.set(0, 0, -8.5);
     this.vel.set(0, 0, 0);
     this.yaw = 0;
-    this.hp = PLAYER_CFG.maxHp;
+    this.maxHp = this.game && this.game.diffCfg ? this.game.diffCfg.playerHp : PLAYER_CFG.maxHp;
+    this.hp = this.maxHp;
     this.hpLag = this.hp;
     this.st = PLAYER_CFG.maxSt;
     this.stLag = this.st;
@@ -502,6 +503,22 @@ export class Player {
         break;
       }
 
+      case 'finalblow': {
+        this.invuln = true;
+        const t = this.t;
+        if (g.cam.locked) this._faceBoss(dt * 12);
+        g.fx.heroTrail.emitting = t >= 0.36 && t <= 0.85;
+        if (!this.fbHit && t >= 0.62) {
+          this.fbHit = true;
+          g.onFinalBlowImpact();
+        }
+        if (t >= 1.45) {
+          g.fx.heroTrail.emitting = false;
+          this._set('free', 'Idle', { fade: 0.22 });
+        }
+        break;
+      }
+
       case 'dead':
       case 'cine':
         break;
@@ -599,6 +616,18 @@ export class Player {
       dmg *= 1.25;
       posture *= 2.2;
     }
+    // Trigger the dramatic final-blow cutscene on the killing strike in phase 2.
+    if (b.phase === 2 && b.hp > 0 && b.hp - dmg <= 0 && !b.finisherActive) {
+      const fxB = Math.sin(b.yaw);
+      const fzB = Math.cos(b.yaw);
+      this.pos.set(b.pos.x + fxB * 2.15, 0, b.pos.z + fzB * 2.15);
+      this.yaw = Math.atan2(-fxB, -fzB);
+      this.fbHit = false;
+      this.fbContact = contact.clone();
+      this._set('finalblow', 'Heavy', { fade: 0.08, dur: 1.25 });
+      g.onFinalBlowStart(contact, b);
+      return;
+    }
     g.onPlayerHitBoss({ dmg, posture, contact, heavy: !!a.heavy || this.atkName === 'light3', name: this.atkName });
   }
 
@@ -634,6 +663,14 @@ export class Player {
     // The king is down: whatever of his is still in the air can't hurt any more.
     if (g.boss && (g.boss.hp <= 0 || g.boss.state === 'dead')) return 'none';
     if (this.invuln) return 'dodged';
+    // Normal difficulty gives generous roll/backstep invulnerability against AoE rings & runes.
+    const diff = g.diffCfg;
+    const isAoe = hit.source === 'rune' || hit.source === 'ring';
+    if (diff && diff.aoeRollGrace > 0 && isAoe) {
+      if (this.state === 'roll' || this.state === 'backstep' || this.time - this.lastRollEnd <= diff.aoeRollGrace) {
+        return 'dodged';
+      }
+    }
     const src = hit.from;
     const toSrc = Math.atan2(src.x - this.pos.x, src.z - this.pos.z);
     const facing = Math.cos(angDiff(this.yaw, toSrc)) > -0.1;
@@ -641,8 +678,9 @@ export class Player {
     // parry and start the cooldown instead of leaving the stance up for reduced damage.
     const inParryStance = this.state === 'parry' || this.state === 'guard';
     if (hit.parry && facing && inParryStance) {
-      this.parryReadyAt = this.time + PLAYER_CFG.parryCooldown;
-      if (this.buffer && this.buffer.a === 'parry') this.buffer = null;
+      const pCd = diff ? diff.parryCooldown : PLAYER_CFG.parryCooldown;
+      this.parryReadyAt = pCd > 0 ? this.time + pCd : 0;
+      if (pCd > 0 && this.buffer && this.buffer.a === 'parry') this.buffer = null;
       this._set('deflect', 'Deflect', { fade: 0.03 });
       this.counterUntil = this.time + 0.7;
       this._faceBoss(Math.PI);

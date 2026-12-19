@@ -155,6 +155,7 @@ export class Hud {
     if (ui.nameCard > 0.01) this._nameCard(ui, s);
     if (ui.touch && ui.mode === 'fight') this._touch(ui, s);
     if (ui.banner) this._banner(ui.banner, s);
+    if (ui.diffChoice && ui.diffChoice.visible) this._diffChoice(ui.diffChoice, s);
     if (ui.endCard) this._endCard(ui, s);
     if (ui.hint > 0.01 && ui.mode === 'fight') this._hint(ui, s);
     if (ui.muted) {
@@ -386,6 +387,49 @@ export class Hud {
     }
     g.globalAlpha = 1;
     g.textBaseline = 'alphabetic';
+  }
+
+  _diffChoice(dc, s) {
+    const g = this.g;
+    const { w, h } = this;
+    const a = dc.alpha ?? 1;
+    if (a <= 0.01) return;
+    const bw = Math.min(280 * s, w * 0.42);
+    const bh = Math.max(54, 64 * s);
+    const gap = 22 * s;
+    const total = bw * 2 + gap;
+    const x0 = (w - total) / 2;
+    const y0 = h * 0.58;
+    const opts = [
+      { id: 'normal', title: '노말로 다시 도전', sub: '마왕 HP-25% · 용사+25% · 패링쿨 X' },
+      { id: 'hard', title: '하드로 다시 도전', sub: '기존 고난이도 · 패링 쿨 2초' },
+    ];
+    dc.rects = [];
+    g.save();
+    g.globalAlpha = a;
+    opts.forEach((o, i) => {
+      const x = x0 + i * (bw + gap);
+      const sel = dc.selected === o.id;
+      dc.rects.push({ id: o.id, x, y: y0, w: bw, h: bh });
+      g.fillStyle = sel ? 'rgba(132,26,19,0.34)' : 'rgba(8,7,6,0.82)';
+      g.fillRect(x, y0, bw, bh);
+      g.strokeStyle = sel ? '#d6b25e' : C.frame;
+      g.lineWidth = sel ? 1.5 : 1;
+      g.strokeRect(x + 0.5, y0 + 0.5, bw - 1, bh - 1);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `700 ${Math.round(16 * s)}px ${SERIF}`;
+      g.fillStyle = sel ? '#f0e6cc' : C.text;
+      g.fillText(o.title, x + bw / 2, y0 + bh * 0.38);
+      g.font = `${Math.round(10.5 * s)}px ${SERIF}`;
+      g.fillStyle = sel ? 'rgba(232,216,176,0.9)' : C.textDim;
+      g.fillText(o.sub, x + bw / 2, y0 + bh * 0.72);
+    });
+    g.font = `${Math.round(11 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.textAlign = 'center';
+    g.fillText('클릭/터치 또는 ←/→ + Enter (1: 노말 · 2: 하드)', w / 2, y0 + bh + 22 * s);
+    g.restore();
   }
 
   _endCard(ui, s) {

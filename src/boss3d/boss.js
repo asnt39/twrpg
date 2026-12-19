@@ -88,7 +88,8 @@ export class Boss {
     this.pos.set(0, 0, 6);
     this.y = 0;
     this.yaw = Math.PI;
-    this.hp = BOSS_CFG.maxHp;
+    this.maxHp = this.game && this.game.diffCfg ? this.game.diffCfg.bossHp : BOSS_CFG.maxHp;
+    this.hp = this.maxHp;
     this.hpLag = this.hp;
     this.healActive = false;
     this.healT = 0;
@@ -116,6 +117,7 @@ export class Boss {
     this.dmgSum = 0;
     this.time = 0;
     this.chainNext = null;
+    this.finisherActive = false;
     this.solid = true;
     this.actor.play('Intro', { fade: 0, manual: true });
     this.actor.setTime(0);
@@ -248,7 +250,7 @@ export class Boss {
     // Posture recovers when he isn't being pressed; slower when he's hurt.
     if (this.postureCool > 0) this.postureCool -= dt;
     else if (this.state !== 'stagger' && this.posture > 0) {
-      const hpR = this.hp / BOSS_CFG.maxHp;
+      const hpR = this.hp / this.maxHp;
       this.posture = Math.max(0, this.posture - dt * (4 + 9 * hpR));
     }
     if (this.healActive) {
@@ -256,18 +258,18 @@ export class Boss {
       const u = this.healT / this.healDur;
       // Red HP fills smoothly behind a faster-rising golden preview bar.
       const e = 1 - Math.pow(1 - u, 2.2);
-      const delta = (BOSS_CFG.maxHp - this.healFrom) * (e - this.healPrevE);
+      const delta = (this.maxHp - this.healFrom) * (e - this.healPrevE);
       this.healPrevE = e;
-      this.hp = Math.min(BOSS_CFG.maxHp, this.hp + delta);
+      this.hp = Math.min(this.maxHp, this.hp + delta);
       const lagU = Math.min(1, u * 1.2);
       const lagE = 1 - Math.pow(1 - lagU, 2.0);
-      this.hpLag = Math.max(this.hp, Math.min(BOSS_CFG.maxHp, this.healFrom + (BOSS_CFG.maxHp - this.healFrom) * lagE));
+      this.hpLag = Math.max(this.hp, Math.min(this.maxHp, this.healFrom + (this.maxHp - this.healFrom) * lagE));
       if (this.healT >= this.healDur) {
         this.healActive = false;
         this.hpLag = this.hp;
       }
     } else {
-      this.hpLag = this.hpLag > this.hp ? Math.max(this.hp, this.hpLag - dt * BOSS_CFG.maxHp * 0.25 * (this.time - this.lastDmgAt > 0.7 ? 1 : 0)) : this.hp;
+      this.hpLag = this.hpLag > this.hp ? Math.max(this.hp, this.hpLag - dt * this.maxHp * 0.25 * (this.time - this.lastDmgAt > 0.7 ? 1 : 0)) : this.hp;
     }
     if (this.time - this.lastDmgAt > 2.6) this.dmgSum = 0;
 
@@ -755,7 +757,7 @@ export class Boss {
       this._die();
       return;
     }
-    if (this.phase === 1 && this.hp <= BOSS_CFG.maxHp * 0.5) {
+    if (this.phase === 1 && this.hp <= this.maxHp * 0.5) {
       this.pendingPhase = true;
       if (this.state === 'idle' || this.state === 'stagger') {
         if (this.state === 'stagger') return;
@@ -796,11 +798,29 @@ export class Boss {
   }
 
   riposteDamage(frac) {
-    const dmg = BOSS_CFG.maxHp * frac;
+    const dmg = this.maxHp * frac;
     this.hp = Math.max(0, this.hp - dmg);
     this.lastDmgAt = this.time;
     this.dmgSum += Math.round(dmg);
-    if (this.phase === 1 && this.hp <= BOSS_CFG.maxHp * 0.5 && this.hp > 0) this.pendingPhase = true;
+    if (this.phase === 1 && this.hp <= this.maxHp * 0.5 && this.hp > 0) this.pendingPhase = true;
+  }
+
+  startFinalBlow() {
+    this.finisherActive = true;
+    this.state = 'stagger';
+    this.t = 0;
+    this.y = 0;
+    this.solid = true;
+    this.game.fx.bossTrail.emitting = false;
+    this.game.fx.bossTrailDark.emitting = false;
+    this.actor.play('Stagger', { fade: 0.14, manual: true });
+  }
+
+  executeFinalBlow() {
+    this.finisherActive = false;
+    this.hp = 0;
+    this.lastDmgAt = this.time;
+    this._die();
   }
 
   _die() {
