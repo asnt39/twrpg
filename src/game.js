@@ -45,8 +45,8 @@ const FACING_CONE_COS = 0.35; // ~70° either side of the facing direction
 const FADE_TIME = 0.22;
 
 export const INTRO_LINES = Object.freeze([
-  '심심해진 마왕이 마을을 치기로 했다.',
-  '그래서 내가 여기로 소환됐다.',
+  '마왕 오로팜이 곧 이 마을을 침공하려 한다.',
+  '놈이 움직이기 전에 먼저 가서 쓰러뜨리고 와라.',
 ]);
 const INTRO_CHAR_TIME = 0.05;
 
