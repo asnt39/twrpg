@@ -112,7 +112,7 @@ export const AREAS = Object.freeze({
       },
       {
         id: 'sign_pasture', type: 'examine', speaker: '표지판', tileX: 20, tileY: 12,
-        pages: ['[순돌이 목장]', '돼지를 함부로 주워 가지 마시오. 진짜로. — 목장 주인'],
+        pages: ['[우살이 목장]', '돼지를 함부로 주워 가지 마시오. 진짜로. — 목장 주인'],
       },
       {
         id: 'sign_thicket', type: 'examine', speaker: '표지판', tileX: 8, tileY: 15,
@@ -185,13 +185,13 @@ export const AREAS = Object.freeze({
       {
         id: 'farm_journal', type: 'examine', speaker: '책장', tileX: 7, tileY: 1,
         pages: [
-          '[순돌이 성장일기] 3일차: 울타리에 박치기. 울타리가 부서졌다.',
+          '[우살이 성장일기] 3일차: 울타리에 박치기. 울타리가 부서졌다.',
           '41일차: 마을 돌문에 박치기 시도. 내가 말렸다. 돌문이 걱정돼서.',
         ],
       },
       {
         id: 'farm_barrel', type: 'examine', speaker: '사료통', tileX: 2, tileY: 2,
-        pages: ['순돌이 사료가 가득하다. 백이십 근의 비결.'],
+        pages: ['우살이 사료가 가득하다. 백이십 근의 비결.'],
       },
       {
         id: 'farm_table', type: 'examine', speaker: '식탁', tileX: 5, tileY: 4,
