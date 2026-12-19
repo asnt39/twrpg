@@ -23,12 +23,16 @@ const VIEWS = [
 
 const CLIP_LABELS = {
   Idle: '대기', Combo: '3연격', Thrust: '찌르기', Leap: '도약', Wave: '파동', RuneSlam: '룬 내려찍기',
+  BlinkSlash: '일섬 (1페)', DragSweep: '바닥 화염 (2페)',
   Roar: '포효', Stagger: '경직', Riposted: '급소 피격', Intro: '등장', Death: '사망',
 };
 
 export function createViewer(ctx) {
-  const { scene, cam, bossActor, heroActor, env, glCanvas } = ctx;
+  const { scene, cam, bossActor, heroActor, env, fx, glCanvas } = ctx;
   const clips = Object.keys(CLIP_LABELS).filter((n) => BOSS_CLIPS[n]);
+  let clipFlags = {};
+  const _va = new THREE.Vector3();
+  const _vb = new THREE.Vector3();
 
   const v = { yaw: 0.75, pitch: 0.1, dist: 9.5, tx: 0, ty: 1.95, tz: 0 };
   const goal = { ...v };
@@ -60,6 +64,11 @@ export function createViewer(ctx) {
   function playClip(name) {
     st.clip = name;
     hold = 0;
+    clipFlags = {};
+    if (fx) {
+      fx.bossTrail.emitting = false;
+      fx.bossTrailDark.emitting = false;
+    }
     bossActor.play(name, { fade: 0.2, restart: true });
   }
 
@@ -106,13 +115,6 @@ export function createViewer(ctx) {
     const bh = Math.max(34, 34 * s);
     const gap = 6 * s;
     const out = [];
-    // Clips down the left edge.
-    let y = 76 * s;
-    const cw = 136 * s;
-    for (const n of clips) {
-      out.push({ x: 18 * s, y, w: cw, h: bh, label: CLIP_LABELS[n], active: st.clip === n, run: () => playClip(n) });
-      y += bh + gap;
-    }
     // Views and toggles along the bottom, wrapping upward on narrow screens.
     const rows = [];
     const place = (items, bw) => {
@@ -135,6 +137,20 @@ export function createViewer(ctx) {
     for (let i = rows.length - 1; i >= 0; i--) {
       for (const b of rows[i]) out.push({ ...b, y: by, h: bh });
       by -= bh + gap;
+    }
+    // Clips down the left edge, wrapping into a second column before colliding with bottom rows.
+    const yStart = 76 * s;
+    const yMax = Math.max(yStart + bh, by - gap);
+    let cx = 18 * s;
+    let y = yStart;
+    const cw = 136 * s;
+    for (const n of clips) {
+      if (y + bh > yMax && y > yStart) {
+        cx += cw + gap;
+        y = yStart;
+      }
+      out.push({ x: cx, y, w: cw, h: bh, label: CLIP_LABELS[n], active: st.clip === n, run: () => playClip(n) });
+      y += bh + gap;
     }
     soundPanel(w, s, bh, gap, out);
     buttons = out;
@@ -226,6 +242,67 @@ export function createViewer(ctx) {
     if (sdt > 0) {
       bossActor.update(sdt);
       heroActor.update(sdt);
+      // Preview combat VFX for the new lab motions so timing & weight read clearly.
+      if (fx) {
+        const ct = bossActor.time;
+        const tip = bossActor.sockets.tip.getWorldPosition(_vb);
+        const base = bossActor.sockets.base.getWorldPosition(_va);
+        let trailOn = false;
+        if (st.clip === 'BlinkSlash') {
+          if (ct >= 0.42 && ct <= 0.68 && Math.random() < sdt * 28) {
+            fx.dustBurst(bossActor.root.position, 2, 1.4, 0.7, [0.16, 0.05, 0.22], 1.1);
+          }
+          if (!clipFlags.glint && ct >= 0.74) {
+            clipFlags.glint = true;
+            fx.flash(tip, 1.9, new THREE.Color(6, 0.6, 0.3), 0.32);
+            fx.flashLight(tip, 0xff2a10, 14, 0.4);
+            sfx.glint();
+          }
+          if (!clipFlags.swing && ct >= 0.92) {
+            clipFlags.swing = true;
+            sfx.swing(true, true);
+          }
+          trailOn = ct >= 0.90 && ct <= 1.16;
+        } else if (st.clip === 'DragSweep') {
+          if (ct >= 0.55 && ct <= 1.12) {
+            fx.bladeFire(base, tip, 90, sdt);
+            if (Math.random() < sdt * 32) {
+              const gPt = tip.clone();
+              gPt.y = 0.05;
+              fx.sparks.emit(gPt.x, gPt.y, gPt.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.3, 1.0);
+              fx.dustBurst(gPt, 2, 0.8, 0.45, [0.18, 0.06, 0.04], 0.5);
+            }
+          }
+          if (!clipFlags.swing && ct >= 1.08) {
+            clipFlags.swing = true;
+            sfx.swing(true, true);
+          }
+          if (!clipFlags.fan && ct >= 1.16) {
+            clipFlags.fan = true;
+            // Preview the unparryable fan of flames bursting forward.
+            for (let k = -3; k <= 3; k++) {
+              const ang = k * 0.22;
+              const fxD = Math.sin(ang);
+              const fzD = Math.cos(ang);
+              for (let r = 1; r <= 4; r++) {
+                const p = new THREE.Vector3(fxD * (1.8 + r * 1.45), 0.12, fzD * (1.8 + r * 1.45));
+                fx.glow.emit({
+                  x: p.x, y: p.y, z: p.z, vx: fxD * 2.4, vy: 2.2 + Math.random() * 2.5, vz: fzD * 2.4,
+                  life: 0.55 + Math.random() * 0.35, s0: 0.48, s1: 0.08, r: 2.8, g: 0.35, b: 0.1, drag: 2.0,
+                });
+              }
+            }
+            fx.ring(bossActor.root.position, 8.5, 0.55, new THREE.Color(2.6, 0.4, 0.1));
+            fx.flashLight(tip, 0xff4010, 26, 0.45);
+            env.flare = 1.1;
+            sfx.wave();
+          }
+          trailOn = ct >= 1.04 && ct <= 1.38;
+        }
+        fx.bossTrail.emitting = trailOn;
+        fx.bossTrailDark.emitting = trailOn;
+        if (trailOn) fx.bossSwingSparks(base, tip, st.clip === 'DragSweep' || st.phase2);
+      }
       // One-shot clips replay after a short beat so there is always something to see.
       if (!BOSS_CLIPS[st.clip].loop && bossActor.finished) {
         hold += dt;

@@ -464,6 +464,86 @@ export const BOSS_CLIPS = {
     { t: 2.9, e: 'io', p: B_IDLE },
   ] },
 
+  // 6) shadow-step blink slash (planned from phase 1, parryable)
+  BlinkSlash: { dur: 2.35, keys: [
+    { t: 0, p: B_IDLE },
+    // Crouch low and coil the greatsword back right in a iai-style stance.
+    { t: 0.42, e: 'out', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.48, -0.14], spine: [24, -46, 0], chest: [12, -48, 0], head: [-14, 62, 0],
+      R: { h: [-0.52, -0.52, -0.34], b: [-0.46, -0.06, -0.88], pole: [-0.3, -0.8, -0.5] },
+      footL: [0.34, 0, 0.44], footR: [-0.32, 0, -0.52],
+    }) },
+    // Compressed vanish hold (gameplay blinks behind/beside the player here).
+    { t: 0.66, e: 'lin', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.56, -0.22], spine: [28, -52, 0], chest: [14, -54, 0], head: [-16, 68, 0],
+      R: { h: [-0.56, -0.56, -0.38], b: [-0.44, -0.04, -0.9], pole: [-0.3, -0.8, -0.5] },
+      footL: [0.34, 0, 0.46], footR: [-0.32, 0, -0.54],
+    }) },
+    // Reappear + red glint beat before snapping across.
+    { t: 0.9, e: 'io', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.5, -0.16], spine: [24, -48, 0], chest: [12, -50, 0], head: [-14, 66, 0],
+      R: { h: [-0.54, -0.48, -0.32], b: [-0.48, -0.04, -0.88], pole: [-0.3, -0.8, -0.5] },
+      footL: [0.34, 0, 0.46], footR: [-0.32, 0, -0.52],
+    }) },
+    // Mid-arc cleave directly through the front.
+    { t: 1.0, e: 'whip', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.36, 0.24], spine: [18, 4, 0], chest: [10, 8, 0], head: [-10, -4, 0],
+      R: { h: [-0.04, -0.26, 0.94], b: [0.22, -0.04, 0.97], pole: [-0.3, -1, 0] },
+      footL: [0.34, 0, 0.84], footR: [-0.3, 0, -0.36],
+    }) },
+    // Follow-through wide horizontal slash to the left.
+    { t: 1.12, e: 'settle', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.34, 0.34], spine: [18, 44, 0], chest: [10, 48, 0], head: [-8, -38, 0],
+      R: { h: [0.68, -0.26, 0.24], b: [0.94, -0.06, -0.32], pole: [-0.2, -0.9, 0.3] },
+      footL: [0.34, 0, 0.88], footR: [-0.3, 0, -0.34],
+    }) },
+    { t: 1.68, e: 'lin', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.32, 0.3], spine: [16, 40, 0], chest: [8, 44, 0], head: [-6, -34, 0],
+      R: { h: [0.64, -0.3, 0.22], b: [0.92, -0.08, -0.36], pole: [-0.2, -0.9, 0.3] },
+      footL: [0.34, 0, 0.84], footR: [-0.3, 0, -0.34],
+    }) },
+    { t: 2.35, e: 'io', p: B_IDLE },
+  ] },
+
+  // 7) floor-scraping flame sweep (planned from phase 2, flame fan unparryable)
+  DragSweep: { dur: 2.95, keys: [
+    { t: 0, p: B_IDLE },
+    // Bury the edge into the flagstones on the right rear.
+    { t: 0.55, e: 'out', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.44, -0.08], spine: [28, -44, 0], chest: [16, -46, 0], head: [-12, 54, 0],
+      R: { h: [-0.46, -0.78, -0.22], b: [-0.55, -0.58, -0.60], pole: [-0.4, -0.7, -0.6] },
+      footL: [0.34, 0, 0.42], footR: [-0.32, 0, -0.48],
+    }) },
+    // Drag the blade heavily forward along the stones, sparking fire.
+    { t: 0.85, e: 'in', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.48, 0.06], spine: [30, -20, 0], chest: [16, -22, 0], head: [-14, 28, 0],
+      R: { h: [-0.42, -0.82, 0.2], b: [-0.52, -0.48, 0.7], pole: [-0.4, -0.8, -0.4] },
+      footL: [0.34, 0, 0.56], footR: [-0.32, 0, -0.4],
+    }) },
+    { t: 1.06, e: 'lin', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.46, 0.16], spine: [26, 6, 0], chest: [14, 8, 0], head: [-12, -4, 0],
+      R: { h: [-0.24, -0.78, 0.56], b: [-0.26, -0.42, 0.87], pole: [-0.4, -0.85, -0.2] },
+      footL: [0.34, 0, 0.68], footR: [-0.32, 0, -0.34],
+    }) },
+    // Violent upward rip that hurls a wide fan of flames forward.
+    { t: 1.24, e: 'whip', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.18, 0.28], spine: [-12, 42, 0], chest: [-10, 48, 0], head: [-14, -34, 0],
+      R: { h: [0.56, 0.28, 0.36], b: [0.74, 0.58, 0.34], pole: [-0.2, -0.8, 0.5] },
+      footL: [0.34, 0, 0.82], footR: [-0.3, 0, -0.3],
+    }) },
+    { t: 1.44, e: 'settle', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.2, 0.24], spine: [-8, 46, 0], chest: [-6, 50, 0], head: [-10, -38, 0],
+      R: { h: [0.62, 0.32, 0.26], b: [0.78, 0.52, 0.34], pole: [-0.2, -0.8, 0.5] },
+      footL: [0.34, 0, 0.78], footR: [-0.3, 0, -0.3],
+    }) },
+    { t: 2.05, e: 'lin', p: P(B_IDLE, {
+      lh: 1, hip: [0, -0.22, 0.2], spine: [-4, 38, 0], chest: [-2, 40, 0], head: [-6, -32, 0],
+      R: { h: [0.56, 0.22, 0.28], b: [0.76, 0.44, 0.46], pole: [-0.2, -0.8, 0.5] },
+      footL: [0.34, 0, 0.72], footR: [-0.3, 0, -0.32],
+    }) },
+    { t: 2.95, e: 'io', p: B_IDLE },
+  ] },
+
   // Phase 2 transition
   Roar: { dur: 2.7, keys: [
     { t: 0, p: B_IDLE },

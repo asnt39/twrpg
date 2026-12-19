@@ -18,7 +18,7 @@ import { eulerQuat } from './rig.js';
 import { HERO_CLIPS, BOSS_CLIPS } from './clips.js';
 
 export const HERO_ANIMS = ['Idle', 'Walk', 'Run', 'Roll', 'Backstep', 'Attack1', 'Attack2', 'Attack3', 'Heavy', 'RollAttack', 'Parry', 'Guard', 'Deflect', 'GuardHit', 'Riposte', 'Hit', 'Knockdown', 'Death'];
-export const BOSS_ANIMS = ['Idle', 'Walk', 'Combo', 'Thrust', 'Leap', 'Wave', 'RuneSlam', 'Roar', 'Stagger', 'Riposted', 'Death', 'Intro'];
+export const BOSS_ANIMS = ['Idle', 'Walk', 'Combo', 'Thrust', 'Leap', 'Wave', 'RuneSlam', 'BlinkSlash', 'DragSweep', 'Roar', 'Stagger', 'Riposted', 'Death', 'Intro'];
 const LOOPING = new Set(['Idle', 'Walk', 'Run', 'Guard']);
 const LOCO_BASE = new Set(['Idle', 'Guard']);
 // Gameplay length of every one-shot clip (the built-in clips are authored at it), so a GLB clip of any
