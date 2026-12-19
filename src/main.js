@@ -82,6 +82,12 @@ function resizeCanvas() {
 
 window.addEventListener('resize', resizeCanvas);
 window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 80));
+const flushSave = () => game.saveGame();
+window.addEventListener('pagehide', flushSave);
+window.addEventListener('beforeunload', flushSave);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushSave();
+});
 resizeCanvas();
 
 // Load optional PNG overrides silently (falls back seamlessly to 16x16 code matrices)
