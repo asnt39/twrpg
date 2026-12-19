@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { Rig } from './rig.js';
 import { PoseAnimator, compileClips } from './anim.js';
-import { Cloth } from './cloth.js';
+import { Cloth, ClothSet } from './cloth.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HERO_SPEC, HERO_CLIPS, HERO_GAIT, HERO_STANCE,
   BOSS_SPEC, BOSS_CLIPS, BOSS_GAIT, BOSS_STANCE,
@@ -157,6 +158,7 @@ export function makeMaterials(tex) {
     color: new THREE.Color(2.2, 0.35, 0.12), map: tex.bladeRunes, blending: THREE.AdditiveBlending,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
+  bossMaterials(m, tex);
   return m;
 }
 
@@ -284,164 +286,335 @@ export function buildHero(mat) {
 }
 
 // ------------------------------------------------------------------ demon king
+//
+// Read as forged plate, not moulded plastic: every shell is a low-segment lathe or a
+// bevelled cut plate with creased normals (hard facets between panels, smooth along
+// them), the silhouette is tall and narrow-waisted under a broad, asymmetric mantle of
+// shoulder plates and a standing collar, and the only warm light on him comes from the
+// seams: eyes, the slits between the waist lames, the heart under the keel and the blade.
+
+const CREASE = (32 * Math.PI) / 180;
+
+function creased(m, angle = CREASE) {
+  const g = toCreasedNormals(m.geometry, angle);
+  m.geometry.dispose();
+  m.geometry = g;
+  return m;
+}
+
+// Lathe with few segments; a vertex sits on +Z so the front carries a ridge.
+function shell(profile, mat, { segs = 10, sx = 1, sz = 1, y = 0, phiStart = 0, phiLength = Math.PI * 2 } = {}) {
+  return creased(lathe(profile, mat, { segs, sx, sz, y, phiStart, phiLength }));
+}
+
+// Resample a closed outline so long edges carry vertices (needed to bend it).
+function densify(outline, step = 0.035) {
+  const out = [];
+  for (let i = 0; i < outline.length; i++) {
+    const [x0, y0] = outline[i];
+    const [x1, y1] = outline[(i + 1) % outline.length];
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step));
+    for (let k = 0; k < n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+  }
+  return out;
+}
+
+// A bevelled plate cut from an outline (x across, y up), outer face looking along +Z,
+// wrapped around a vertical cylinder of radius R. flare pushes the lower edge outward.
+function plate(outline, mat, { R = 0, thick = 0.022, bevel = 0.012, flare = 0 } = {}) {
+  const pts = densify(outline);
+  const shape = new THREE.Shape();
+  pts.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: thick, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, steps: 1, curveSegments: 1,
+  });
+  g.translate(0, 0, -thick);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i) - Math.min(0, y) * flare;
+    if (R > 0) {
+      const a = x / R;
+      const r = R + z;
+      p.setXYZ(i, Math.sin(a) * r, y, Math.cos(a) * r - R);
+    } else p.setZ(i, z);
+  }
+  return creased(mesh(g, mat), (40 * Math.PI) / 180);
+}
+
+// Four-sided spike (pyramid), point along +Y.
+function spike(r, h, mat) {
+  return creased(cone(r, h, mat, 4), 0.1);
+}
+
+export function bossMaterials(mat, tex) {
+  if (mat.bossPlate) return mat;
+  const t = tex.plate || tex.metal;
+  mat.bossPlate = new THREE.MeshStandardMaterial({
+    color: 0x5a5b63, metalness: 0.88, roughness: 1, map: t.map, roughnessMap: t.roughnessMap,
+    normalMap: t.normalMap, normalScale: new THREE.Vector2(0.35, 0.35),
+  });
+  // Darker under-layers so the plates read as separate pieces.
+  mat.bossUnder = new THREE.MeshStandardMaterial({ color: 0x1c1b1e, metalness: 0.6, roughness: 0.7, normalMap: t.normalMap });
+  mat.bossTrim = new THREE.MeshStandardMaterial({
+    color: 0x8c6a36, metalness: 1, roughness: 1, roughnessMap: t.roughnessMap, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.25, 0.25),
+  });
+  mat.ember = new THREE.MeshStandardMaterial({ color: 0x120202, emissive: new THREE.Color(1, 0.28, 0.07), emissiveIntensity: 3.2, roughness: 1, metalness: 0 });
+  mat.tabard = new THREE.MeshStandardMaterial({
+    color: 0x8a2a24, metalness: 0, roughness: 1, map: tex.clothBoss.map, normalMap: tex.clothBoss.normalMap,
+    roughnessMap: tex.clothBoss.roughnessMap, side: THREE.DoubleSide, alphaTest: 0.5,
+  });
+  mat.bossCape = new THREE.MeshStandardMaterial({
+    color: 0x8a2622, metalness: 0, roughness: 1, map: tex.clothBoss.map, normalMap: tex.clothBoss.normalMap,
+    roughnessMap: tex.clothBoss.roughnessMap, side: THREE.DoubleSide, alphaTest: 0.5,
+  });
+  return mat;
+}
 
 export function buildBoss(mat) {
   const rig = new Rig(BOSS_SPEC);
   const j = rig.j;
   const S = BOSS_SPEC;
-  const A = mat.blackSteel;
-  const G = mat.gold;
+  const A = mat.bossPlate || mat.blackSteel;
+  const U = mat.bossUnder || mat.blackSteel;
+  const G = mat.bossTrim || mat.gold;
+  const E = mat.ember || mat.eye;
 
-  // Fauld: three overlapping lames flaring down from the waist.
-  for (let k = 0; k < 3; k++) {
-    const y = 0.06 - k * 0.13;
-    j.hips.add(lathe([[0.33 + k * 0.035, y + 0.02], [0.36 + k * 0.04, y - 0.06], [0.4 + k * 0.045, y - 0.16]], A, { sx: 1.08, sz: 0.86, segs: 30 }));
+  // ---------------------------------------------------------------- waist + hips
+  j.hips.add(shell([[0.25, 0.12], [0.27, 0.07], [0.27, -0.01], [0.25, -0.05]], A, { sx: 1.15, sz: 0.82 }));
+  const belt = shell([[0.272, 0.08], [0.285, 0.05], [0.285, 0.0], [0.272, -0.02]], G, { sx: 1.15, sz: 0.82, segs: 10 });
+  j.hips.add(belt);
+  const buckle = plate([[-0.07, 0.06], [0.07, 0.06], [0.05, -0.05], [0, -0.09], [-0.05, -0.05]], G, { R: 0.3, thick: 0.02 });
+  buckle.position.set(0, 0.03, 0.24);
+  j.hips.add(buckle);
+  // Two short lames under the belt; the long front piece is cloth (no leg clipping).
+  for (let k = 0; k < 2; k++) {
+    const y = -0.04 - k * 0.09;
+    j.hips.add(shell([[0.27 + k * 0.02, y], [0.3 + k * 0.025, y - 0.1]], A, { sx: 1.15, sz: 0.84 }));
   }
-  const beltG = mesh(new THREE.TorusGeometry(0.33, 0.025, 6, 30), G);
-  beltG.rotation.x = Math.PI / 2;
-  beltG.scale.set(1.08, 0.86, 1);
-  beltG.position.y = 0.09;
-  j.hips.add(beltG);
-  // Loin plate hanging in front (rigid, swings with hips).
-  const loin = box(0.26, 0.5, 0.03, A);
-  loin.position.set(0, -0.32, 0.33);
-  loin.rotation.x = -0.12;
-  j.hips.add(loin);
-  // Abdomen lames.
-  for (let k = 0; k < 3; k++) {
-    j.spine.add(lathe([[0.29, 0.02 + k * 0.11], [0.31, 0.08 + k * 0.11], [0.3, 0.13 + k * 0.11]], A, { sx: 1.12, sz: 0.82, segs: 30 }));
-  }
-  // Cuirass with a keel ridge and gold trim.
-  j.chest.add(lathe([[0.3, -0.02], [0.37, 0.1], [0.41, 0.26], [0.4, 0.42], [0.32, 0.54], [0.18, 0.6]], A, { sx: 1.14, sz: 0.8, segs: 36 }));
-  const ridge = box(0.035, 0.5, 0.05, A);
-  ridge.position.set(0, 0.26, 0.32);
-  ridge.rotation.x = -0.08;
-  j.chest.add(ridge);
-  for (const [y, r] of [[0.0, 0.31], [0.55, 0.22]]) {
-    const t = mesh(new THREE.TorusGeometry(r, 0.02, 6, 32), G);
-    t.rotation.x = Math.PI / 2;
-    t.scale.set(1.14, 0.8, 1);
-    t.position.y = y;
-    j.chest.add(t);
-  }
-  // Gorget.
-  j.chest.add(lathe([[0.22, 0.52], [0.2, 0.62], [0.16, 0.72]], A, { sx: 1.05, sz: 0.95, segs: 24 }));
-  j.neck.add(limb(0.18, 0.12, 0.12, A, { y0: -0.18 }));
+  j.hips.add(shell([[0.22, 0.1], [0.24, -0.2]], U, { sx: 1.1, sz: 0.8, segs: 12 }));
 
-  // Great helm, eye slit, burning eyes, crown of thorns and horns.
-  const helm = lathe([[0.15, -0.04], [0.19, 0.04], [0.205, 0.17], [0.2, 0.27], [0.16, 0.36], [0.07, 0.41], [0.0, 0.42]], A, { sx: 1.0, sz: 1.12, segs: 30 });
+  // Abdomen: three narrow lames with the ember core glowing through the gaps.
+  j.spine.add(shell([[0.2, -0.04], [0.2, 0.32]], E, { sx: 1.12, sz: 0.8, segs: 12 }));
+  for (let k = 0; k < 3; k++) {
+    const y = -0.02 + k * 0.105;
+    j.spine.add(shell([[0.215, y], [0.24, y + 0.05], [0.232, y + 0.085]], A, { sx: 1.14, sz: 0.8 }));
+  }
+
+  // ---------------------------------------------------------------- cuirass
+  // V-shaped: narrow at the waist, very broad high chest, ridge down the front.
+  j.chest.add(shell([[0.235, -0.03], [0.27, 0.06], [0.35, 0.18], [0.42, 0.31], [0.43, 0.41], [0.36, 0.5], [0.22, 0.56]], A, { sx: 1.16, sz: 0.72, segs: 10 }));
+  const keel = plate([[-0.025, 0.46], [0.025, 0.46], [0.02, 0.02], [0, -0.06], [-0.02, 0.02]], A, { thick: 0.04, bevel: 0.015 });
+  keel.position.set(0, 0.0, 0.3);
+  keel.rotation.x = -0.12;
+  j.chest.add(keel);
+  // Heart: a diamond of ember under the ridge, framed by a trim.
+  const heartFrame = plate([[0, 0.12], [0.08, 0], [0, -0.12], [-0.08, 0]], G, { thick: 0.015 });
+  heartFrame.position.set(0, 0.26, 0.285);
+  heartFrame.rotation.x = -0.18;
+  j.chest.add(heartFrame);
+  const heart = plate([[0, 0.085], [0.055, 0], [0, -0.085], [-0.055, 0]], E, { thick: 0.012, bevel: 0.006 });
+  heart.position.set(0, 0.26, 0.302);
+  heart.rotation.x = -0.18;
+  heart.castShadow = false;
+  j.chest.add(heart);
+  // Pectoral plates sweeping up to the shoulders.
+  for (const sx of [-1, 1]) {
+    const pec = plate([[0, 0.12], [0.3, 0.2], [0.34, 0.05], [0.18, -0.12], [0.02, -0.08]].map(([x, y]) => [x * sx, y]), A, { R: 0.42, thick: 0.02 });
+    pec.position.set(sx * 0.03, 0.34, 0.24);
+    pec.rotation.x = -0.25;
+    j.chest.add(pec);
+  }
+  // Trim along the lower edge.
+  j.chest.add(shell([[0.24, -0.035], [0.25, -0.005]], G, { sx: 1.16, sz: 0.74, segs: 10 }));
+
+  // Standing collar: jagged plates rising behind the head, tallest at the back.
+  const collar = [-1.15, -0.7, -0.25, 0.25, 0.7, 1.15];
+  collar.forEach((a, k) => {
+    const back = 1 - Math.abs(a) / 1.3;
+    const h = 0.26 + back * 0.3 + (k % 2) * 0.04;
+    const pl = plate([[-0.085, 0], [0.085, 0], [0.06, h * 0.55], [0.01, h], [-0.05, h * 0.6]], A, { R: 0.3, thick: 0.02 });
+    const ang = Math.PI + a;
+    pl.position.set(Math.sin(ang) * 0.2, 0.47, Math.cos(ang) * 0.17 - 0.02);
+    pl.rotation.set(0.32, ang, 0, 'YXZ');
+    j.chest.add(pl);
+  });
+  j.chest.add(shell([[0.2, 0.5], [0.18, 0.6], [0.15, 0.68]], U, { sx: 1.05, sz: 0.95, segs: 10 }));
+  j.neck.add(limb(0.16, 0.11, 0.11, U, { y0: -0.16 }));
+
+  // ---------------------------------------------------------------- helm + crown
+  const helm = shell([[0.12, -0.08], [0.165, 0.0], [0.19, 0.12], [0.188, 0.24], [0.16, 0.33], [0.09, 0.385], [0, 0.4]], A, { segs: 8, sx: 0.95, sz: 1.16 });
   j.head.add(helm);
-  const face = box(0.28, 0.05, 0.05, mat.voidFace);
-  face.position.set(0, 0.175, 0.205);
-  j.head.add(face);
-  const keel = box(0.03, 0.32, 0.04, A);
-  keel.position.set(0, 0.17, 0.215);
-  j.head.add(keel);
+  // Bevor: the jaw guard closes to a point under the chin.
+  const bevor = plate([[-0.17, 0.02], [0.17, 0.02], [0.15, -0.09], [0, -0.21], [-0.15, -0.09]], A, { R: 0.19, thick: 0.02 });
+  bevor.position.set(0, 0.12, 0.17);
+  bevor.rotation.x = 0.12;
+  j.head.add(bevor);
+  const slit = box(0.27, 0.035, 0.05, mat.voidFace);
+  slit.position.set(0, 0.18, 0.2);
+  j.head.add(slit);
+  const brow = plate([[-0.19, 0.03], [0.19, 0.03], [0.16, -0.02], [0, -0.045], [-0.16, -0.02]], A, { R: 0.2, thick: 0.025 });
+  brow.position.set(0, 0.215, 0.205);
+  j.head.add(brow);
   const eyes = [];
   for (const x of [-0.065, 0.065]) {
-    const e = sphere(0.02, mat.eye, { sx: 1.6, sy: 0.6, sz: 0.6 });
-    e.position.set(x, 0.177, 0.232);
+    const e = sphere(0.02, mat.eye, { sx: 1.8, sy: 0.55, sz: 0.6 });
+    e.position.set(x, 0.18, 0.225);
     e.castShadow = false;
     j.head.add(e);
     eyes.push(e);
   }
-  const band = mesh(new THREE.TorusGeometry(0.205, 0.022, 6, 30), G);
-  band.rotation.x = Math.PI / 2;
-  band.scale.set(1, 1.12, 1);
-  band.position.y = 0.3;
-  j.head.add(band);
-  for (let k = 0; k < 11; k++) {
-    const a = (k / 11) * Math.PI * 2;
-    const h = k % 2 === 0 ? 0.3 + (k % 4) * 0.04 : 0.15;
-    const sp = cone(0.03, h, A, 5);
-    sp.position.set(Math.sin(a) * 0.2, 0.3, Math.cos(a) * 0.225);
-    sp.rotation.set(Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3);
+  // Crown: a thin trim band and jagged iron points, tallest over the brow.
+  j.head.add(shell([[0.19, 0.27], [0.2, 0.31]], G, { segs: 8, sx: 0.96, sz: 1.17 }));
+  const crownN = 9;
+  for (let k = 0; k < crownN; k++) {
+    const a = -1.95 + (k / (crownN - 1)) * 3.9;
+    const front = Math.cos(a);
+    const h = 0.12 + Math.max(0, front) * 0.3 + (k % 2 === 0 ? 0.05 : -0.03);
+    const sp = spike(0.032, h, A);
+    sp.position.set(Math.sin(a) * 0.185, 0.29, Math.cos(a) * 0.215);
+    sp.rotation.set(Math.cos(a) * 0.22, 0, -Math.sin(a) * 0.32);
     j.head.add(sp);
   }
+  // Horns: thick at the temple, sweeping out, back and up.
   for (const sx of [-1, 1]) {
     const pts = [
-      new THREE.Vector3(sx * 0.17, 0.24, -0.02),
-      new THREE.Vector3(sx * 0.33, 0.3, -0.08),
-      new THREE.Vector3(sx * 0.44, 0.48, -0.24),
-      new THREE.Vector3(sx * 0.42, 0.72, -0.44),
-      new THREE.Vector3(sx * 0.34, 0.86, -0.62),
+      new THREE.Vector3(sx * 0.15, 0.23, -0.02),
+      new THREE.Vector3(sx * 0.32, 0.29, -0.08),
+      new THREE.Vector3(sx * 0.47, 0.45, -0.2),
+      new THREE.Vector3(sx * 0.52, 0.68, -0.34),
+      new THREE.Vector3(sx * 0.46, 0.9, -0.44),
+      new THREE.Vector3(sx * 0.37, 1.04, -0.48),
     ];
-    j.head.add(taperedTube(pts, 0.055, 0.006, A, 24, 9));
+    j.head.add(taperedTube(pts, 0.085, 0.005, U, 28, 7));
+    const ring = shell([[0.085, -0.02], [0.09, 0.02]], G, { segs: 7 });
+    ring.position.copy(pts[0]).lerp(pts[1], 0.35);
+    ring.rotation.z = sx * 1.25;
+    j.head.add(ring);
   }
 
-  // Pauldrons: stacked lames with spikes; couters, vambraces, gauntlets.
+  // ---------------------------------------------------------------- arms
   for (const side of ['L', 'R']) {
     const sx = side === 'L' ? 1 : -1;
+    const big = side === 'R' ? 1.14 : 0.94; // sword arm carries the heavier mantle
     const ua = j['uArm' + side];
-    for (let k = 0; k < 3; k++) {
-      const p = dome(0.27 - k * 0.03, A, { theta: Math.PI * 0.55 });
-      p.scale.set(1.0, 0.75, 1.1);
-      p.position.set(sx * (0.04 + k * 0.02), 0.06 - k * 0.1, 0);
-      p.rotation.z = -sx * (0.45 + k * 0.12);
-      ua.add(p);
+    // Pauldron: a cap and descending lames, open on the inner side, faceted.
+    const out = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    const span = Math.PI * 1.35;
+    const lames = side === 'R' ? 4 : 3;
+    for (let k = 0; k < lames; k++) {
+      const r0 = (0.16 + k * 0.035) * big;
+      const r1 = (0.25 + k * 0.03) * big;
+      const y = (0.16 - k * 0.095) * big;
+      const lame = shell([[r0, y], [r1, y - 0.13 * big], [r1 + 0.012, y - 0.15 * big]], A, { segs: 7, phiStart: out - span / 2, phiLength: span });
+      lame.position.x = sx * 0.03;
+      lame.rotation.z = -sx * (0.38 + k * 0.08);
+      ua.add(lame);
     }
-    const rim = mesh(new THREE.TorusGeometry(0.255, 0.016, 5, 24, Math.PI * 1.1), G);
-    rim.position.set(sx * 0.05, 0.035, 0);
-    rim.rotation.set(Math.PI / 2, 0, sx > 0 ? -0.5 : Math.PI + 0.5);
-    ua.add(rim);
-    for (let k = 0; k < 3; k++) {
-      const sp = cone(0.035, 0.22 - k * 0.04, A, 5);
-      sp.position.set(sx * (0.1 + k * 0.05), 0.16 - k * 0.05, -0.08 + k * 0.08);
-      sp.rotation.z = -sx * (0.5 + k * 0.25);
-      ua.add(sp);
-    }
-    ua.add(limb(S.uArm, 0.135, 0.115, A));
-    // Rerebrace plate over the bicep.
-    const rere = lathe([[0.15, 0.0], [0.155, -0.18], [0.13, -0.34]], A, { segs: 14, phiStart: sx > 0 ? -0.3 : Math.PI * 0.6, phiLength: Math.PI * 1.3 });
-    rere.position.y = -0.08;
+    const cap = shell([[0.0, 0.24 * big], [0.13 * big, 0.21 * big], [0.19 * big, 0.12 * big]], A, { segs: 7 });
+    cap.position.x = sx * 0.03;
+    cap.rotation.z = -sx * 0.36;
+    ua.add(cap);
+    const capTrim = shell([[0.25 * big, 0.04 * big], [0.262 * big, 0.015 * big]], G, { segs: 7, phiStart: out - span / 2, phiLength: span });
+    capTrim.position.x = sx * 0.03;
+    capTrim.rotation.z = -sx * 0.46;
+    ua.add(capTrim);
+    // Swept fins rising off the mantle (three on the sword side, one on the other).
+    const fins = side === 'R' ? [[0.42, 0.0], [0.32, 0.13], [0.22, 0.25]] : [[0.24, 0.05]];
+    fins.forEach(([h, dz]) => {
+      const f = plate([[-0.07, 0], [0.07, 0], [0.03, h * 0.6], [-0.03, h], [-0.06, h * 0.45]], A, { thick: 0.02 });
+      f.position.set(sx * 0.17 * big, 0.17 * big, -0.06 + dz * 0.5);
+      f.rotation.set(-0.35, sx * 0.5, -sx * 0.55, 'YXZ');
+      ua.add(f);
+    });
+    // Upper arm: slim under the mantle so the shoulder line reads.
+    ua.add(creased(limb(S.uArm, 0.11, 0.1, U, { seg: 8 })));
+    const rere = shell([[0.13, -0.1], [0.135, -0.26], [0.12, -0.4]], A, { segs: 7, phiStart: out - 1.3, phiLength: 2.6 });
     ua.add(rere);
+
     const fa = j['fArm' + side];
-    const couter = sphere(0.13, A, { sz: 1.15 });
+    const couter = creased(mesh(new THREE.OctahedronGeometry(0.12), A));
+    couter.scale.set(1, 0.85, 1.15);
     fa.add(couter);
-    const elbowSpike = cone(0.03, 0.16, A, 5);
-    elbowSpike.rotation.x = -Math.PI / 2 - 0.2;
-    elbowSpike.position.z = -0.06;
-    fa.add(elbowSpike);
-    fa.add(limb(S.fArm - 0.04, 0.115, 0.095, A, { y0: 0.04 }));
-    const cuff = lathe([[0.1, 0.06], [0.155, -0.08]], A, { y: -S.fArm + 0.06, segs: 18 });
-    fa.add(cuff);
-    const gaunt = box(0.15, 0.19, 0.17, A);
+    const elbow = spike(0.04, 0.2, A);
+    elbow.rotation.x = -Math.PI / 2 - 0.25;
+    elbow.position.z = -0.08;
+    fa.add(elbow);
+    fa.add(creased(limb(S.fArm - 0.06, 0.1, 0.082, A, { y0: 0.06, seg: 8 })));
+    fa.add(shell([[0.085, 0.07], [0.155, -0.1], [0.16, -0.12]], A, { segs: 8, y: -S.fArm + 0.08 }));
+    fa.add(shell([[0.15, 0.065], [0.16, 0.045]], G, { segs: 8, y: -S.fArm - 0.06 }));
+    const gaunt = creased(box(0.14, 0.18, 0.16, A));
     gaunt.position.y = -0.07;
     j['hand' + side].add(gaunt);
-    const knuck = box(0.13, 0.04, 0.15, G);
+    const knuck = creased(box(0.12, 0.04, 0.17, G));
     knuck.position.y = -0.14;
     j['hand' + side].add(knuck);
+    for (let k = -1; k <= 1; k++) {
+      const c = spike(0.016, 0.07, A);
+      c.position.set(-sx * 0.075, -0.13, k * 0.05);
+      c.rotation.z = sx * Math.PI / 2;
+      j['hand' + side].add(c);
+    }
 
-    // Legs.
+    // ---------------------------------------------------------------- legs
     const th = j['thigh' + side];
-    th.add(limb(S.thigh, 0.205, 0.16, A, { sz: 1.08 }));
-    const tasset = lathe([[0.25, 0.0], [0.27, -0.24], [0.255, -0.46]], A, { segs: 12, phiStart: -0.9 + (sx > 0 ? 0.6 : -0.6), phiLength: 1.8 });
-    tasset.position.y = 0.02;
-    th.add(tasset);
+    th.add(creased(limb(S.thigh, 0.165, 0.125, U, { sz: 1.05, seg: 8 })));
+    const cuisse = plate([[-0.15, 0.0], [0.15, 0.0], [0.13, -0.42], [0, -0.52], [-0.13, -0.42]], A, { R: 0.18, thick: 0.022 });
+    cuisse.position.set(0, -0.05, 0.13);
+    th.add(cuisse);
+    for (let k = 0; k < 2; k++) {
+      const tas = plate([[-0.16, 0.0], [0.16, 0.0], [0.15, -0.24], [0, -0.32], [-0.15, -0.24]], A, { R: 0.24, thick: 0.02, flare: 0.25 });
+      tas.position.set(sx * (0.11 + k * 0.02), 0.04 - k * 0.15, -0.01);
+      tas.rotation.y = sx * Math.PI / 2;
+      th.add(tas);
+    }
     const sh = j['shin' + side];
-    const poleyn = sphere(0.155, A, { sz: 0.95 });
+    const poleyn = creased(mesh(new THREE.OctahedronGeometry(0.13), A));
+    poleyn.scale.set(1, 0.95, 0.75);
     poleyn.position.z = 0.06;
     sh.add(poleyn);
-    const kneeSpike = cone(0.035, 0.16, A, 5);
-    kneeSpike.rotation.x = Math.PI / 2 - 0.3;
-    kneeSpike.position.set(0, 0.02, 0.12);
+    const kneeWing = plate([[-0.17, 0.04], [0.17, 0.04], [0.12, -0.06], [0, -0.02], [-0.12, -0.06]], A, { R: 0.15, thick: 0.02 });
+    kneeWing.position.set(0, 0.0, 0.13);
+    sh.add(kneeWing);
+    const kneeSpike = spike(0.035, 0.17, A);
+    kneeSpike.rotation.x = Math.PI / 2 - 0.25;
+    kneeSpike.position.set(0, 0.02, 0.15);
     sh.add(kneeSpike);
-    sh.add(limb(S.shin - 0.06, 0.15, 0.105, A, { y0: 0.06 }));
-    // Greave flare at the ankle.
-    const greave = lathe([[0.11, 0.0], [0.14, -0.12]], A, { y: -S.shin + 0.16, segs: 16 });
-    sh.add(greave);
+    sh.add(creased(limb(S.shin - 0.08, 0.125, 0.08, A, { y0: 0.08, seg: 8 })));
+    const shinGuard = plate([[-0.08, 0.0], [0.08, 0.0], [0.06, -0.52], [0, -0.6], [-0.06, -0.52]], A, { R: 0.13, thick: 0.025 });
+    shinGuard.position.set(0, -0.1, 0.1);
+    shinGuard.rotation.x = 0.04;
+    sh.add(shinGuard);
+    sh.add(shell([[0.09, 0.02], [0.125, -0.1]], A, { segs: 8, y: -S.shin + 0.14 }));
+
+    // Sabaton: overlapping lames running down to a long iron point.
     const ft = j['foot' + side];
-    const sab = box(0.21, 0.13, 0.38, A);
-    sab.position.set(0, -0.05, 0.08);
-    ft.add(sab);
-    const toe = cone(0.07, 0.18, A, 6);
+    const heel = creased(box(0.16, 0.1, 0.17, A));
+    heel.position.set(0, -0.05, -0.02);
+    ft.add(heel);
+    for (let k = 0; k < 3; k++) {
+      const l = creased(box(0.155 - k * 0.012, 0.06, 0.1, A));
+      l.position.set(0, -0.05 - k * 0.012, 0.08 + k * 0.075);
+      l.rotation.x = 0.28;
+      ft.add(l);
+    }
+    const toe = spike(0.07, 0.22, A);
     toe.rotation.x = Math.PI / 2;
-    toe.scale.set(1.1, 1, 0.6);
-    toe.position.set(0, -0.07, 0.24);
+    toe.scale.set(1, 1, 0.55);
+    toe.position.set(0, -0.08, 0.28);
     ft.add(toe);
+    const sole = box(0.15, 0.025, 0.42, U);
+    sole.position.set(0, -0.09, 0.1);
+    ft.add(sole);
+    const spur = spike(0.025, 0.12, A);
+    spur.rotation.x = -Math.PI / 2;
+    spur.position.set(0, -0.05, -0.1);
+    ft.add(spur);
   }
 
-  // Greatsword: wide serrated blade, thorned guard, long two-hand grip.
+  // ---------------------------------------------------------------- greatsword
   const w = rig.weapon;
   const L = 2.3;
   const outline = [];
@@ -477,56 +650,91 @@ export function buildBoss(mat) {
     rune.renderOrder = 2;
     w.add(rune);
   }
-  const guard = box(0.06, 0.66, 0.09, A);
+  const guard = creased(box(0.06, 0.66, 0.09, A));
   guard.position.z = 0.1;
   w.add(guard);
   for (const sy of [-1, 1]) {
-    const thorn = cone(0.035, 0.22, A, 5);
+    const thorn = spike(0.035, 0.24, A);
     thorn.position.set(0, sy * 0.32, 0.1);
     thorn.rotation.x = sy * (Math.PI / 2 + 0.6);
     w.add(thorn);
   }
-  const gem = sphere(0.04, mat.eye);
+  const gem = creased(mesh(new THREE.OctahedronGeometry(0.045), E));
   gem.position.set(0, 0, 0.1);
-  gem.scale.set(1.6, 1, 1);
+  gem.scale.set(1.5, 1, 1);
   w.add(gem);
   const grip = limb(0.58, 0.028, 0.028, mat.grip, { seg: 8 });
   grip.rotation.x = Math.PI / 2;
   grip.position.z = 0.06;
   w.add(grip);
-  const pommel = sphere(0.055, A, { sz: 1.3 });
+  const pommel = creased(mesh(new THREE.OctahedronGeometry(0.06), A));
+  pommel.scale.set(1, 1, 1.4);
   pommel.position.z = -0.54;
   w.add(pommel);
   rig.gripL.position.set(0, 0, -0.26);
   const sockets = addSockets(w, 0.2, 0.14 + L);
 
-  // Cape: pinned across the back of the pauldrons, drags along the floor.
-  const NX = 12;
-  const anchors = (i, out) => {
-    const t = i / (NX - 1);
-    const x = -0.56 + t * 1.12;
-    out.set(x, 0.52 - Math.abs(t - 0.5) * 0.08, -0.3 - (1 - Math.abs(t - 0.5) * 2) * 0.04);
-    j.chest.localToWorld(out);
-  };
-  const cols = [
-    { j: j.chest, o: new THREE.Vector3(0, 0.3, -0.04), r: 0.48 },
-    { j: j.spine, o: new THREE.Vector3(0, 0.15, 0), r: 0.42 },
-    { j: j.hips, o: new THREE.Vector3(0, -0.12, -0.04), r: 0.46 },
-    { j: j.thighL, o: new THREE.Vector3(0, -0.4, -0.02), r: 0.2 },
-    { j: j.thighR, o: new THREE.Vector3(0, -0.4, -0.02), r: 0.2 },
-    { j: j.shinL, o: new THREE.Vector3(0, -0.35, 0), r: 0.15 },
-    { j: j.shinR, o: new THREE.Vector3(0, -0.35, 0), r: 0.15 },
-  ].map((c) => ({ ...c, c: new THREE.Vector3() }));
+  // ---------------------------------------------------------------- cloth
+  // Colliders follow the new body: boxes for the torso, capsules for the limbs.
+  const box3 = (jt, c, h) => ({ jt, c: new THREE.Vector3(...c), h: new THREE.Vector3(...h), m: new THREE.Matrix4(), inv: new THREE.Matrix4() });
+  const cap = (ja, oa, jb, ob, r) => ({ ja, oa: new THREE.Vector3(...oa), jb, ob: new THREE.Vector3(...ob), a: new THREE.Vector3(), b: new THREE.Vector3(), r });
+  const boxes = [
+    box3(j.chest, [0, 0.27, -0.01], [0.42, 0.3, 0.3]),
+    box3(j.spine, [0, 0.15, -0.01], [0.27, 0.2, 0.22]),
+    box3(j.hips, [0, -0.04, -0.01], [0.34, 0.18, 0.27]),
+  ];
+  const caps = [];
+  for (const sd of ['L', 'R']) {
+    caps.push(cap(j['thigh' + sd], [0, 0, 0], j['shin' + sd], [0, 0, 0], 0.2));
+    caps.push(cap(j['shin' + sd], [0, 0, 0], j['foot' + sd], [0, 0, 0], 0.16));
+    caps.push(cap(j['uArm' + sd], [0, 0.08, 0], j['fArm' + sd], [0, 0, 0], 0.22));
+    // The mantle itself, so the cape drapes over it.
+    const sx = sd === 'L' ? 1 : -1;
+    const big = sd === 'R' ? 1.14 : 0.94;
+    caps.push(cap(j['uArm' + sd], [sx * 0.08, 0.12 * big, 0], j['uArm' + sd], [sx * 0.12, -0.12 * big, 0], 0.27 * big));
+  }
+  const _t = new THREE.Matrix4();
   const colliders = () => {
-    for (const c of cols) c.c.copy(c.o).applyMatrix4(c.j.matrixWorld);
-    return cols;
+    for (const b of boxes) {
+      b.m.copy(b.jt.matrixWorld).multiply(_t.makeTranslation(b.c.x, b.c.y, b.c.z));
+      b.inv.copy(b.m).invert();
+    }
+    for (const c of caps) {
+      c.a.copy(c.oa).applyMatrix4(c.ja.matrixWorld);
+      c.b.copy(c.ob).applyMatrix4(c.jb.matrixWorld);
+    }
+    return all;
   };
+  const all = [...boxes, ...caps];
+
   const clips = compileClips(BOSS_CLIPS, BOSS_STANCE, BOSS_SPEC);
   const anim = new PoseAnimator(rig, clips, BOSS_GAIT);
   anim.breath = 1.4;
   anim.play('Idle', { fade: 0 });
   anim.update(0);
-  const cloth = new Cloth({ nx: NX, ny: 16, width: 1.2, length: 2.55, material: mat.cape, anchors, colliders, drag: 0.982, wind: 1.1 });
+  rig.body.updateMatrixWorld(true);
+
+  // Cape: pinned under the collar across the back, wider than the pins so it folds.
+  // The outer pins sit on top of the shoulders so it falls over the pauldrons and the
+  // back reads as one broad, heavy shape.
+  const NX = 15;
+  const capeAnchors = (i, o) => {
+    const t = i / (NX - 1);
+    const u = (t - 0.5) * 2; // -1..1
+    const a = Math.abs(u);
+    o.set(u * 0.62, 0.52 - a * a * 0.02, -0.32 + a * a * 0.2);
+    j.chest.localToWorld(o);
+  };
+  const cape = new Cloth({ nx: NX, ny: 19, width: 1.9, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders, drag: 0.982, wind: 1.0 });
+  // Tabard: a crimson strip hanging from the belt in front.
+  const TX = 5;
+  const tabAnchors = (i, o) => {
+    const t = i / (TX - 1);
+    o.set(-0.15 + t * 0.3, -0.02, 0.27 - Math.abs(t - 0.5) * 0.06);
+    j.hips.localToWorld(o);
+  };
+  const tabard = new Cloth({ nx: TX, ny: 10, width: 0.36, length: 1.12, material: mat.tabard || mat.cape, anchors: tabAnchors, colliders, drag: 0.975, wind: 0.5 });
+  const cloth = new ClothSet([cape, tabard]);
 
   return { rig, anim, cloth, sockets, eyes, height: 3.4, radius: 0.85 };
 }

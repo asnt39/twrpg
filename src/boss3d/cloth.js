@@ -1,6 +1,13 @@
 // Verlet cloth for capes. The top row is pinned to points on the wearer's shoulders,
-// the rest swings with gravity, drag and a slow gusty wind, and is pushed out of a few
-// body spheres so it drapes over the back instead of through it.
+// the rest swings with gravity, drag and a slow gusty wind, and is pushed out of the
+// wearer's body so it drapes over the back instead of through it.
+//
+// colliders() returns any mix of
+//   { c: Vector3, r }                 sphere
+//   { a: Vector3, b: Vector3, r }     capsule (limbs)
+//   { inv: Matrix4, m: Matrix4, h: Vector3 }   box, centred in its own frame (torso);
+//                                     particles are pushed out sideways or front/back,
+//                                     never up or down, so it cannot fling the hem.
 
 import * as THREE from 'three';
 
@@ -61,6 +68,7 @@ export class Cloth {
     }
     this._a = new THREE.Vector3();
     this._b = new THREE.Vector3();
+    this._l = new THREE.Vector3();
     this.reset();
   }
 
@@ -132,14 +140,53 @@ export class Cloth {
           if (y < ny - 2) this._satisfy(i, i + nx * 2, this.restY * 2, y === 0, 0.5);
         }
       }
-      // Body spheres + ground.
+      // Body + ground.
+      const L = this._l;
       for (let p = nx; p < this.n; p++) {
         const i = p * 3;
         for (let c = 0; c < cols.length; c++) {
           const col = cols[c];
-          const dx = pos[i] - col.c.x;
-          const dy = pos[i + 1] - col.c.y;
-          const dz = pos[i + 2] - col.c.z;
+          if (col.h) {
+            L.set(pos[i], pos[i + 1], pos[i + 2]).applyMatrix4(col.inv);
+            const h = col.h;
+            const ox = h.x - Math.abs(L.x);
+            const oy = h.y - Math.abs(L.y);
+            const oz = h.z - Math.abs(L.z);
+            if (ox > 0 && oy > 0 && oz > 0) {
+              if (ox < oz) L.x = Math.sign(L.x || 1) * h.x;
+              else L.z = Math.sign(L.z || -1) * h.z;
+              L.applyMatrix4(col.m);
+              pos[i] = L.x;
+              pos[i + 1] = L.y;
+              pos[i + 2] = L.z;
+            }
+            continue;
+          }
+          let cx;
+          let cy;
+          let cz;
+          if (col.a) {
+            // Closest point on the segment a-b.
+            const ax = col.a.x;
+            const ay = col.a.y;
+            const az = col.a.z;
+            const ex = col.b.x - ax;
+            const ey = col.b.y - ay;
+            const ez = col.b.z - az;
+            const ll = ex * ex + ey * ey + ez * ez || 1e-8;
+            let t = ((pos[i] - ax) * ex + (pos[i + 1] - ay) * ey + (pos[i + 2] - az) * ez) / ll;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            cx = ax + ex * t;
+            cy = ay + ey * t;
+            cz = az + ez * t;
+          } else {
+            cx = col.c.x;
+            cy = col.c.y;
+            cz = col.c.z;
+          }
+          const dx = pos[i] - cx;
+          const dy = pos[i + 1] - cy;
+          const dz = pos[i + 2] - cz;
           const d2 = dx * dx + dy * dy + dz * dz;
           if (d2 < col.r * col.r && d2 > 1e-8) {
             const d = Math.sqrt(d2);
@@ -193,5 +240,22 @@ export class Cloth {
     attr.needsUpdate = true;
     this.geo.computeVertexNormals();
     this.geo.computeBoundingSphere();
+  }
+}
+
+// Several cloths worn by one actor (cape + tabard), driven as one.
+export class ClothSet {
+  constructor(list) {
+    this.list = list;
+    this.mesh = new THREE.Group();
+    for (const c of list) this.mesh.add(c.mesh);
+  }
+
+  update(dt) {
+    for (const c of this.list) c.update(dt);
+  }
+
+  reset() {
+    for (const c of this.list) c.reset();
   }
 }

@@ -105,7 +105,12 @@ class RigActor {
   update(dt) {
     this.flinchV *= Math.exp(-dt * 9);
     this.anim.update(dt);
-    if (this.cloth) this.cloth.update(dt);
+    if (this.cloth) {
+      // Pins and colliders read joint world matrices: bring them up to this frame's
+      // pose first, or the cloth lags a frame behind and fast swings cut through it.
+      this.root.updateMatrixWorld(true);
+      this.cloth.update(dt);
+    }
   }
 
   addTo(scene) {
