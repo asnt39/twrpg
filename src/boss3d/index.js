@@ -231,8 +231,17 @@ async function boot(opts) {
     },
   };
 
+  const DIFFICULTIES = {
+    hard: { id: 'hard', label: '하드', bossHp: 2500, playerHp: 200, parryCooldown: 2, aoeRollGrace: 0 },
+    normal: { id: 'normal', label: '노말', bossHp: 1875, playerHp: 250, parryCooldown: 0, aoeRollGrace: 0.28 },
+  };
+  let diffChoiceSel = 'normal';
+  let diffChoicePick = null;
+
   const game = {
     scene, env, fx, cam, input, quality, renderer, camera,
+    difficulty: 'hard',
+    diffCfg: DIFFICULTIES.hard,
     player: null,
     boss: null,
     fighting: false,
@@ -389,11 +398,62 @@ async function boot(opts) {
       fx.hitBurst(_a, d, 'boss', true);
       fx.flashLight(_a, 0xff2008, 16, 0.4);
       sfx.deathblow();
-      game.hitstop(0.11);
-      game.slowmo(0.3, 0.35);
-      cam.addTrauma(0.6);
-      cam.fovPunch(-7);
-      post.split = 0.012;
+      const lethal = b.hp <= 0;
+      if (lethal) {
+        sfx.slam();
+        fx.ring(b.pos, 7.5, 0.55, new THREE.Color(2.6, 1.9, 0.9));
+        fx.crack(b.pos, 3.8);
+      }
+      game.hitstop(lethal ? 0.18 : 0.11);
+      game.slowmo(lethal ? 0.2 : 0.3, lethal ? 0.45 : 0.35);
+      cam.addTrauma(lethal ? 0.85 : 0.6);
+      cam.fovPunch(lethal ? -10 : -7);
+      post.split = lethal ? 0.018 : 0.012;
+    },
+
+    onFinalBlowStart(contact, b) {
+      game._finalBlow = true;
+      b.startFinalBlow();
+      fx.flash(contact, 1.6, new THREE.Color(3.2, 2.5, 1.4), 0.25);
+      fx.flashLight(contact, 0xffdfa0, 18, 0.4);
+      sfx.glint();
+      // Low sweeping side angle framing hero & boss for the finishing cut.
+      const fxB = Math.sin(b.yaw);
+      const fzB = Math.cos(b.yaw);
+      const mid = _a.set(b.pos.x + fxB * 1.1, 0, b.pos.z + fzB * 1.1);
+      const sx = fzB;
+      const sz = -fxB;
+      cam.script = {
+        pos: new THREE.Vector3(mid.x + sx * 4.4 + fxB * 1.6, 1.65, mid.z + sz * 4.4 + fzB * 1.6),
+        target: new THREE.Vector3(mid.x, 1.55, mid.z),
+        k: 7.5,
+      };
+      cineUntil = time.real + 1.5;
+      game.slowmo(0.55, 0.55);
+      cam.fovPunch(-4);
+    },
+
+    onFinalBlowImpact() {
+      const b = game.boss;
+      const p = game.player;
+      const at = p.fbContact ? p.fbContact.clone() : b.chest(_a);
+      const d = _b.set(p.pos.x - b.pos.x, 0.35, p.pos.z - b.pos.z).normalize();
+      fx.hitBurst(at, d, 'boss', true);
+      fx.parrySparks(at, d, true);
+      fx.ring(b.pos, 9.5, 0.65, new THREE.Color(3.0, 2.0, 0.9));
+      fx.crack(b.pos, 4.6);
+      fx.flash(at, 2.8, new THREE.Color(3.5, 2.8, 1.6), 0.22);
+      fx.flashLight(at, 0xffe0a8, 36, 0.55);
+      env.flare = 2.0;
+      sfx.deathblow();
+      sfx.slam();
+      game.hitstop(0.18);
+      game.slowmo(0.2, 0.5);
+      cam.addTrauma(0.88);
+      cam.fovPunch(-10);
+      post.split = 0.018;
+      game._finalBlow = false;
+      b.executeFinalBlow();
     },
 
     onPhaseTwo() {
@@ -507,7 +567,13 @@ async function boot(opts) {
     }
   }
 
-  function retry() {
+  function retry(diff) {
+    if (diff && DIFFICULTIES[diff]) {
+      game.difficulty = diff;
+      game.diffCfg = DIFFICULTIES[diff];
+    }
+    diffChoicePick = null;
+    ui.diffChoice = null;
     stageIntro();
     // Skip the cinematic: he is already standing, waiting.
     bossActor.setTime(4.19);
@@ -522,9 +588,33 @@ async function boot(opts) {
     post.hurt = 0;
   }
 
+  // Difficulty selection on the death screen (click/tap or keyboard).
+  const onDeathPointer = (e) => {
+    if (mode !== 'dead' || modeT <= 1.8 || !ui.diffChoice || !ui.diffChoice.rects) return;
+    const pt = input._mapPt ? input._mapPt(e.clientX, e.clientY) : { x: e.clientX, y: e.clientY };
+    const hit = ui.diffChoice.rects.find((r) => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h);
+    if (hit) {
+      e.preventDefault();
+      e.stopPropagation();
+      diffChoiceSel = hit.id;
+      diffChoicePick = hit.id;
+    }
+  };
+  host.addEventListener('pointerdown', onDeathPointer, { capture: true });
+  window.addEventListener('keydown', (e) => {
+    if (mode !== 'dead' || modeT <= 1.8) return;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') diffChoiceSel = 'normal';
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') diffChoiceSel = 'hard';
+    else if (e.code === 'Digit1') diffChoicePick = 'normal';
+    else if (e.code === 'Digit2') diffChoicePick = 'hard';
+    else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyJ') diffChoicePick = diffChoiceSel;
+  });
+
   function enterDeath() {
     mode = 'dead';
     modeT = 0;
+    diffChoicePick = null;
+    diffChoiceSel = 'normal';
     game.fighting = false;
     game._heroDissolved = false;
     sub.clear();
@@ -572,6 +662,7 @@ async function boot(opts) {
       hitsTaken: stats.hitsTaken,
       expectedGenre: 'soulslike',
       nextGenre: 'visual_novel',
+      difficulty: game.difficulty,
       gameState: opts.gameState ?? null,
     };
     try {
@@ -811,17 +902,26 @@ async function boot(opts) {
       }
       post.desat = Math.min(0.55, post.desat + rdt * 0.5);
       const a = modeT < 1.0 ? 0 : Math.min(1, (modeT - 1.0) / 0.8);
-      banner = { text: '사망', sub: modeT > 1.8 ? (coarse ? '화면을 눌러 다시 도전' : '아무 키나 눌러 다시 도전') : '', color: '#8e1b14', alpha: a, grow: Math.min(1, modeT / 6) * 0.05 };
-      if (modeT > 1.8 && input.consume('any')) {
-        mode = 'fadeout';
-        modeT = 0;
-      } else if (modeT <= 1.8) input.clearEdges();
+      banner = { text: '사망', sub: '', color: '#8e1b14', alpha: a, grow: Math.min(1, modeT / 6) * 0.05 };
+      if (modeT > 1.8) {
+        ui.diffChoice = { visible: true, selected: diffChoiceSel, alpha: Math.min(1, (modeT - 1.8) / 0.35), rects: ui.diffChoice?.rects || [] };
+        input.clearEdges();
+        if (diffChoicePick) {
+          mode = 'fadeout';
+          modeT = 0;
+        }
+      } else {
+        ui.diffChoice = null;
+        input.clearEdges();
+      }
     } else if (mode === 'fadeout') {
       post.fade = Math.min(1, modeT / 0.6);
       if (banner) banner.alpha = Math.max(0, 1 - modeT / 0.4);
+      if (ui.diffChoice) ui.diffChoice.alpha = Math.max(0, 1 - modeT / 0.35);
       if (modeT >= 0.7) {
         banner = null;
-        retry();
+        ui.diffChoice = null;
+        retry(diffChoicePick || game.difficulty);
         mode = 'fadein';
         modeT = 0;
       }
@@ -913,7 +1013,7 @@ async function boot(opts) {
 
     // ---- post
     post.hurt *= Math.exp(-rdt * 2.2);
-    const lowHp = mode === 'fight' && player.hp / PLAYER_CFG.maxHp < 0.3 ? 0.25 + 0.1 * Math.sin(time.real * 5) : 0;
+    const lowHp = mode === 'fight' && player.hp / game.diffCfg.playerHp < 0.3 ? 0.25 + 0.1 * Math.sin(time.real * 5) : 0;
     film.uniforms.uHurt.value = Math.max(post.hurt * 0.8, lowHp);
     post.split *= Math.exp(-rdt * 9);
     film.uniforms.uSplit.value = post.split;
@@ -930,17 +1030,17 @@ async function boot(opts) {
     hintT -= rdt;
     const inFight = mode === 'fight' || mode === 'dead' || mode === 'fadein';
     ui.mode = mode === 'title' ? 'title' : mode === 'fadein' || mode === 'fadeout' ? 'fight' : mode;
-    ui.letterbox += ((mode === 'intro' ? 1 : 0) - ui.letterbox) * damp(4, rdt);
+    ui.letterbox += (((mode === 'intro' || game._finalBlow) ? 1 : 0) - ui.letterbox) * damp(4, rdt);
     ui.showHud += ((inFight && mode !== 'dead' ? 1 : mode === 'dead' ? 0.35 : 0) - ui.showHud) * damp(5, rdt);
     ui.player = {
-      hp: player.hp, maxHp: PLAYER_CFG.maxHp, hpLag: player.hpLag, st: player.st, maxSt: 100, stLag: player.stLag,
+      hp: player.hp, maxHp: game.diffCfg.playerHp, hpLag: player.hpLag, st: player.st, maxSt: 100, stLag: player.stLag,
       // 0 = ready, 1 = just used.
-      parryCd: Math.max(0, Math.min(1, (player.parryReadyAt - player.time) / PLAYER_CFG.parryCooldown)),
+      parryCd: game.diffCfg.parryCooldown > 0 ? Math.max(0, Math.min(1, (player.parryReadyAt - player.time) / game.diffCfg.parryCooldown)) : 0,
       rollCd: Math.max(0, Math.min(1, (player.rollReadyAt - player.time) / PLAYER_CFG.rollCooldown)),
       heavyCd: Math.max(0, Math.min(1, (player.heavyReadyAt - player.time) / PLAYER_CFG.heavyCooldown)),
     };
     ui.boss = {
-      name: BOSS_CFG.name, visible: mode !== 'intro' && mode !== 'title', hp: boss.hp, maxHp: BOSS_CFG.maxHp,
+      name: BOSS_CFG.name, visible: mode !== 'intro' && mode !== 'title', hp: boss.hp, maxHp: boss.maxHp,
       hpLag: boss.hpLag, healing: !!boss.healActive, posture: boss.posture, maxPosture: BOSS_CFG.maxPosture, staggered: boss.state === 'stagger', dmgSum: boss.dmgSum,
     };
     if (cam.locked && boss.alive && mode === 'fight' && !cam.script) {
@@ -1044,6 +1144,12 @@ async function boot(opts) {
       modeT = 0;
     },
     retry,
+    setDifficulty(d) {
+      if (DIFFICULTIES[d]) {
+        game.difficulty = d;
+        game.diffCfg = DIFFICULTIES[d];
+      }
+    },
     skipToFight() {
       bossActor.setTime(4.19);
       cam.snapBehind(player.pos, boss.chest(_a));
