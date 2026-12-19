@@ -63,6 +63,33 @@
 </head>
 <body>
   <canvas id="game" aria-label="16-bit Pixel RPG Prototype"></canvas>
-  <script type="module" src="./src/main.js"></script>
+  <!-- Three.js for the Act 3 3D boss fight (src/boss3d/). No build step: bare imports resolve here. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    // ?boss3d=1 skips Acts 1-2 and drops straight into the 3D demon king fight.
+    // Everything else boots the 2D game exactly as before.
+    const boss3d = new URLSearchParams(location.search).get('boss3d');
+    if (boss3d && boss3d !== '0') {
+      import('./src/boss3d/index.js')
+        .then((m) => m.startBoss3D({ entry: 'url' }))
+        .catch((e) => {
+          // CDN unreachable or WebGL missing: never leave a black page, fall back to the 2D game.
+          console.error('[boss3d] could not start, booting the 2D game instead', e);
+          const host = document.getElementById('boss3d');
+          if (host) host.remove();
+          document.getElementById('game').style.display = '';
+          import('./src/main.js');
+        });
+    } else {
+      import('./src/main.js');
+    }
+  </script>
 </body>
 </html>

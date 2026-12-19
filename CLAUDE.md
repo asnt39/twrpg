@@ -10,9 +10,10 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 3. **Sweetie 16 Base Palette, Sheet Tones Allowed:** Code-drawn UI and fallback art use only the colors in `src/palette.js` (`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`). World art drawn in code next to the PNG sheets (shadows, path edges, decor, scenery) may use the sheets' muted tones, but only through named constants and only when `assets.hasSheet('tiles')`; otherwise fall back to Sweetie 16. No alpha/`rgba` and no gradients; use dithering.
 4. **PNG Override Fallback:** `src/assets.js` loads PNGs from `assets/` if present and falls back to 16x16 pixel matrices without errors. Keep `ASSET_MANIFEST` and fallback matrices in sync when adding new sprites.
 5. **PC & Mobile:** Support keyboard/mouse + multitouch pixel GBA D-Pad & A/B buttons (`src/input.js`). Keep `touch-action: none` and `user-select: none`. Touch devices play in landscape only: held upright they get a canvas-drawn rotate prompt and the game pauses (`input.needsRotate`). In landscape the pad overlays the bottom of the game view; it is hidden on the title and intro.
+6. **Act 3 exception (`src/boss3d/`):** rules 1–3 cover Acts 1–2 only. The Act 3 boss fight is a deliberate genre break: a full-screen Three.js WebGL overlay (own HUD canvas, alpha, serif fonts, tone mapping) that hides `#game` while it runs. It must never import from or modify the 2D modules; it talks to the rest of the game only through `startBoss3D(opts)` and the `twrpg:genre-mismatch` event.
 
 ## Architecture
-- `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
+- `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback) + Three.js importmap (jsdelivr `three@0.187.0`); `?boss3d=1` loads `src/boss3d/index.js` instead of `src/main.js`
 - `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing, fade overlay
 - `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules (plain set = useless in Act 2), projectiles, ground items (drop / pick up), Act 2 hazards (slime fight wiring, falling rocks, spikes, noise → sleeping guard), demon king → ending
 - `src/slimes.js` — Field slime AI (hop/chase, wind-up, lunge, hurt, panic, stun, dead), arena-bounded movement
@@ -28,3 +29,8 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `src/state.js` — `ITEMS` (+ `isNormalItem`), `EQUIP_SLOTS`, `createInitialState()` (incl. `groundItems`), `getExportableGameState()`
 - `src/view.js` — Logical resolution constants (`VIEW_W`, `VIEW_H`)
 - `src/palette.js` — Sweetie 16 constants
+- `src/boss3d/` — Act 3 real-time 3D boss fight (see HANDOFF.md "Act 3"):
+  `index.js` (boot, loop, time control, game wiring, `startBoss3D`), `player.js` / `boss.js` (state machines, attack data),
+  `clips.js` + `anim.js` + `rig.js` (procedural skeleton, compile-time arm IK, leg IK, keyframe clips),
+  `characters.js` (fallback hero/demon king meshes), `merge.js` (draw-call baking), `models.js` (GLB override loader), `environment.js`, `textures.js` + `noise.js`
+  (procedural PBR), `fx.js`, `cloth.js`, `camera.js`, `post.js`, `hud.js`, `input3d.js`, `audio3d.js`
