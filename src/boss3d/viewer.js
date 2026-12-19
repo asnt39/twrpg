@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { BOSS_CLIPS } from './clips.js';
+import { sfx, SFX_BASE, SFX_EVENTS } from './audio3d.js';
 
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -70,6 +71,52 @@ export function createViewer(ctx) {
     if (heroActor.cloth) heroActor.cloth.mesh.visible = st.hero;
   }
 
+  // ------------------------------------------------------------------ sound picker
+  // Candidates live in assets/audio/boss/candidates/index.json; index 0 is the synth.
+  // Arrows step through and play; the pick is saved and used in the fight as well.
+  const SFX_LABELS = { swing: '휘두르기', parry: '패링', slam: '강한 착지' };
+  const SFX_TESTS = {
+    swing: [['영웅 베기', () => sfx.swing(false, false)], ['영웅 강타', () => sfx.swing(true, false)], ['마왕 베기', () => sfx.swing(true, true)]],
+    parry: [['패링 재생', () => sfx.parry()]],
+    slam: [['착지 재생', () => sfx.slam()]],
+  };
+  const cands = {};
+  for (const e of SFX_EVENTS) cands[e] = [{ file: null, name: '합성음 (기본)' }];
+  fetch(SFX_BASE + 'candidates/index.json')
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((j) => { for (const e of SFX_EVENTS) if (Array.isArray(j[e])) cands[e].push(...j[e]); })
+    .catch(() => {});
+  const pickIndex = (e) => Math.max(0, cands[e].findIndex((c) => c.file === sfx.sel[e]));
+  async function audition(e, step) {
+    const list = cands[e];
+    const i = (pickIndex(e) + step + list.length) % list.length;
+    sfx.setSample(e, list[i].file);
+    if (list[i].file) await sfx._load(list[i].file);
+    SFX_TESTS[e][e === 'swing' ? 1 : 0][1]();
+  }
+  function soundPanel(w, s, bh, gap, out) {
+    const pw = Math.min(330 * s, w * 0.42);
+    const x0 = w - 18 * s - pw;
+    const aw = 38 * s;
+    let y = 76 * s;
+    out.push({ deco: true, x: x0, y, w: pw, h: 18 * s, label: '효과음 후보 · ◀ ▶ 로 바꾸면 바로 재생 (전투에도 적용)' });
+    y += 24 * s;
+    for (const e of SFX_EVENTS) {
+      const list = cands[e];
+      const i = pickIndex(e);
+      out.push({ deco: true, x: x0, y, w: pw, h: 16 * s, label: `${SFX_LABELS[e]}  ${i + 1}/${list.length}` });
+      y += 20 * s;
+      out.push({ x: x0, y, w: aw, h: bh, label: '◀', run: () => audition(e, -1) });
+      out.push({ x: x0 + aw + gap, y, w: pw - 2 * (aw + gap), h: bh, label: list[i].name, active: i > 0, run: () => audition(e, 0) });
+      out.push({ x: x0 + pw - aw, y, w: aw, h: bh, label: '▶', run: () => audition(e, 1) });
+      y += bh + gap;
+      const tests = SFX_TESTS[e];
+      const tw = (pw - gap * (tests.length - 1)) / tests.length;
+      tests.forEach(([label, fn], k) => out.push({ x: x0 + k * (tw + gap), y, w: tw, h: bh * 0.8, label, run: fn }));
+      y += bh * 0.8 + gap * 2.5;
+    }
+  }
+
   const toggles = [
     ['일시정지', 'paused'], ['0.25배속', 'slow'], ['밝은 조명', 'light'],
     ['망토', 'cape'], ['영웅 비교', 'hero'], ['2페이즈 조명', 'phase2'],
@@ -112,11 +159,12 @@ export function createViewer(ctx) {
       for (const b of rows[i]) out.push({ ...b, y: by, h: bh });
       by -= bh + gap;
     }
+    soundPanel(w, s, bh, gap, out);
     buttons = out;
     return { s, out };
   }
 
-  const hit = (x, y) => buttons.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+  const hit = (x, y) => buttons.find((b) => !b.deco && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
 
   // ------------------------------------------------------------------ pointers
   const ptrs = new Map();
@@ -134,6 +182,7 @@ export function createViewer(ctx) {
     if (b) {
       e.preventDefault();
       ptrs.set(e.pointerId, { btn: true });
+      sfx.unlock(); // a tap is a user gesture: the sound picker can play straight away
       b.run();
       return;
     }
@@ -217,5 +266,5 @@ export function createViewer(ctx) {
 
   apply();
   setView(VIEWS[1][1]);
-  return { update, st, setView, playClip, press: (label) => buttons.find((b) => b.label === label)?.run(), get buttons() { return buttons; } };
+  return { update, st, setView, playClip, cands, audition, press: (label) => buttons.find((b) => b.label === label && !b.deco)?.run(), get buttons() { return buttons; } };
 }

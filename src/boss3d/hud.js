@@ -235,6 +235,17 @@ export class Hud {
     g.textAlign = 'center';
     g.font = `${Math.round(13 * s)}px ${SERIF}`;
     for (const b of V.buttons) {
+      if (b.deco) {
+        g.textAlign = 'left';
+        g.font = `${Math.round(12 * s)}px ${SERIF}`;
+        g.fillStyle = 'rgba(8,7,6,0.5)';
+        g.fillRect(b.x, b.y, g.measureText(b.label).width + 8 * s, b.h);
+        g.fillStyle = C.text;
+        g.fillText(b.label, b.x + 4 * s, b.y + b.h / 2 + 1);
+        g.textAlign = 'center';
+        g.font = `${Math.round(13 * s)}px ${SERIF}`;
+        continue;
+      }
       g.fillStyle = b.active ? 'rgba(214,190,128,0.2)' : 'rgba(8,7,6,0.62)';
       g.fillRect(b.x, b.y, b.w, b.h);
       g.strokeStyle = b.active ? '#c9a24c' : C.frame;
