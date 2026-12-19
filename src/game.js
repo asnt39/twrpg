@@ -1707,11 +1707,19 @@ export class Game {
   checkPortalEntry() {
     const s = this.state;
     const portal = this.area.portal;
-    if (!portal || !s.gate.destroyed) return;
+    if (!portal || !s.gate.destroyed || this.fade) return;
     const p = s.player;
     const portalX = portal.tileX * TILE_SIZE + 2;
     const portalY = portal.tileY * TILE_SIZE + 2;
-    if (rectOverlaps(p.x + 3, p.y + 6, 10, 9, portalX, portalY, 28, 12)) {
+    if (!rectOverlaps(p.x + 3, p.y + 6, 10, 9, portalX, portalY, 28, 12)) return;
+    if (portal.to) {
+      // Return trip: a plain fade, the glitch is reserved for breaking into the castle.
+      audio.playPortalEnter();
+      this.triggerShake(2, 0.15);
+      this.enterArea(portal.to, portal.spawn, true);
+      return;
+    }
+    {
       audio.playPortalEnter();
       s.scene = 'glitch';
       s.glitchTimer = 0;
