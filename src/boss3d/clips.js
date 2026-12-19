@@ -142,6 +142,32 @@ export const HERO_CLIPS = {
     { t: 1.18, e: 'io', p: H_IDLE },
   ] },
 
+  // Charged two-handed overhead slam (10-parry awakened version: bigger leap, wider cleave).
+  HeavyEmpowered: { dur: 1.28, keys: [
+    { t: 0, p: H_IDLE },
+    { t: 0.28, e: 'out', p: P(H_IDLE, {
+      lh: 1, hip: [0, -0.2, -0.08], spine: [-14, -8, 0], chest: [-10, -8, 0], head: [12, 8, 0],
+      R: { h: [0.16, 0.48, -0.1], b: [0.02, 0.45, -0.89], pole: [-0.9, 0.15, 0.2] },
+      footL: [0.16, 0, 0.22], footR: [-0.15, 0, -0.28],
+    }) },
+    { t: 0.48, e: 'io', p: P(H_IDLE, {
+      lh: 1, hip: [0, 0.22, 0.06], spine: [-26, 0, 0], chest: [-14, 4, 0], head: [18, -4, 0],
+      R: { h: [0.16, 0.64, -0.16], b: [0.02, 0.24, -0.97], pole: [-0.9, 0.25, 0.2] },
+      footL: [0.16, 0.22, 0.22, -20], footR: [-0.15, 0.16, -0.24, -20],
+    }) },
+    { t: 0.62, e: 'whip', p: P(H_IDLE, {
+      lh: 1, hip: [0, -0.38, 0.24], spine: [42, 0, 0], chest: [20, 0, 0], head: [-30, 0, 0],
+      R: { h: [0.14, -0.34, 0.56], b: [0.02, -0.82, 0.57], pole: [-0.9, -0.3, 0] },
+      footL: [0.16, 0, 0.56], footR: [-0.15, 0, -0.4],
+    }) },
+    { t: 0.88, e: 'lin', p: P(H_IDLE, {
+      lh: 1, hip: [0, -0.35, 0.22], spine: [38, 0, 0], chest: [18, 0, 0], head: [-26, 0, 0],
+      R: { h: [0.14, -0.34, 0.55], b: [0.02, -0.78, 0.62], pole: [-0.9, -0.3, 0] },
+      footL: [0.16, 0, 0.56], footR: [-0.15, 0, -0.4],
+    }) },
+    { t: 1.28, e: 'io', p: H_IDLE },
+  ] },
+
   // Forward roll: body somersaults around the belly, sword tucked back.
   Roll: { dur: 0.62, arms: 'locked', keys: [
     { t: 0, p: H_IDLE },
@@ -214,30 +240,42 @@ export const HERO_CLIPS = {
     { t: 0.36, e: 'io', p: H_GUARD },
   ] },
 
-  // Deathblow on a broken demon king.
-  Riposte: { dur: 1.5, keys: [
+  // Deathblow on a broken demon king: dash lunge, twist, then dramatic rising rip-slash.
+  Riposte: { dur: 1.65, keys: [
     { t: 0, p: H_IDLE },
     { t: 0.22, e: 'out', p: P(H_IDLE, {
-      lh: 1, hip: [0, -0.18, -0.04], spine: [12, -10, 0], chest: [0, -16, 0], head: [-6, 16, 0],
-      R: { h: [0.12, -0.02, -0.08], b: [0.02, 0.12, 1], pole: [-0.8, -0.5, -0.4] },
-      footL: [0.14, 0, 0.18], footR: [-0.13, 0, -0.24],
+      lh: 1, hip: [0, -0.24, -0.08], spine: [16, -18, 0], chest: [4, -22, 0], head: [-8, 22, 0],
+      R: { h: [-0.14, -0.14, -0.14], b: [0.06, 0.14, 0.98], pole: [-0.8, -0.5, -0.4] },
+      footL: [0.16, 0, 0.2], footR: [-0.14, 0, -0.28],
     }) },
-    { t: 0.32, e: 'whip', p: P(H_IDLE, {
-      lh: 1, hip: [0, -0.2, 0.14], spine: [20, 4, 0], chest: [6, 4, 0], head: [-10, 0, 0],
-      R: { h: [0.14, 0.02, 0.5], b: [0.02, 0.05, 1], pole: [-0.8, -0.6, 0] },
-      footL: [0.15, 0, 0.42], footR: [-0.13, 0, -0.3],
+    { t: 0.34, e: 'whip', p: P(H_IDLE, {
+      lh: 1, hip: [0, -0.22, 0.2], spine: [22, 8, 0], chest: [8, 8, 0], head: [-12, -4, 0],
+      R: { h: [0.14, 0.04, 0.56], b: [0.02, 0.08, 1], pole: [-0.8, -0.6, 0] },
+      footL: [0.16, 0, 0.48], footR: [-0.14, 0, -0.34],
     }) },
-    { t: 0.85, e: 'lin', p: P(H_IDLE, {
-      lh: 1, hip: [0, -0.22, 0.14], spine: [22, 6, 0], chest: [8, 6, 0], head: [-12, 0, 0],
-      R: { h: [0.14, 0.0, 0.48], b: [0.02, 0.0, 1], pole: [-0.8, -0.6, 0] },
-      footL: [0.15, 0, 0.42], footR: [-0.13, 0, -0.3],
+    { t: 0.76, e: 'io', p: P(H_IDLE, {
+      lh: 1, hip: [0, -0.26, 0.18], spine: [26, 16, 4], chest: [10, 18, 6], head: [-14, -14, 0],
+      R: { h: [0.2, -0.06, 0.52], b: [0.12, -0.12, 0.98], pole: [-0.8, -0.6, 0] },
+      footL: [0.16, 0, 0.48], footR: [-0.14, 0, -0.34],
     }) },
-    { t: 1.0, e: 'whip', p: P(H_IDLE, {
-      hip: [0, -0.14, 0.02], spine: [8, -26, 0], chest: [2, -36, 0], head: [-6, 30, 0],
-      R: { h: [-0.32, -0.06, -0.02], b: [-0.6, 0.25, -0.75], pole: [-0.3, -0.9, -0.2] },
-      footL: [0.15, 0, 0.3], footR: [-0.13, 0, -0.26],
+    { t: 0.94, e: 'in', p: P(H_IDLE, {
+      lh: 1, hip: [0, -0.22, 0.06], spine: [18, 22, 0], chest: [8, 24, 0], head: [-10, -18, 0],
+      R: { h: [0.24, -0.14, 0.38], b: [0.25, -0.22, 0.94], pole: [-0.8, -0.6, 0] },
+      footL: [0.16, 0, 0.36], footR: [-0.14, 0, -0.32],
     }) },
-    { t: 1.5, e: 'io', p: H_IDLE },
+    { t: 1.08, e: 'whip', p: P(H_IDLE, {
+      lh: 0, hip: [0, -0.08, -0.04], spine: [-8, -32, 0], chest: [-6, -38, 0], head: [6, 32, 0],
+      R: { h: [-0.36, 0.26, 0.16], b: [-0.68, 0.62, -0.38], pole: [-0.35, -0.85, -0.2] },
+      L: { h: [0.22, -0.28, 0.22], pole: [0.6, -0.4, -0.5] },
+      footL: [0.16, 0, 0.28], footR: [-0.14, 0, -0.32],
+    }) },
+    { t: 1.28, e: 'settle', p: P(H_IDLE, {
+      lh: 0, hip: [0, -0.1, -0.04], spine: [-6, -30, 0], chest: [-4, -34, 0], head: [4, 28, 0],
+      R: { h: [-0.34, 0.22, 0.16], b: [-0.66, 0.56, -0.49], pole: [-0.35, -0.85, -0.2] },
+      L: { h: [0.18, -0.34, 0.18], pole: [0.6, -0.4, -0.5] },
+      footL: [0.16, 0, 0.26], footR: [-0.14, 0, -0.3],
+    }) },
+    { t: 1.65, e: 'io', p: H_IDLE },
   ] },
 
   Hit: { dur: 0.46, keys: [
@@ -1018,42 +1056,53 @@ export const BOSS_CLIPS_LAB = {
     { t: 3.4, e: 'io', p: B_IDLE_LAB },
   ] },
 
-  Riposted: { dur: 2.1, keys: [
+  Riposted: { dur: 2.2, keys: [
     { t: 0, p: B_KNEEL_LAB },
     { t: 0.34, e: 'lin', p: B_KNEEL_LAB },
-    { t: 0.42, e: 'out', p: P(B_KNEEL_LAB, { spine: [6, 0, 0], chest: [-14, 0, 0], neck: [-10, 0, 0], head: [-26, 0, 0], L: { h: [0.1, -0.2, 0.35] } }) },
-    { t: 1.0, e: 'lin', p: P(B_KNEEL_LAB, { spine: [8, 0, 0], chest: [-12, 0, 0], head: [-20, 0, 0], L: { h: [0.1, -0.22, 0.36] } }) },
-    { t: 1.18, e: 'out', p: P(B_KNEEL_LAB, { spine: [32, 0, 0], chest: [14, 0, 0], head: [26, 0, 0] }) },
-    { t: 1.65, e: 'out', p: P(B_IDLE_LAB, {
+    { t: 0.44, e: 'out', p: P(B_KNEEL_LAB, { spine: [4, -4, 0], chest: [-16, -6, 0], neck: [-10, 0, 0], head: [-28, 0, 0], L: { h: [0.1, -0.18, 0.34] } }) },
+    { t: 0.78, e: 'io', p: P(B_KNEEL_LAB, { spine: [10, 10, -4], chest: [-10, 14, -4], head: [-22, -10, 0], L: { h: [0.12, -0.22, 0.38] } }) },
+    { t: 1.08, e: 'whip', p: P(B_KNEEL_LAB, { spine: [-4, 18, -6], chest: [-20, 22, -6], head: [-32, -14, 0], L: { h: [0.22, -0.1, 0.3] } }) },
+    { t: 1.24, e: 'out', p: P(B_KNEEL_LAB, { spine: [34, 6, 0], chest: [16, 4, 0], head: [28, 0, 0] }) },
+    { t: 1.75, e: 'out', p: P(B_IDLE_LAB, {
       hip: [0, -0.45, 0], spine: [16, 0, 0], chest: [8, 0, 0],
       R: { h: [-0.24, -0.68, 0.34], b: [-0.2, -0.52, 0.83], pole: [-0.8, -0.25, -0.4] },
     }) },
-    { t: 2.1, e: 'io', p: B_IDLE_LAB },
+    { t: 2.2, e: 'io', p: B_IDLE_LAB },
   ] },
 
+  // Death: drops the greatsword first (t >= 0.28 detached in models.js), then buckles to one knee.
   Death: { dur: 4.2, keys: [
     { t: 0, p: B_IDLE_LAB },
-    { t: 0.24, e: 'out', p: P(B_IDLE_LAB, {
-      hip: [0, -0.2, -0.18], spine: [-18, 0, 0], chest: [-14, 0, 0], head: [18, 0, 0],
-      R: { h: [-0.28, -0.78, 0.26], b: [-0.26, -0.55, 0.79], pole: [-0.8, -0.2, -0.4] },
+    { t: 0.22, e: 'out', p: P(B_IDLE_LAB, {
+      lh: 0, hip: [0, -0.18, -0.16], spine: [-16, 0, 0], chest: [-12, 0, 0], head: [16, 0, 0],
+      R: { h: [-0.34, -0.82, 0.18], b: [-0.28, -0.52, 0.81], pole: [-0.8, -0.2, -0.4] },
+      L: { h: [0.16, -0.45, 0.42], pole: [0.7, -0.3, -0.4] },
     }) },
-    { t: 0.65, e: 'in', p: P(B_KNEEL_LAB, { hip: [0, -0.55, -0.08], spine: [8, 0, 0], chest: [2, 0, 0], head: [20, 0, 0] }) },
-    { t: 1.15, e: 'back', p: B_KNEEL_LAB },
-    // Lowers the greatsword flat onto the stones outside the right knee, head bowed.
-    { t: 2.5, e: 'io', p: P(B_KNEEL_LAB, {
-      hip: [0, -0.92, 0], spine: [30, 0, 0], chest: [14, 0, 0], neck: [10, 0, 0], head: [28, 0, 0],
-      R: { h: [-0.34, -0.66, 0.44], b: [-0.26, -0.22, 0.94], pole: [-0.85, -0.25, -0.2] },
-      L: { h: [0.24, -0.58, 0.48], pole: [0.8, -0.2, -0.3] },
+    { t: 0.55, e: 'out', p: P(B_KNEEL_LAB, {
+      lh: 0, hip: [0, -0.34, -0.08], spine: [10, 0, 0], chest: [4, 0, 0], head: [14, 0, 0],
+      R: { h: [-0.36, -0.96, 0.12], pole: [-0.8, -0.2, -0.4] },
+      L: { h: [0.18, -0.56, 0.4], pole: [0.75, -0.2, -0.4] },
+      footL: [0.3, 0, 0.42], footR: [-0.28, 0, -0.52, 22],
+    }) },
+    { t: 1.25, e: 'back', p: P(B_KNEEL_LAB, {
+      lh: 0, hip: [0, -0.9, 0], spine: [24, 0, 0], chest: [10, 0, 0], neck: [10, 0, 0], head: [22, 0, 0],
+      R: { h: [-0.32, -0.72, 0.34], pole: [-0.8, -0.2, -0.3] },
+      L: { h: [0.22, -0.62, 0.48], pole: [0.8, -0.2, -0.3] },
+    }) },
+    { t: 2.6, e: 'io', p: P(B_KNEEL_LAB, {
+      lh: 0, hip: [0, -0.92, 0], spine: [30, 0, 0], chest: [14, 0, 0], neck: [10, 0, 0], head: [30, 0, 0],
+      R: { h: [-0.34, -0.74, 0.38], pole: [-0.8, -0.2, -0.3] },
+      L: { h: [0.24, -0.62, 0.48], pole: [0.8, -0.2, -0.3] },
     }) },
     { t: 4.2, e: 'lin', p: P(B_KNEEL_LAB, {
-      hip: [0, -0.94, 0], spine: [34, 0, 0], chest: [16, 0, 0], neck: [12, 0, 0], head: [32, 0, 0],
-      R: { h: [-0.36, -0.72, 0.48], b: [-0.28, -0.14, 0.95], pole: [-0.85, -0.25, -0.2] },
-      L: { h: [0.26, -0.60, 0.48], pole: [0.8, -0.2, -0.3] },
+      lh: 0, hip: [0, -0.94, 0], spine: [34, 0, 0], chest: [16, 0, 0], neck: [12, 0, 0], head: [34, 0, 0],
+      R: { h: [-0.36, -0.76, 0.4], pole: [-0.8, -0.2, -0.3] },
+      L: { h: [0.26, -0.64, 0.48], pole: [0.8, -0.2, -0.3] },
     }) },
   ] },
 
   // New Intro: rises from a kneel 1.6m back, draws the sword free, drops it low on the right
-  // and walks forward four heavy steps dragging the tip across the flagstones.
+  // and walks forward four heavy steps dragging the tip directly along the flagstones (body-space bw).
   Intro: { dur: 4.6, keys: [
     { t: 0, p: P(B_KNEEL_LAB, {
       hip: [0, -0.9, -1.6], head: [34, 0, 0],
@@ -1070,41 +1119,41 @@ export const BOSS_CLIPS_LAB = {
       L: { h: [0.18, -0.88, 0.16], pole: [0.6, -0.3, -0.6] },
       footL: [0.3, 0, -1.25], footR: [-0.28, 0, -1.75],
     }) },
-    // Drops the blade down and back outside the right flank into a one-handed drag.
+    // Drops the blade down and back outside the right flank into a grounded one-handed drag.
     { t: 1.95, e: 'out', p: P(B_IDLE_LAB, {
       lh: 0, hip: [0, -0.14, -1.45], spine: [10, 12, 0], chest: [8, 10, 0], head: [-4, -10, 0],
-      R: { h: [-0.28, -0.84, -0.06], b: [-0.28, -0.52, -0.81], pole: [-0.7, -0.3, -0.6] },
+      R: { h: [-0.24, -1.03, -0.06], bw: [-0.2, -0.61, -0.77], pole: [-0.65, -0.25, -0.65] },
       L: { h: [0.14, -0.92, 0.24], pole: [0.6, -0.3, -0.6] },
       footL: [0.3, 0, -1.22], footR: [-0.28, 0, -1.72],
     }) },
-    // Four heavy stalking steps forward, dragging the greatsword behind the right side.
+    // Four heavy stalking steps forward, dragging the greatsword tip across the stones.
     { t: 2.35, e: 'io', p: P(B_IDLE_LAB, {
       lh: 0, hip: [0.02, -0.18, -1.1], spine: [12, 16, 2], chest: [8, 12, -2], head: [-4, -14, 0],
-      R: { h: [-0.28, -0.86, -0.08], b: [-0.26, -0.5, -0.83], pole: [-0.7, -0.3, -0.6] },
+      R: { h: [-0.24, -1.04, -0.08], bw: [-0.18, -0.6, -0.78], pole: [-0.65, -0.25, -0.65] },
       L: { h: [0.14, -0.9, 0.1], pole: [0.6, -0.3, -0.6] },
       footL: [0.3, 0.14, -0.85, -10], footR: [-0.28, 0, -1.38],
     }) },
     { t: 2.75, e: 'io', p: P(B_IDLE_LAB, {
       lh: 0, hip: [-0.02, -0.16, -0.75], spine: [12, 8, -2], chest: [8, 6, 2], head: [-4, -8, 0],
-      R: { h: [-0.26, -0.84, -0.06], b: [-0.26, -0.52, -0.81], pole: [-0.7, -0.3, -0.6] },
+      R: { h: [-0.22, -1.02, -0.06], bw: [-0.22, -0.62, -0.75], pole: [-0.65, -0.25, -0.65] },
       L: { h: [0.14, -0.94, 0.28], pole: [0.6, -0.3, -0.6] },
       footL: [0.3, 0, -0.8], footR: [-0.28, 0.14, -0.55, -10],
     }) },
     { t: 3.15, e: 'io', p: P(B_IDLE_LAB, {
       lh: 0, hip: [0.02, -0.18, -0.4], spine: [12, 15, 2], chest: [8, 11, -2], head: [-4, -12, 0],
-      R: { h: [-0.3, -0.88, -0.1], b: [-0.26, -0.48, -0.84], pole: [-0.7, -0.3, -0.6] },
+      R: { h: [-0.25, -1.05, -0.09], bw: [-0.19, -0.6, -0.78], pole: [-0.65, -0.25, -0.65] },
       L: { h: [0.14, -0.9, 0.12], pole: [0.6, -0.3, -0.6] },
       footL: [0.3, 0.14, -0.18, -10], footR: [-0.28, 0, -0.66],
     }) },
     { t: 3.55, e: 'io', p: P(B_IDLE_LAB, {
       lh: 0, hip: [-0.02, -0.15, -0.08], spine: [10, 8, -1], chest: [8, 6, 1], head: [-2, -8, 0],
-      R: { h: [-0.28, -0.85, -0.08], b: [-0.26, -0.52, -0.81], pole: [-0.7, -0.3, -0.6] },
+      R: { h: [-0.24, -1.01, -0.06], bw: [-0.21, -0.62, -0.75], pole: [-0.65, -0.25, -0.65] },
       L: { h: [0.14, -0.94, 0.24], pole: [0.6, -0.3, -0.6] },
       footL: [0.3, 0, 0.18], footR: [-0.28, 0.14, -0.18, -10],
     }) },
     { t: 3.95, e: 'io', p: P(B_IDLE_LAB, {
       lh: 0, hip: [0, -0.12, -0.02], spine: [9, 10, 0], chest: [8, 8, 0], head: [2, -8, 0],
-      R: { h: [-0.28, -0.86, -0.06], b: [-0.26, -0.52, -0.81], pole: [-0.7, -0.3, -0.6] },
+      R: { h: [-0.24, -1.03, -0.06], bw: [-0.2, -0.62, -0.76], pole: [-0.65, -0.25, -0.65] },
       L: { h: [0.12, -0.98, 0.12], pole: [0.6, -0.3, -0.6] },
       footL: [0.3, 0, 0.22], footR: [-0.28, 0, -0.26],
     }) },

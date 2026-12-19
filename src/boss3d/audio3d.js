@@ -290,32 +290,45 @@ class BossAudio {
       if (boss) {
         const alt = this._bossSwingIdx++ % 2 === 1;
         file = alt ? light : punch;
-        gain = alt ? 1.22 : 1.28;
-        rate = alt ? 0.74 : 0.76;
+        gain = alt ? 1.32 : 1.38;
+        rate = alt ? 0.58 : 0.62;
       } else if (heavy) {
         file = punch;
-        gain = 1.15;
-        rate = 0.88;
+        gain = 1.25;
+        rate = 0.74;
       } else {
         const now = this.ctx.currentTime;
         if (now - this._lastLightSwingAt > 1.2) this._lightSwingIdx = 0;
         this._lastLightSwingAt = now;
         const step = this._lightSwingIdx++ % 3;
         file = step === 2 ? punch : light;
-        gain = step === 2 ? 1.02 : step === 1 ? 0.90 : 0.95;
-        rate = step === 2 ? 1.02 : step === 1 ? 1.12 : 1.07;
+        gain = step === 2 ? 1.08 : 0.98;
+        rate = step === 2 ? 0.88 : step === 1 ? 0.96 : 0.92;
       }
-      if (this._playFile(file, { gain, rate, send: boss ? 0.3 : 0.25 })) {
-        if (boss) this._noiseBurst({ dur: 0.45, type: 'lowpass', f0: 240, f1: 100, q: 0.8, peak: 0.24, attack: 0.08, send: 0.22 });
-        else if (heavy) this._noiseBurst({ dur: 0.28, type: 'lowpass', f0: 260, f1: 110, q: 0.8, peak: 0.18, attack: 0.05, send: 0.2 });
+      if (this._playFile(file, { gain, rate, send: boss ? 0.36 : 0.28 })) {
+        if (boss) {
+          this._tone({ type: 'sine', f0: 92, f1: 38, dur: 0.42, peak: 0.34, attack: 0.06, send: 0.25 });
+          this._noiseBurst({ dur: 0.55, type: 'lowpass', f0: 320, f1: 85, q: 0.8, peak: 0.36, attack: 0.08, send: 0.3 });
+        } else if (heavy) {
+          this._tone({ type: 'sine', f0: 115, f1: 48, dur: 0.30, peak: 0.26, attack: 0.04, send: 0.2 });
+          this._noiseBurst({ dur: 0.34, type: 'lowpass', f0: 340, f1: 100, q: 0.8, peak: 0.26, attack: 0.05, send: 0.24 });
+        } else {
+          this._noiseBurst({ dur: 0.18, type: 'lowpass', f0: 420, f1: 140, q: 0.7, peak: 0.12, attack: 0.02, send: 0.15 });
+        }
         return;
       }
-    } else if (this._sample('swing', { gain: boss ? 1.15 : heavy ? 1 : 0.85, rate: boss ? 0.78 : heavy ? 0.9 : 1.06, send: 0.25 })) {
+    } else if (this._sample('swing', { gain: boss ? 1.28 : heavy ? 1.15 : 0.95, rate: boss ? 0.6 : heavy ? 0.74 : 0.92, send: 0.3 })) {
       return;
     }
-    const f0 = boss ? 380 : heavy ? 520 : 900;
-    this._noiseBurst({ dur: boss ? 0.42 : heavy ? 0.32 : 0.2, type: 'bandpass', f0, f1: f0 * 2.6, q: 2.2, peak: boss ? 0.35 : 0.22, attack: boss ? 0.08 : 0.04, send: 0.25 });
-    if (boss) this._noiseBurst({ dur: 0.5, type: 'lowpass', f0: 260, f1: 120, q: 0.8, peak: 0.25, attack: 0.1, send: 0.2 });
+    const f0 = boss ? 260 : heavy ? 380 : 640;
+    this._noiseBurst({ dur: boss ? 0.5 : heavy ? 0.38 : 0.24, type: 'bandpass', f0, f1: f0 * 2.2, q: 2.0, peak: boss ? 0.4 : 0.26, attack: boss ? 0.08 : 0.04, send: 0.28 });
+    if (boss) {
+      this._tone({ type: 'sine', f0: 92, f1: 38, dur: 0.42, peak: 0.34, attack: 0.06, send: 0.25 });
+      this._noiseBurst({ dur: 0.55, type: 'lowpass', f0: 320, f1: 85, q: 0.8, peak: 0.36, attack: 0.08, send: 0.3 });
+    } else if (heavy) {
+      this._tone({ type: 'sine', f0: 115, f1: 48, dur: 0.30, peak: 0.24, attack: 0.04, send: 0.2 });
+      this._noiseBurst({ dur: 0.34, type: 'lowpass', f0: 340, f1: 100, q: 0.8, peak: 0.24, attack: 0.05, send: 0.22 });
+    }
   }
 
   // Sword biting armor / flesh.
@@ -370,9 +383,12 @@ class BossAudio {
 
   explosion() {
     if (!this.ok()) return;
-    this._tone({ type: 'sine', f0: 95, f1: 30, dur: 0.8, peak: 0.7, send: 0.4 });
-    this._noiseBurst({ dur: 0.6, type: 'lowpass', f0: 3200, f1: 160, q: 0.5, peak: 0.6, send: 0.6 });
-    this._noiseBurst({ dur: 0.25, type: 'highpass', f0: 2400, q: 0.5, peak: 0.15, send: 0.4 });
+    // Arcane rune detonation: crystalline shatter snap, abyssal sub drop, rolling dark shockwave.
+    this._metal(520 + Math.random() * 120, { peak: 0.14, dur: 0.55, send: 0.7, bright: 0.9 });
+    this._noiseBurst({ dur: 0.24, type: 'bandpass', f0: 2600, f1: 480, q: 2.2, peak: 0.42, send: 0.55 });
+    this._tone({ t: 0.015, type: 'sine', f0: 84, f1: 22, dur: 1.05, peak: 0.92, send: 0.35 });
+    this._tone({ t: 0.01, type: 'sawtooth', f0: 130, f1: 36, dur: 0.48, peak: 0.22, send: 0.45 });
+    this._noiseBurst({ t: 0.04, dur: 1.1, type: 'lowpass', f0: 1400, f1: 95, q: 0.6, peak: 0.55, send: 0.7, rate: 0.55 });
   }
 
   runeCharge() {
@@ -757,12 +773,34 @@ class BossAudio {
     return c;
   }
 
+  setPaused(p) {
+    this._paused = !!p;
+    const duck = this.muted ? 0 : (this._paused ? 0.25 : 1);
+    if (this.bgmGain && this.ctx) {
+      const t = this.ctx.currentTime;
+      const g = this.bgmGain.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(duck, t + 0.12);
+    }
+    for (const tr of Object.values(this._bgm)) {
+      if (!tr.node && tr.el) {
+        const base = BGM_VOL[tr.phase] ?? 0.28;
+        tr.el.volume = Math.max(0, Math.min(1, base * duck));
+      }
+    }
+  }
+
   toggleMute() {
     this.muted = !this.muted;
+    const duck = this.muted ? 0 : (this._paused ? 0.25 : 1);
     if (this.master) this.master.gain.value = this.muted ? 0 : MASTER_VOL;
-    if (this.bgmGain) this.bgmGain.gain.value = this.muted ? 0 : 1;
+    if (this.bgmGain) this.bgmGain.gain.value = duck;
     for (const tr of Object.values(this._bgm)) {
-      if (!tr.node && tr.el) tr.el.muted = this.muted;
+      if (!tr.node && tr.el) {
+        tr.el.muted = this.muted;
+        if (!this.muted) tr.el.volume = Math.max(0, Math.min(1, (BGM_VOL[tr.phase] ?? 0.28) * duck));
+      }
     }
     return this.muted;
   }

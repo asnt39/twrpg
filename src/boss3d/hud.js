@@ -159,12 +159,15 @@ export class Hud {
     if (ui.diffChoice && ui.diffChoice.visible) this._diffChoice(ui.diffChoice, s);
     if (ui.endCard) this._endCard(ui, s);
     if (ui.hint > 0.01 && (ui.mode === 'fight' || ui.mode === 'victory' || ui.mode === 'aftermath')) this._hint(ui, s);
+    if (ui.pauseBtn && ui.pauseBtn.visible) this._pauseBtn(ui.pauseBtn, s);
     if (ui.muted) {
       g.font = `${Math.round(12 * s)}px ${SERIF}`;
       g.fillStyle = C.textDim;
       g.textAlign = 'right';
-      g.fillText('음소거 (M)', w - 20 * s, 26 * s);
+      const mx = ui.pauseBtn && ui.pauseBtn.visible ? w - Math.max(76, 86 * s) - 32 * s : w - 20 * s;
+      g.fillText('음소거 (M)', mx, 40 * s);
     }
+    if (ui.pauseMenu && ui.pauseMenu.visible) this._pauseMenu(ui.pauseMenu, s);
     // White-out into the portal.
     if (ui.white > 0.001) {
       g.fillStyle = `rgba(244,248,255,${Math.min(1, ui.white)})`;
@@ -243,7 +246,7 @@ export class Hud {
     g.fillStyle = C.textDim;
     const lines = ui.touch
       ? ['왼쪽 엄지: 이동   ·   베기 / 강타 / 막기 / 구르기 버튼', '막기는 타이밍 맞춰 누르면 패링, 누르고 있으면 가드']
-      : ['WASD 이동   ·   J / 좌클릭 베기   ·   K / 우클릭 강타', 'L / Shift 막기 (타이밍 맞추면 패링, 누르면 가드)   ·   Space 구르기   ·   R 주시 전환   ·   M 음소거', '패드: R1 베기 · R2 강타 · L1 막기 · B 구르기 · R3 주시'];
+      : ['WASD 이동   ·   J / 좌클릭 베기   ·   K / 우클릭 강타', 'L / Shift 막기 (타이밍 맞추면 패링, 누르면 가드)   ·   Space 구르기   ·   Esc 일시정지   ·   M 음소거', '패드: R1 베기 · R2 강타 · L1 막기 · B 구르기'];
     lines.forEach((l, i) => g.fillText(l, w / 2, h * 0.74 + i * 20 * s));
   }
 
@@ -314,7 +317,22 @@ export class Hud {
     if (!ui.touch) {
       cdPip(g, x + 5 * s, y + 31 * s, 5 * s, p.parryCd, '막기', s);
       cdPip(g, x + 62 * s, y + 31 * s, 5 * s, p.rollCd, '구르기', s);
-      cdPip(g, x + 128 * s, y + 31 * s, 5 * s, p.heavyCd || 0, '강타', s);
+      const emp = !!p.heavyEmpowered;
+      cdPip(g, x + 128 * s, y + 31 * s, 5 * s, p.heavyCd || 0, emp ? '강타 ×2' : '강타', s);
+      g.font = `${Math.round(11 * s)}px ${SERIF}`;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = emp ? '#e8b84b' : C.textDim;
+      g.fillText(emp ? '강타 각성 (패링 10/10)' : `패링 ${Math.min(10, p.parryCount || 0)}/10`, x + (emp ? 196 : 182) * s, y + 31.5 * s);
+      g.textBaseline = 'alphabetic';
+    } else {
+      const emp = !!p.heavyEmpowered;
+      g.font = `${Math.round(11 * s)}px ${SERIF}`;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = emp ? '#e8b84b' : C.textDim;
+      g.fillText(emp ? '강타 ×2 각성!' : `패링 ${Math.min(10, p.parryCount || 0)}/10`, x, y + 29 * s);
+      g.textBaseline = 'alphabetic';
     }
   }
 
@@ -368,16 +386,46 @@ export class Hud {
     if (!ui.lock || !ui.lock.visible) return;
     const { x, y } = ui.lock;
     if (ui.lock.deathblow) {
-      const pulse = 1 + 0.18 * Math.sin(performance.now() / 90);
-      const r = 9 * s * pulse;
-      g.fillStyle = 'rgba(120,0,0,0.35)';
-      diamond(g, x, y, r * 1.9);
+      const pulse = 1 + 0.16 * Math.sin(performance.now() / 85);
+      const r = 18 * s * pulse;
+      const glow = g.createRadialGradient(x, y, 0, x, y, r * 1.45);
+      glow.addColorStop(0, 'rgba(229,37,26,0.55)');
+      glow.addColorStop(0.55, 'rgba(150,12,8,0.22)');
+      glow.addColorStop(1, 'rgba(120,0,0,0)');
+      g.fillStyle = glow;
+      g.beginPath();
+      g.arc(x, y, r * 1.45, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = '#d7261a';
-      diamond(g, x, y, r);
+
+      // Bold crimson exclamation mark (!)
+      const topY = y - 16 * s * pulse;
+      const botY = y + 3 * s * pulse;
+      const tw = 5.4 * s * pulse;
+      const bw = 2.6 * s * pulse;
+      g.beginPath();
+      g.moveTo(x - tw, topY);
+      g.lineTo(x + tw, topY);
+      g.lineTo(x + bw, botY);
+      g.lineTo(x - bw, botY);
+      g.closePath();
+      g.fillStyle = '#e5251a';
       g.fill();
-      g.strokeStyle = 'rgba(255,210,190,0.9)';
-      g.lineWidth = 1;
+      g.strokeStyle = '#1a0404';
+      g.lineWidth = Math.max(1.2, 1.8 * s);
+      g.stroke();
+
+      // Inner sheen on the exclamation stem
+      g.fillStyle = 'rgba(255,210,190,0.55)';
+      g.fillRect(x - 1.1 * s * pulse, topY + 2 * s * pulse, 2.2 * s * pulse, (botY - topY) * 0.55);
+
+      // Dot
+      const dy = y + 11.5 * s * pulse;
+      const dr = 3.4 * s * pulse;
+      g.beginPath();
+      g.arc(x, dy, dr, 0, Math.PI * 2);
+      g.fillStyle = '#e5251a';
+      g.fill();
+      g.strokeStyle = '#1a0404';
       g.stroke();
     }
     // Plain lock-on draws nothing on his body: the camera framing already says who is locked.
@@ -494,6 +542,76 @@ export class Hud {
     g.globalAlpha = 1;
   }
 
+  _pauseBtn(pb, s) {
+    const g = this.g;
+    const { w } = this;
+    const bw = Math.max(76, 86 * s);
+    const bh = Math.max(32, 32 * s);
+    const x = w - 20 * s - bw;
+    const y = 20 * s;
+    pb.rect = { x: x - 8, y: y - 8, w: bw + 16, h: bh + 16 };
+    g.fillStyle = 'rgba(8,7,6,0.72)';
+    g.fillRect(x, y, bw, bh);
+    g.strokeStyle = C.frame;
+    g.lineWidth = 1;
+    g.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1);
+    g.font = `700 ${Math.round(Math.max(11, 12 * s))}px ${SERIF}`;
+    g.fillStyle = C.text;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('❚❚ 일시정지', x + bw / 2, y + bh / 2 + 0.5);
+    g.textBaseline = 'alphabetic';
+  }
+
+  _pauseMenu(pm, s) {
+    const g = this.g;
+    const { w, h } = this;
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,0.70)';
+    g.fillRect(0, 0, w, h);
+
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `800 ${Math.round(32 * s)}px ${SERIF}`;
+    g.fillStyle = '#e4dccb';
+    g.fillText('일시정지', w / 2, h * 0.24);
+    g.font = `${Math.round(13 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.fillText(`현재 난이도: ${pm.difficulty === 'normal' ? '노말' : '하드'}`, w / 2, h * 0.24 + 34 * s);
+
+    const bw = Math.min(310 * s, w * 0.62);
+    const bh = Math.max(48, 56 * s);
+    const gap = 14 * s;
+    const y0 = h * 0.40;
+    const x0 = (w - bw) / 2;
+    const opts = [
+      { id: 'resume', title: '계속하기', sub: '전투로 돌아가기' },
+      { id: 'normal', title: '노말로 다시 도전', sub: '마왕 HP-25% · 용사+25% · 패링쿨 X' },
+      { id: 'hard', title: '하드로 다시 도전', sub: '기존 고난이도 · 패링 쿨 2초' },
+    ];
+    pm.rects = [];
+    opts.forEach((o, i) => {
+      const y = y0 + i * (bh + gap);
+      const sel = pm.selected === i;
+      pm.rects.push({ id: o.id, x: x0, y, w: bw, h: bh });
+      g.fillStyle = sel ? 'rgba(132,26,19,0.38)' : 'rgba(12,10,9,0.88)';
+      g.fillRect(x0, y, bw, bh);
+      g.strokeStyle = sel ? '#d6b25e' : C.frame;
+      g.lineWidth = sel ? 1.5 : 1;
+      g.strokeRect(x0 + 0.5, y + 0.5, bw - 1, bh - 1);
+      g.font = `700 ${Math.round(15.5 * s)}px ${SERIF}`;
+      g.fillStyle = sel ? '#f0e6cc' : C.text;
+      g.fillText(o.title, w / 2, y + bh * 0.38);
+      g.font = `${Math.round(10.5 * s)}px ${SERIF}`;
+      g.fillStyle = sel ? 'rgba(232,216,176,0.9)' : C.textDim;
+      g.fillText(o.sub, w / 2, y + bh * 0.72);
+    });
+    g.font = `${Math.round(11 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.fillText('Esc 계속하기 · ↑/↓ 선택 · Enter 확인', w / 2, y0 + opts.length * (bh + gap) + 12 * s);
+    g.restore();
+  }
+
   _hint(ui, s) {
     const g = this.g;
     g.globalAlpha = ui.hint;
@@ -511,22 +629,20 @@ export class Hud {
     g.lineWidth = 1.2;
     for (const b of L.buttons) {
       const held = ui.touchHeld[b.id];
+      const empHeavy = b.id === 'heavy' && ui.player && ui.player.heavyEmpowered;
       g.beginPath();
       g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      g.fillStyle = held ? 'rgba(230,220,200,0.18)' : 'rgba(10,9,8,0.22)';
+      g.fillStyle = held ? 'rgba(230,220,200,0.18)' : empHeavy ? 'rgba(160,112,24,0.28)' : 'rgba(10,9,8,0.22)';
       g.fill();
-      g.strokeStyle = held ? 'rgba(240,232,215,0.75)' : 'rgba(220,212,196,0.38)';
+      g.strokeStyle = empHeavy ? 'rgba(232,184,75,0.92)' : held ? 'rgba(240,232,215,0.75)' : 'rgba(220,212,196,0.38)';
+      g.lineWidth = empHeavy ? 2 : 1.2;
       g.stroke();
-      if (b.id === 'lock' && ui.locked) {
-        g.beginPath();
-        g.arc(b.x, b.y, b.r * 0.78, 0, Math.PI * 2);
-        g.stroke();
-      }
-      g.fillStyle = held ? 'rgba(250,245,235,0.95)' : 'rgba(225,218,204,0.7)';
+      g.lineWidth = 1.2;
+      g.fillStyle = empHeavy ? '#f5d27a' : held ? 'rgba(250,245,235,0.95)' : 'rgba(225,218,204,0.7)';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.font = `${Math.round(Math.max(11, b.r * 0.34))}px ${SERIF}`;
-      g.fillText(b.label, b.x, b.y + 1);
+      g.fillText(empHeavy ? '강타×2' : b.label, b.x, b.y + 1);
       g.textBaseline = 'alphabetic';
       const cd = b.id === 'parry' ? ui.player.parryCd : b.id === 'roll' ? ui.player.rollCd : b.id === 'heavy' ? ui.player.heavyCd || 0 : 0;
       if (cd > 0) {

@@ -674,21 +674,31 @@ export class FX {
     this.crack(pos, radius * 1.4);
   }
 
-  // Phase-2 dark fire licking along the demon king's blade.
-  bladeFire(base, tip, rate, dt) {
+  // Flames licking along the demon king's blade (warm orange-red in phase 1, darker crimson-violet in phase 2).
+  bladeFire(base, tip, rate, dt, p2 = 1) {
     const n = Math.floor(rate * dt + Math.random());
+    const dark = p2 >= 0.5;
     for (let i = 0; i < n; i++) {
-      const u = Math.pow(Math.random(), 0.7);
+      const u = Math.pow(Math.random(), 0.72);
       _v.lerpVectors(base, tip, u);
       this.glow.emit({
         x: _v.x + (Math.random() - 0.5) * 0.06, y: _v.y + (Math.random() - 0.5) * 0.06, z: _v.z + (Math.random() - 0.5) * 0.06,
-        vx: (Math.random() - 0.5) * 0.3, vy: 0.9 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 0.3,
-        life: 0.25 + Math.random() * 0.25, s0: 0.16, s1: 0.03, r: 2.2, g: 0.18, b: 0.35, drag: 1.5,
+        vx: (Math.random() - 0.5) * 0.3,
+        vy: dark ? 1.0 + Math.random() * 0.9 : 0.85 + Math.random() * 0.75,
+        vz: (Math.random() - 0.5) * 0.3,
+        life: dark ? 0.28 + Math.random() * 0.26 : 0.24 + Math.random() * 0.22,
+        s0: dark ? 0.18 + Math.random() * 0.06 : 0.13 + Math.random() * 0.05,
+        s1: dark ? 0.03 : 0.02,
+        r: dark ? 2.4 : 2.6,
+        g: dark ? 0.18 : 0.58 + Math.random() * 0.25,
+        b: dark ? 0.36 : 0.12,
+        drag: 1.5,
       });
-      if (Math.random() < 0.35) {
+      if (Math.random() < (dark ? 0.38 : 0.22)) {
         this.dust.emit({
           x: _v.x, y: _v.y + 0.05, z: _v.z, vx: 0, vy: 1.1, vz: 0,
-          life: 0.6, s0: 0.1, s1: 0.32, r: 0.03, g: 0.0, b: 0.02, a: 0.6, drag: 1,
+          life: 0.6, s0: 0.1, s1: 0.32,
+          r: 0.03, g: dark ? 0.0 : 0.015, b: dark ? 0.02 : 0.01, a: 0.6, drag: 1,
         });
       }
     }
@@ -759,7 +769,10 @@ export class FX {
         r: 0.5 * (1 + 0.7 * charge), g: 0.11 * (1 + 0.4 * charge) * (1 - 0.4 * p2), b: 0.04 + 0.06 * p2, drag: 3,
       });
     }
-    if (emitFire && p2 > 0.5) this.bladeFire(base, tip, (25 + 70 * charge) * p2, dt);
+    if (emitFire) {
+      const fireRate = p2 > 0.5 ? (48 + 72 * charge) * p2 : (30 + 42 * charge);
+      this.bladeFire(base, tip, fireRate, dt, p2);
+    }
   }
 
   // Viewer lab: inward-sucking dark violet wisps & smoke just before a blink vanish.

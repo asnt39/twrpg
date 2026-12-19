@@ -14,8 +14,8 @@ export const PLAYER_CFG = {
   runSpeed: 4.7,
   guardSpeed: 1.8,
   radius: 0.38,
-  parryWindow: 0.2,
-  parrySpamWindow: 0.09,
+  parryWindow: 0.22,
+  parrySpamWindow: 0.10,
   // A clean deflect locks parry/guard out completely until cooldown ends.
   parryCooldown: 2,
   // Roll / backstep can start at most once per this many seconds.
@@ -32,6 +32,7 @@ export const ATTACKS = {
   light2: { clip: 'Attack2', dur: 0.64, hit: [0.14, 0.29], dmg: 37, posture: 5, st: 13, range: 2.5, arc: 130, step: [0.06, 0.24, 0.8], chainAt: 0.33, rollAt: 0.36, next: 'light3', trail: [0.11, 0.33], swingAt: 0.12 },
   light3: { clip: 'Attack3', dur: 0.82, hit: [0.2, 0.43], dmg: 46, posture: 8, st: 17, range: 2.6, arc: 360, step: [0.14, 0.42, 1.5], chainAt: 0.6, rollAt: 0.5, next: 'light1', trail: [0.17, 0.45], swingAt: 0.18 },
   heavy: { clip: 'Heavy', dur: 1.18, hit: [0.5, 0.6], dmg: 82, posture: 16, st: 25, range: 2.9, arc: 70, step: [0.46, 0.58, 0.9], chainAt: 0.95, rollAt: 0.8, next: 'light1', trail: [0.46, 0.62], swingAt: 0.45, impactAt: 0.57, heavy: true },
+  heavyEmpowered: { clip: 'HeavyEmpowered', dur: 1.28, hit: [0.54, 0.68], dmg: 164, posture: 30, st: 25, range: 3.6, arc: 105, step: [0.46, 0.64, 1.55], chainAt: 1.04, rollAt: 0.86, next: 'light1', trail: [0.46, 0.72], swingAt: 0.48, impactAt: 0.62, heavy: true, empowered: true },
   rollAtk: { clip: 'RollAttack', dur: 0.6, hit: [0.09, 0.24], dmg: 44, posture: 7, st: 14, range: 2.8, arc: 60, step: [0.02, 0.22, 2.4], chainAt: 0.38, rollAt: 0.36, next: 'light2', trail: [0.07, 0.26], swingAt: 0.06 },
 };
 
@@ -77,6 +78,7 @@ export class Player {
     this.parryReadyAt = 0;
     this.rollReadyAt = 0;
     this.heavyReadyAt = 0;
+    this.parryCount = 0;
     this.rollDir = new THREE.Vector3();
     this.invuln = false;
     this.knockDir = new THREE.Vector3();
@@ -89,6 +91,10 @@ export class Player {
 
   get alive() {
     return this.state !== 'dead';
+  }
+
+  get heavyEmpowered() {
+    return this.parryCount >= 10;
   }
 
   chest(out = new THREE.Vector3()) {
@@ -152,7 +158,7 @@ export class Player {
   }
 
   _startAttack(name, { counter = false } = {}) {
-    const a = ATTACKS[name];
+    const a = (name === 'heavy' && this.heavyEmpowered) ? ATTACKS.heavyEmpowered : ATTACKS[name];
     if (this.st <= 0) return false;
     this._spend(a.st);
     this.atk = a;
@@ -161,6 +167,16 @@ export class Player {
     this.counter = counter;
     this.swung = false;
     this.impacted = false;
+    const u = this.game.fx.heroTrail.mat.uniforms;
+    if (a.empowered) {
+      u.uColor.value.setRGB(1.9, 1.25, 0.35);
+      u.uCore.value.setRGB(3.0, 2.5, 1.3);
+      u.uInt.value = 1.45;
+    } else {
+      u.uColor.value.setRGB(0.75, 0.85, 1.0);
+      u.uCore.value.setRGB(1.6, 1.8, 2.2);
+      u.uInt.value = 0.95;
+    }
     // Snap toward the target: generous at the start of a chain, like the real thing.
     const g = this.game;
     if (g.cam.locked) this._faceBoss(Math.PI);
@@ -284,9 +300,18 @@ export class Player {
           this.impacted = true;
           const tip = this.actor.sockets.tip.getWorldPosition(new THREE.Vector3());
           tip.y = 0;
-          g.fx.dustBurst(tip, 14, 1.4, 0.6);
-          g.fx.crack(tip, 1.4);
-          g.cam.addTrauma(0.32);
+          if (a.empowered) {
+            g.fx.dustBurst(tip, 28, 2.4, 0.95);
+            g.fx.crack(tip, 2.8);
+            g.fx.ring(tip, 5.2, 0.45, new THREE.Color(2.8, 1.9, 0.65));
+            g.fx.flashLight(tip, 0xffd070, 26, 0.4);
+            g.cam.addTrauma(0.55);
+            g.cam.fovPunch(-5);
+          } else {
+            g.fx.dustBurst(tip, 14, 1.4, 0.6);
+            g.fx.crack(tip, 1.4);
+            g.cam.addTrauma(0.32);
+          }
           sfx.slam();
         }
         // Cancels.
@@ -487,16 +512,16 @@ export class Player {
       case 'riposte': {
         this.invuln = true;
         const t = this.t;
-        g.fx.heroTrail.emitting = (t > 0.24 && t < 0.36) || (t > 0.9 && t < 1.05);
-        if (!this.ripHit1 && t >= 0.32) {
+        g.fx.heroTrail.emitting = (t > 0.24 && t < 0.38) || (t > 0.95 && t < 1.16);
+        if (!this.ripHit1 && t >= 0.34) {
           this.ripHit1 = true;
           g.onRiposteStab();
         }
-        if (!this.ripHit2 && t >= 1.0) {
+        if (!this.ripHit2 && t >= 1.06) {
           this.ripHit2 = true;
           g.onRiposteRip();
         }
-        if (t >= 1.5) {
+        if (t >= 1.65) {
           g.fx.heroTrail.emitting = false;
           this._set('free', 'Idle', { fade: 0.2 });
         }
@@ -628,7 +653,7 @@ export class Player {
       g.onFinalBlowStart(contact, b);
       return;
     }
-    g.onPlayerHitBoss({ dmg, posture, contact, heavy: !!a.heavy || this.atkName === 'light3', name: this.atkName });
+    g.onPlayerHitBoss({ dmg, posture, contact, heavy: !!a.heavy || this.atkName === 'light3', empowered: !!a.empowered, name: this.atkName });
   }
 
   _canRiposteNow() {
@@ -676,10 +701,9 @@ export class Player {
     const src = hit.from;
     const toSrc = Math.atan2(src.x - this.pos.x, src.z - this.pos.z);
     const facing = Math.cos(angDiff(this.yaw, toSrc)) > -0.1;
-    // While in a parry/guard stance facing a parryable strike, always trigger a clean
-    // parry and start the cooldown instead of leaving the stance up for reduced damage.
-    const inParryStance = this.state === 'parry' || this.state === 'guard';
-    if (hit.parry && facing && inParryStance) {
+    // Timing-based parry: must be inside the active parry window when the strike connects.
+    const timedParry = this.state === 'parry' && this.t <= this.parryWin;
+    if (hit.parry && facing && timedParry) {
       const pCd = diff ? diff.parryCooldown : PLAYER_CFG.parryCooldown;
       this.parryReadyAt = pCd > 0 ? this.time + pCd : 0;
       if (pCd > 0 && this.buffer && this.buffer.a === 'parry') this.buffer = null;
@@ -688,7 +712,7 @@ export class Player {
       this._faceBoss(Math.PI);
       return 'parried';
     }
-    const guarding = this.state === 'deflect' || this.state === 'blockstun';
+    const guarding = this.state === 'guard' || (this.state === 'parry' && this.t > this.parryWin) || this.state === 'deflect' || this.state === 'blockstun';
     if (hit.parry && facing && guarding) {
       const cost = hit.dmg * 1.7;
       if (this.st >= cost * 0.5) {

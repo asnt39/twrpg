@@ -189,9 +189,45 @@ async function boot(opts) {
     '좋다. 나도 장난을 거두겠다.',
   ];
   const COMBAT_SUBS = {
-    parry: ['...제법이군.', '쳐냈느냐.'],
-    hit: ['느리다.', '고작 그 정도냐.'],
-    far: ['도망만 쳐서는 아무것도 베지 못한다.', '앞으로 나와라.'],
+    parry: [
+      '...제법이군.',
+      '쳐냈느냐.',
+      '그 손끝, 아직 무뎌지지 않았구나.',
+      '2D 판떼기에서 배운 칼질치고는 봐줄 만해.',
+      '흠. 방금 소리는 마음에 들었어.',
+    ],
+    hit: [
+      '느리다.',
+      '고작 그 정도냐.',
+      '프레임 하나 차이로 늦었구나.',
+      '이 입체감이 아직도 어색한가?',
+      '눈으로 쫓지 말고, 죽지 않으려 발버둥 쳐 봐라.',
+    ],
+    far: [
+      '도망만 쳐서는 아무것도 베지 못한다.',
+      '앞으로 나와라.',
+      '화면 구석으로 숨어도 카메라는 너를 따라간다.',
+      '넓어진 무대가 아깝구나. 칼을 맞대러 와라.',
+    ],
+    stagger: [
+      '크윽...! 이 몸의 자세가...!',
+      '건방진 놈, 지금이 기회라 생각하느냐.',
+      '허... 한 번쯤은 허를 찔려 주마.',
+    ],
+    blink: [
+      '눈을 떼지 마라.',
+      '등 뒤가 비었군.',
+      '이 꼴로도 내 속도를 따라오겠느냐?',
+    ],
+    lowHp: [
+      '이... 임시로 빚은 몸이 벌써 비명을 지르는군.',
+      '좋다, 용사여. 이제야 진짜 결투 같구나!',
+      '마지막 한 수까지 전부 쏟아 부어라!',
+    ],
+    empowered: [
+      '열 번을 쳐냈다고...? 그 검에 내 무게가 실렸구나.',
+      '흥, 재미있게 됐어. 한 방 제대로 꽂아 봐라!',
+    ],
   };
   const SUB_COOLDOWN = 5.5;
   const sub = {
@@ -302,6 +338,7 @@ async function boot(opts) {
       switch (out) {
         case 'parried': {
           stats.parries++;
+          p.parryCount = (p.parryCount || 0) + 1;
           fx.parrySparks(contact, dir, true);
           game.hitstop(0.09);
           game.slowmo(0.25, 0.25);
@@ -309,7 +346,16 @@ async function boot(opts) {
           cam.addTrauma(0.32);
           post.split = 0.012;
           sfx.parry();
-          sub.combat('parry');
+          if (p.parryCount === 10) {
+            fx.flash(contact, 2.2, new THREE.Color(3.2, 2.4, 0.9), 0.3);
+            fx.flashLight(contact, 0xffd060, 24, 0.45);
+            fx.ring(p.pos, 4.6, 0.45, new THREE.Color(2.8, 2.0, 0.7));
+            sfx.glint();
+            showHint('패링 10회 달성 — 강타 각성 (피해 2배)', 3.8);
+            sub.combat('empowered');
+          } else {
+            sub.combat('parry');
+          }
           if (h.source === 'blade') game.boss.onDeflected(h);
           else game.boss.addPosture((h.posture || 8) * 0.6);
           break;
@@ -350,15 +396,28 @@ async function boot(opts) {
       return out;
     },
 
-    onPlayerHitBoss({ dmg, posture, contact, heavy }) {
+    onPlayerHitBoss({ dmg, posture, contact, heavy, empowered }) {
       const b = game.boss;
       b.takeHit(dmg, posture);
       const dir = _b.set(game.player.pos.x - b.pos.x, 0.25, game.player.pos.z - b.pos.z).normalize();
       fx.hitBurst(contact, dir, 'boss', heavy);
+      if (empowered) {
+        fx.parrySparks(contact, dir, true);
+        fx.flashLight(contact, 0xffd268, 24, 0.38);
+      }
       sfx.hit(heavy, true);
-      game.hitstop(heavy ? 0.075 : 0.045);
-      cam.addTrauma(heavy ? 0.3 : 0.12);
-      if (heavy) cam.fovPunch(-3);
+      game.hitstop(empowered ? 0.105 : heavy ? 0.075 : 0.045);
+      cam.addTrauma(empowered ? 0.52 : heavy ? 0.3 : 0.12);
+      if (empowered) cam.fovPunch(-6);
+      else if (heavy) cam.fovPunch(-3);
+      if (!game._lowHpSub && b.phase === 2 && b.hp > 0 && b.hp / b.maxHp <= 0.3) {
+        game._lowHpSub = true;
+        sub.combat('lowHp');
+      }
+    },
+
+    onBossBlinkVanish() {
+      sub.combat('blink');
     },
 
     onBossStagger() {
@@ -372,6 +431,7 @@ async function boot(opts) {
       cam.addTrauma(0.45);
       cam.fovPunch(-5);
       post.split = 0.01;
+      sub.combat('stagger');
       if (!game._staggerHinted) {
         game._staggerHinted = true;
         showHint(coarse ? '자세 붕괴 — 가까이서 베기: 치명타' : '자세 붕괴 — 가까이서 베기(J): 치명타', 3.2);
@@ -382,19 +442,19 @@ async function boot(opts) {
       const b = game.boss;
       b.onRiposted();
       stats.ripostes++;
-      // A side-on shot for the finisher, then hand the camera back.
+      // Pick the side nearest the current camera so the finisher never flips 180°.
       const fxB = Math.sin(b.yaw);
       const fzB = Math.cos(b.yaw);
-      const mid = _a.set(b.pos.x + fxB * 1.0, 0, b.pos.z + fzB * 1.0);
-      const side = Math.random() < 0.5 ? 1 : -1;
-      const sx = fzB * side;
-      const sz = -fxB * side;
+      const mid = new THREE.Vector3(b.pos.x + fxB * 0.95, 1.45, b.pos.z + fzB * 0.95);
+      const dotSide = (cam.pos.x - mid.x) * fzB + (cam.pos.z - mid.z) * (-fxB);
+      const side = dotSide >= 0 ? 1 : -1;
+      game._riposteCam = { t: 0, dur: 1.75, side, baseYaw: b.yaw, mid };
       cam.script = {
-        pos: new THREE.Vector3(mid.x + sx * 4.6 + fxB * 1.2, 1.9, mid.z + sz * 4.6 + fzB * 1.2),
-        target: new THREE.Vector3(mid.x, 1.5, mid.z),
-        k: 6,
+        pos: cam.pos.clone(),
+        target: mid.clone(),
+        k: 7.5,
       };
-      cineUntil = time.real + 1.75;
+      cineUntil = time.real + 1.8;
     },
 
     onRiposteStab() {
@@ -682,6 +742,8 @@ async function boot(opts) {
     game.fighting = false;
     game._introDraw = false;
     game._introSteps = 0;
+    game._lowHpSub = false;
+    game._riposteCam = null;
     hasPrevBossTip = false;
     fightCapeBillow = 0.45;
   }
@@ -744,16 +806,94 @@ async function boot(opts) {
     post.hurt = 0;
   }
 
-  // Difficulty selection on the death screen (click/tap or keyboard).
+  const PAUSE_IDS = ['resume', 'normal', 'hard'];
+  let userPaused = false;
+  let pauseSel = 0;
+
+  function setUserPaused(v) {
+    const next = !!v && mode === 'fight';
+    if (next === userPaused) return;
+    userPaused = next;
+    sfx.setPaused(userPaused);
+    if (userPaused) {
+      pauseSel = 0;
+      input.clearHeld();
+      input.wantsPointerLock = false;
+      if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
+    } else {
+      input.clearEdges();
+      input.wantsPointerLock = !coarse;
+    }
+    last = performance.now();
+  }
+
+  function activatePauseOption(id) {
+    if (id === 'resume') {
+      setUserPaused(false);
+    } else if (id === 'normal' || id === 'hard') {
+      userPaused = false;
+      sfx.setPaused(false);
+      retry(id);
+      mode = 'fadein';
+      modeT = 0;
+      post.fade = 1;
+    }
+  }
+
+  // Capture-phase pointer handling for Pause button, Pause modal, and Death difficulty selection.
   const onDeathPointer = (e) => {
-    if (mode !== 'dead' || modeT <= 1.8 || !ui.diffChoice || !ui.diffChoice.rects) return;
     const pt = input._mapPt ? input._mapPt(e.clientX, e.clientY) : { x: e.clientX, y: e.clientY };
+    if (userPaused) {
+      e.preventDefault();
+      e.stopPropagation();
+      const rects = ui.pauseMenu && ui.pauseMenu.rects;
+      if (rects) {
+        const hit = rects.find((r) => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h);
+        if (hit) activatePauseOption(hit.id);
+      }
+      return;
+    }
+    if (mode === 'fight' && ui.pauseBtn && ui.pauseBtn.visible && ui.pauseBtn.rect) {
+      const r = ui.pauseBtn.rect;
+      if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+        e.preventDefault();
+        e.stopPropagation();
+        setUserPaused(true);
+        return;
+      }
+    }
+    if (mode !== 'dead' || modeT <= 1.8 || !ui.diffChoice || !ui.diffChoice.rects) return;
     const hit = ui.diffChoice.rects.find((r) => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h);
     if (hit) {
       e.preventDefault();
       e.stopPropagation();
       diffChoiceSel = hit.id;
       diffChoicePick = hit.id;
+    }
+  };
+  const onPauseKey = (e) => {
+    if (mode !== 'fight') return;
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      setUserPaused(!userPaused);
+      return;
+    }
+    if (!userPaused) return;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      pauseSel = (pauseSel + PAUSE_IDS.length - 1) % PAUSE_IDS.length;
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      e.preventDefault();
+      pauseSel = (pauseSel + 1) % PAUSE_IDS.length;
+    } else if (e.code === 'Digit1') {
+      activatePauseOption('resume');
+    } else if (e.code === 'Digit2') {
+      activatePauseOption('normal');
+    } else if (e.code === 'Digit3') {
+      activatePauseOption('hard');
+    } else if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      activatePauseOption(PAUSE_IDS[pauseSel]);
     }
   };
   const onDeathKey = (e) => {
@@ -765,11 +905,15 @@ async function boot(opts) {
     else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyJ') diffChoicePick = diffChoiceSel;
   };
   host.addEventListener('pointerdown', onDeathPointer, { capture: true });
+  window.addEventListener('keydown', onPauseKey);
   window.addEventListener('keydown', onDeathKey);
 
   function enterDeath() {
     mode = 'dead';
     modeT = 0;
+    userPaused = false;
+    sfx.setPaused(false);
+    game._riposteCam = null;
     diffChoicePick = null;
     diffChoiceSel = 'normal';
     game.fighting = false;
@@ -785,16 +929,19 @@ async function boot(opts) {
   function enterVictory() {
     mode = 'victory';
     modeT = 0;
+    userPaused = false;
+    sfx.setPaused(false);
+    game._riposteCam = null;
     vt = 0;
     teleported = false;
     game._clearAt = time.real;
     game.fighting = false;
     sub.clear();
-    // A beat of dead stop on the killing blow, then the slow fall.
-    game.hitstop(0.14);
-    game.slowmo(0.22, 1.2);
+    // Let the sword drop & kneel play out clearly before teleporting out.
+    game.hitstop(0.12);
+    game.slowmo(0.35, 0.55);
     game._tpCue = false;
-    cineUntil = time.real + 3.3; // the orbit shot of the fall holds until the portal reveal
+    cineUntil = time.real + 4.3;
     cam.addTrauma(0.5);
     cam.fovPunch(-6);
     sfx.deathblow();
@@ -924,33 +1071,33 @@ async function boot(opts) {
 
   function updateAftermath(rdt) {
     vt += rdt;
-    // The fall: smoke starts to bleed off him, then the blink.
+    // The sword drops first, then he collapses onto a knee, then smoke & vanish.
     if (!teleported) {
-      if (vt > 0.55) {
+      if (vt > 1.7) {
         const pts = bossPoints();
-        const k = Math.min(1, (vt - 0.55) / 0.8);
+        const k = Math.min(1, (vt - 1.7) / 0.9);
         for (const p of pts) if (Math.random() < 0.5 * k) smoke(p, 1, 0.4, 0.9, 1.1);
         if (Math.random() < k) embers(pts[0], 1, 1.5);
       }
-      if (!game._tpCue && vt > 0.75) {
+      if (!game._tpCue && vt > 2.0) {
         game._tpCue = true;
         sfx.teleport();
       }
-      if (vt > 1.35) teleportOut();
-    } else if (vt < 3.2) {
+      if (vt > 2.7) teleportOut();
+    } else if (vt < 4.5) {
       // Afterimage: what's left of him keeps smoking for a moment.
-      const k = 1 - (vt - 1.35) / 1.85;
+      const k = 1 - (vt - 2.7) / 1.8;
       if (Math.random() < k) smoke(_a.copy(lastBossPos).setY(0.3 + Math.random() * 2), 1, 0.5, 0.8, 1.2);
       if (Math.random() < k * 0.6) embers(_a.copy(lastBossPos).setY(1.2), 1, 1.2);
     }
 
     // Banner: just the word, then it gets out of the way.
-    const ba = vt < 2.0 ? 0 : vt < 2.6 ? (vt - 2.0) / 0.6 : vt < 4.6 ? 1 : Math.max(0, 1 - (vt - 4.6) / 0.6);
-    banner = ba > 0 ? { text: '승리', sub: '', color: '#d6b25e', alpha: ba, grow: Math.min(1, (vt - 2.0) / 6) * 0.05 } : null;
+    const ba = vt < 3.0 ? 0 : vt < 3.55 ? (vt - 3.0) / 0.55 : vt < 5.1 ? 1 : Math.max(0, 1 - (vt - 5.1) / 0.5);
+    banner = ba > 0 ? { text: '승리', sub: '', color: '#d6b25e', alpha: ba, grow: Math.min(1, (vt - 3.0) / 6) * 0.05 } : null;
     endCard = null;
-    if (vt > 3) fireHook();
+    if (vt > 3.6) fireHook();
 
-    if (!portal.active && vt > 3.4) {
+    if (!portal.active && vt > 4.2) {
       portal.openNow();
       sfx.portalOpen();
       nextScene = nextScene || import('../crossy/index.js');
@@ -970,7 +1117,7 @@ async function boot(opts) {
       cam.locked = false;
       showHint(coarse ? '왔던 길에 포탈이 열렸다' : '왔던 길에 포탈이 열렸다 — WASD로 이동', 4.5);
     }
-    if (mode === 'victory' && vt > 5.0) {
+    if (mode === 'victory' && vt > 5.6) {
       mode = 'aftermath';
       modeT = 0;
     }
@@ -1062,7 +1209,9 @@ async function boot(opts) {
     clearTimeout(orientTimer);
     window.removeEventListener('resize', resize);
     window.removeEventListener('orientationchange', onOrient);
+    window.removeEventListener('keydown', onPauseKey);
     window.removeEventListener('keydown', onDeathKey);
+    sfx.setPaused(false);
     host.removeEventListener('pointerdown', onDeathPointer, { capture: true });
     input.dispose();
     portal.dispose();
@@ -1246,6 +1395,15 @@ async function boot(opts) {
 
   function tick(rdt, draw) {
     if (stopped) return;
+    if (userPaused) {
+      ui.pauseBtn = { visible: false };
+      ui.pauseMenu = { visible: true, selected: pauseSel, difficulty: game.difficulty, rects: ui.pauseMenu?.rects || [] };
+      if (draw) {
+        composer.render(0);
+        hud.draw(ui, 0);
+      }
+      return;
+    }
     time.real += rdt;
     if (frameCount < FRAME_CAP) {
       frameTimes[frameHead] = rdt;
@@ -1303,8 +1461,31 @@ async function boot(opts) {
     } else if (mode === 'intro') {
       updateIntro(rdt);
     } else if (mode === 'fight') {
-      if (input.consume('lock') && boss.alive) cam.locked = !cam.locked;
-      if (cam.script && time.real > cineUntil) cam.script = null;
+      if (game._riposteCam) {
+        const rc = game._riposteCam;
+        rc.t += rdt;
+        const u = Math.min(1, rc.t / rc.dur);
+        const e = u * u * (3 - 2 * u);
+        // Smooth orbital sweep: closer at the lunge/twist, pulls out cleanly on the rising rip-slash.
+        const ang = rc.baseYaw + rc.side * (1.05 + 0.55 * e);
+        const dist = 4.5 - 0.8 * Math.sin(u * Math.PI) + 0.35 * e;
+        const h = 1.85 - 0.3 * Math.sin(u * Math.PI) + 0.2 * e;
+        const target = _b.set(
+          boss.pos.x + Math.sin(boss.yaw) * 0.95,
+          1.45 + 0.1 * Math.sin(u * Math.PI),
+          boss.pos.z + Math.cos(boss.yaw) * 0.95,
+        );
+        cam.script.pos.set(target.x + Math.sin(ang) * dist, h, target.z + Math.cos(ang) * dist);
+        cam.script.target.copy(target);
+        cam.script.k = 7.5;
+        if (u >= 1) {
+          cam.yaw = Math.atan2(cam.pos.x - target.x, cam.pos.z - target.z);
+          game._riposteCam = null;
+          cam.script = null;
+        }
+      } else if (cam.script && time.real > cineUntil) {
+        cam.script = null;
+      }
       if (game.fighting && boss.alive && player.alive) {
         const d = Math.hypot(player.pos.x - boss.pos.x, player.pos.z - boss.pos.z);
         if (d > 9.5) {
@@ -1448,7 +1629,7 @@ async function boot(opts) {
 
     // ---- camera
     const look = input.takeLook();
-    cam.update(rdt, player.pos, boss.alive ? boss.chest(_c) : null, look);
+    cam.update(rdt, player.pos, boss.alive && !boss.vanished ? boss.chest(_c) : null, look);
 
     // ---- post
     post.hurt *= Math.exp(-rdt * 2.2);
@@ -1477,12 +1658,14 @@ async function boot(opts) {
       parryCd: game.diffCfg.parryCooldown > 0 ? Math.max(0, Math.min(1, (player.parryReadyAt - player.time) / game.diffCfg.parryCooldown)) : 0,
       rollCd: Math.max(0, Math.min(1, (player.rollReadyAt - player.time) / PLAYER_CFG.rollCooldown)),
       heavyCd: Math.max(0, Math.min(1, (player.heavyReadyAt - player.time) / PLAYER_CFG.heavyCooldown)),
+      parryCount: player.parryCount || 0,
+      heavyEmpowered: !!player.heavyEmpowered,
     };
     ui.boss = {
       name: BOSS_CFG.name, visible: mode !== 'intro' && mode !== 'title', hp: boss.hp, maxHp: boss.maxHp,
       hpLag: boss.hpLag, healing: !!boss.healActive, posture: boss.posture, maxPosture: BOSS_CFG.maxPosture, staggered: boss.state === 'stagger', dmgSum: boss.dmgSum,
     };
-    if (cam.locked && boss.alive && mode === 'fight' && !cam.script) {
+    if (cam.locked && boss.alive && !boss.vanished && mode === 'fight' && !cam.script) {
       boss.lockPoint(_a).project(camera);
       ui.lock = {
         visible: _a.z < 1 && Math.abs(_a.x) < 1.1 && Math.abs(_a.y) < 1.1,
@@ -1516,6 +1699,8 @@ async function boot(opts) {
     for (const k in _held) delete _held[k];
     for (const t of input.touches.values()) if (t.kind === 'btn') _held[t.btn] = true;
     ui.touchHeld = _held;
+    ui.pauseBtn = { visible: mode === 'fight' && !userPaused, rect: ui.pauseBtn?.rect || null };
+    ui.pauseMenu = null;
     if (draw) hud.draw(ui, rdt);
     sub.update();
 
@@ -1625,6 +1810,9 @@ async function boot(opts) {
       paused = !!v;
       last = performance.now();
     },
+    get userPaused() { return userPaused; },
+    setUserPaused,
+    activatePauseOption,
     killBoss() {
       boss.takeHit(boss.hp + 1, 0);
     },
