@@ -392,7 +392,9 @@ export function mailSet(size = 256, rings = 24, repeat = [5, 5]) {
 
 // Heavy wool weave with a burnt, torn hem (alpha cut, use alphaTest).
 // v = 1 is the pinned top edge, v = 0 the free hem.
-export function clothSet(size = 512, tear = 0.22, seed = 81) {
+export function clothSet(size = 512, tear = 0.22, seed = 81, opts = {}) {
+  const bright = opts.bright ?? 1;
+  const goldTrim = !!opts.goldTrim;
   const w = size;
   const h = size;
   const alb = new Float32Array(w * h * 3);
@@ -418,11 +420,29 @@ export function clothSet(size = 512, tear = 0.22, seed = 81) {
       const burn = smoothstep(hemLine + 0.12, hemLine, vTex);
       const dd = dirt(u, vTex);
       const tone = 0.16 + dd * 0.08 + weave * 0.012 + (f - 0.5) * 0.04;
-      alb[i * 3] = tone * (1 - burn * 0.55) * 1.05;
-      alb[i * 3 + 1] = tone * (1 - burn * 0.6) * 0.82;
-      alb[i * 3 + 2] = tone * (1 - burn * 0.6) * 0.8;
+      const baseTone = tone * bright;
+      alb[i * 3] = baseTone * (1 - burn * 0.55) * 1.05;
+      alb[i * 3 + 1] = baseTone * (1 - burn * 0.6) * 0.82;
+      alb[i * 3 + 2] = baseTone * (1 - burn * 0.6) * 0.8;
       H[i] = 0.5 + weave * 0.08 + (f - 0.5) * 0.15;
       R[i] = 0.9 + (f - 0.5) * 0.1;
+      if (goldTrim && !cut) {
+        const edgeSide = u < 0.042 || u > 0.958;
+        const edgeLine = (u >= 0.042 && u < 0.05) || (u > 0.95 && u <= 0.958);
+        const hemBand = vTex >= hemLine + 0.045 && vTex <= hemLine + 0.095;
+        if (edgeSide || hemBand) {
+          const wear = (0.85 + dd * 0.3) * (1 - burn * 0.35);
+          alb[i * 3] = 0.72 * wear;
+          alb[i * 3 + 1] = 0.56 * wear;
+          alb[i * 3 + 2] = 0.24 * wear;
+          H[i] += 0.08;
+          R[i] = 0.42;
+        } else if (edgeLine) {
+          alb[i * 3] *= 0.38;
+          alb[i * 3 + 1] *= 0.35;
+          alb[i * 3 + 2] *= 0.35;
+        }
+      }
       A[i] = cut ? 0 : 1;
     }
   }

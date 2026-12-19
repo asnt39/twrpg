@@ -52,7 +52,7 @@ const FilmShader = {
     }`,
 };
 
-export function buildComposer(renderer, scene, camera, quality) {
+export function buildComposer(renderer, scene, camera, quality, opts = {}) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
     type: THREE.HalfFloatType,
@@ -61,7 +61,9 @@ export function buildComposer(renderer, scene, camera, quality) {
   const composer = new EffectComposer(renderer, rt);
   const render = new RenderPass(scene, camera);
   composer.addPass(render);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.5, 0.55, 0.95);
+  const bw = opts.halfBloom ? Math.max(1, size.x >> 1) : size.x;
+  const bh = opts.halfBloom ? Math.max(1, size.y >> 1) : size.y;
+  const bloom = new UnrealBloomPass(new THREE.Vector2(bw, bh), 0.5, 0.55, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const film = new ShaderPass(FilmShader);
