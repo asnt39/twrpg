@@ -23,6 +23,14 @@ export const LINES = [
 ];
 const CUTOFF_TEXT = '다음 업데이트를 기다려 주세요';
 const TITLE_BTN = '타이틀로 돌아가기';
+// End-screen shortcuts: each one reloads into a fresh, save-less start of that scene, so nothing
+// (camera, BGM, overlays, minigame state, HP) carries over.
+export const JUMPS = [
+  { id: 'village', label: '마을', query: 'start=village' },
+  { id: 'castle', label: '마왕성', query: 'start=castle' },
+  { id: 'boss', label: '보스전', query: 'boss3d=1' },
+  { id: 'crossy', label: '길건너기', query: 'crossy=1' },
+];
 
 let running = null;
 
@@ -108,13 +116,13 @@ function fallbackBackground(w, h) {
 
 // Back to the 2D title with a fresh run. Anything listening can take over by calling
 // preventDefault() on the event.
-function returnToTitle(detail) {
-  const ev = new CustomEvent('twrpg:return-title', { detail, cancelable: true });
+function returnToTitle(detail, query = '') {
+  const ev = new CustomEvent('twrpg:return-title', { detail: { ...detail, target: query || 'title' }, cancelable: true });
   if (!window.dispatchEvent(ev)) return;
   for (const k of SAVE_KEYS) {
     try { localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
   }
-  location.href = location.pathname;
+  location.href = location.pathname + (query ? '?' + query : '');
 }
 
 export function startVN(opts = {}) {
@@ -189,18 +197,19 @@ async function boot(opts) {
     cutT: 0,
     gameState: opts.gameState || null, act3: opts.act3 || null, crossy: opts.crossy || null,
   };
-  const layout = { btn: null };
+  const layout = { btn: null, jumps: [] };
   let leaving = false;
 
   function canLeave() {
     return state.phase === 'cut' && state.cutT > 1.7 && !leaving;
   }
-  function leave() {
+  function leave(query = '') {
     if (!canLeave()) return;
-    leaving = true;
+    leaving = query || 'title';
     tone(880, 0, 0.25, 0.05);
-    setTimeout(() => returnToTitle({ gameState: state.gameState, crossy: state.crossy }), 220);
+    setTimeout(() => returnToTitle({ gameState: state.gameState, crossy: state.crossy }, query), 220);
   }
+  const jump = (i) => JUMPS[i] && leave(JUMPS[i].query);
 
   const advance = () => {
     if (state.phase === 'cut') return;
@@ -226,29 +235,37 @@ async function boot(opts) {
 
   // Screen -> canvas coordinates (undo the CSS rotation on upright phones).
   const toCanvas = (e) => (forcedLand() ? { x: e.clientY, y: window.innerWidth - e.clientX } : { x: e.clientX, y: e.clientY });
-  const onBtn = (p) => {
-    const b = layout.btn;
-    return b && p.x >= b.x - 8 && p.x <= b.x + b.w + 8 && p.y >= b.y - 8 && p.y <= b.y + b.h + 8;
-  };
+  const inRect = (b, p, pad) => b && p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad;
+  const onBtn = (p) => inRect(layout.btn, p, 8);
+  // Index of the shortcut under p (-1 if none). Slack is half the gap so neighbours never overlap.
+  const onJump = (p) => layout.jumps.findIndex((b) => inRect(b, p, b.pad));
   const onKey = (e) => {
     if (['Space', 'Enter', 'KeyZ', 'KeyJ', 'ArrowRight'].includes(e.code)) {
       e.preventDefault();
       if (e.repeat) return;
       if (state.phase === 'cut') leave();
       else advance();
+      return;
     }
+    // 1-4: the scene shortcuts on the end screen.
+    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+    if (n >= 0 && state.phase === 'cut') jump(n);
   };
   const onDown = (e) => {
     e.preventDefault();
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
     if (state.phase === 'cut') {
-      if (onBtn(toCanvas(e))) leave();
+      const p = toCanvas(e);
+      const j = onJump(p);
+      if (j >= 0) jump(j);
+      else if (onBtn(p)) leave();
       return;
     }
     advance();
   };
   const onMove = (e) => {
-    cv.style.cursor = state.phase === 'cut' && canLeave() && onBtn(toCanvas(e)) ? 'pointer' : 'default';
+    const p = toCanvas(e);
+    cv.style.cursor = state.phase === 'cut' && canLeave() && (onBtn(p) || onJump(p) >= 0) ? 'pointer' : 'default';
   };
   window.addEventListener('keydown', onKey);
   cv.addEventListener('pointerdown', onDown);
@@ -451,18 +468,50 @@ async function boot(opts) {
         const size = Math.round(Math.min(34 * s, w / 14));
         g.font = `${size}px ${NAME_FONT}`;
         g.fillStyle = '#f1ebf3';
-        g.fillText(CUTOFF_TEXT, w / 2, h * 0.44 + (1 - ta) * 8 * s);
+        g.fillText(CUTOFF_TEXT, w / 2, h * 0.36 + (1 - ta) * 8 * s);
         g.fillStyle = 'rgba(255,122,162,0.85)';
-        g.fillRect(w / 2 - 22 * s, h * 0.44 + size * 0.95, 44 * s, 2 * s);
+        g.fillRect(w / 2 - 22 * s, h * 0.36 + size * 0.95, 44 * s, 2 * s);
         g.globalAlpha = 1;
       }
       const ba = Math.min(1, Math.max(0, (ct - 1.6) / 0.5));
       if (ba > 0) {
         g.font = `${Math.round(15 * s)}px ${FONT}`;
         const bw2 = g.measureText(TITLE_BTN).width + 44 * s;
-        const bh2 = 40 * s;
+        const bh2 = Math.max(44, 40 * s);
         const bx2 = (w - bw2) / 2;
-        const by2 = h * 0.72;
+        // Shortcut row: four big pills, at least 44 px tall and apart enough for thumbs.
+        const jh = Math.max(46, 50 * s);
+        const gap = Math.max(12, 16 * s);
+        g.font = `${Math.round(Math.max(15, 17 * s))}px ${NAME_FONT}`;
+        const jw = Math.min((w - 32 - gap * 3) / 4, Math.max(96, ...JUMPS.map((jj) => g.measureText(jj.label).width + 40 * s)));
+        const rowW = jw * 4 + gap * 3;
+        const jx0 = (w - rowW) / 2;
+        const jy = h * 0.52;
+        g.globalAlpha = ba;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = `${Math.round(Math.max(11, 12 * s))}px ${FONT}`;
+        g.fillStyle = 'rgba(233,225,236,0.55)';
+        g.fillText('바로 가기', w / 2, jy - Math.max(16, 18 * s));
+        g.font = `${Math.round(Math.max(15, 17 * s))}px ${NAME_FONT}`;
+        layout.jumps = JUMPS.map((jj, i) => {
+          const bx = jx0 + i * (jw + gap);
+          const b = { x: bx, y: jy, w: jw, h: jh, pad: gap / 2 };
+          const picked = leaving === jj.query;
+          g.globalAlpha = ba * (leaving && !picked ? 0.45 : 1);
+          g.fillStyle = picked ? 'rgba(255,122,162,0.35)' : 'rgba(255,122,162,0.14)';
+          rr(g, bx, jy, jw, jh, 14 * Math.max(0.8, s));
+          g.fill();
+          g.strokeStyle = 'rgba(255,150,185,0.75)';
+          g.lineWidth = 1.5;
+          g.stroke();
+          g.fillStyle = '#f6eef8';
+          g.fillText(jj.label, bx + jw / 2, jy + jh / 2 + 1);
+          return b;
+        });
+        g.globalAlpha = 1;
+        g.font = `${Math.round(15 * s)}px ${FONT}`;
+        const by2 = Math.max(h * 0.74, jy + jh + Math.max(22, 28 * s));
         layout.btn = { x: bx2, y: by2, w: bw2, h: bh2 };
         g.globalAlpha = ba * (leaving ? 0.6 : 1);
         g.fillStyle = 'rgba(255,255,255,0.06)';

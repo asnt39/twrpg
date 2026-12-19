@@ -40,6 +40,16 @@ const snapCtx = snapshotCanvas.getContext('2d', { alpha: false });
 snapCtx.imageSmoothingEnabled = false;
 
 const game = new Game();
+// ?start=village | castle (from the end-screen shortcuts): fresh run straight into that area.
+{
+  const q = new URLSearchParams(location.search);
+  const where = q.get('start');
+  if (where && game.warpStart(where)) {
+    q.delete('start');
+    const rest = q.toString();
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  }
+}
 const input = new InputManager(displayCanvas);
 input.onFirstGesture = () => audio.unlock();
 input.onTouchDetected = () => resizeCanvas();

@@ -559,6 +559,20 @@ async function boot(opts) {
     game.fighting = false;
   }
 
+  // Entering the arena: start from black and fade in (~0.5 s). The intro cutscene has no
+  // control anyway; the straight-to-fight path holds the hero still until the fade is done.
+  function entryFade(lockControls) {
+    post.fade = 1;
+    film.uniforms.uFade.value = 1;
+    if (!lockControls) return;
+    mode = 'fadein';
+    modeT = 0;
+    game.entryLock = true;
+    player.state = 'cine';
+    boss.idleFor = Math.max(boss.idleFor || 0, 1.2);
+    input.clearEdges();
+  }
+
   function beginFight() {
     mode = 'fight';
     modeT = 0;
@@ -1168,8 +1182,17 @@ async function boot(opts) {
     } else if (mode === 'warp') {
       updateWarp(rdt);
     } else if (mode === 'fadein') {
-      post.fade = Math.max(0, 1 - modeT / 0.6);
-      if (modeT >= 0.6) mode = 'fight';
+      post.fade = Math.max(0, 1 - modeT / (game.entryLock ? 0.5 : 0.6));
+      if (game.entryLock) input.clearEdges();
+      if (modeT >= (game.entryLock ? 0.5 : 0.6)) {
+        mode = 'fight';
+        if (game.entryLock) {
+          // Controls come on only once the screen is fully up.
+          game.entryLock = false;
+          player.state = 'free';
+          input.clearEdges();
+        }
+      }
     }
 
     if (mode === 'victory' && modeT < 0.1) {
@@ -1328,6 +1351,7 @@ async function boot(opts) {
     placeActors();
     cam.snapBehind(player.pos, boss.chest(_a));
     beginFight();
+    entryFade(true);
   } else {
     // Enter straight into the short intro cutscene (both ?boss3d=1 and Act 2 -> 3).
     sfx.unlock();
@@ -1337,6 +1361,7 @@ async function boot(opts) {
     game._introCue1 = false;
     game._introCue2 = false;
     input.clearEdges();
+    entryFade(false);
   }
   if (startPaused) paused = true;
   last = performance.now();
@@ -1356,12 +1381,14 @@ async function boot(opts) {
       placeActors();
       cam.snapBehind(player.pos, boss.chest(_a));
       beginFight();
+      entryFade(true);
     } else {
       mode = 'intro';
       modeT = 0;
       game._introCue1 = false;
       game._introCue2 = false;
       input.clearEdges();
+      entryFade(false);
     }
     paused = false;
     last = performance.now();

@@ -2486,6 +2486,29 @@ export class Game {
     s.fadeLevel = 1;
   }
 
+  // Shortcut start from the build's end screen (src/vn/ cut-off): a fresh run, no save, dropped
+  // straight into the village or the castle. The castle start carries the whole Act 1 haul in the
+  // bag (nothing equipped) so the Act 2 rooms can still be solved.
+  warpStart(where) {
+    this.clearSave();
+    this.reset();
+    const s = this.state;
+    if (where === 'castle') {
+      s.inventory = ['iron_sword', 'village_pig', 'iron_pot', 'dentures', 'beehive', 'normal_hat', 'normal_shoes', 'haybale'];
+      s.groundItems = s.groundItems.filter((g) => g.itemId !== 'normal_hat');
+      this.arriveInCastle();
+      this.showToast('마왕성에서 시작! 가방(I / B)에서 장비를 골라 입자.', PALETTE.GOLD, 3.0);
+      return true;
+    }
+    if (where === 'village') {
+      s.scene = 'playing';
+      this.updateCamera(1);
+      this.showToast('마을에서 새로 시작! 촌장에게 말을 걸어보자.', PALETTE.GOLD, 2.8);
+      return true;
+    }
+    return false;
+  }
+
   // Preloads src/boss3d/ hidden behind the 2D canvas so the slash cuts straight
   // into the live 3D arena with zero loading screen.
   preloadAct3() {

@@ -64,6 +64,27 @@ const ATTACKS = {
     track: [[0, 0.62, 3.0]],
     plantAt: 0.75,
   },
+  // 일섬: crouch, vanish, reappear at your flank with a red glint, then one wide cleave. Parryable.
+  blink: {
+    clip: 'BlinkSlash', dur: 2.35, range: [3.5, 14], weight: 1.6,
+    track: [[0, 0.42, 4.0], [0.7, 0.93, 9.0]],
+    blink: 0.62,
+    glint: 0.76,
+    trail: [[0.9, 1.16]],
+    swings: [0.92],
+    hits: [{ t: [0.96, 1.12], type: 'arc', range: 4.6, arc: 150, dmg: 28, parry: true, posture: 20 }],
+  },
+  // 바닥 화염 (phase 2 only): the blade scrapes the floor, then rips up a fan of fire.
+  // The cut itself can be parried; the fire fan cannot (roll through it or stay out of the cone).
+  flame: {
+    clip: 'DragSweep', dur: 2.95, range: [0, 9], weight: 1.8, minPhase: 2,
+    track: [[0, 0.55, 3.2], [0.55, 0.9, 1.4]],
+    scrape: [0.55, 1.12],
+    trail: [[1.04, 1.38]],
+    swings: [1.08],
+    hits: [{ t: [1.1, 1.22], type: 'arc', range: 4.2, arc: 110, dmg: 22, parry: true, posture: 16 }],
+    fan: { at: 1.16, arc: 80, r1: 9, speed: 15, dmg: 24 },
+  },
 };
 
 const _v = new THREE.Vector3();
@@ -164,6 +185,7 @@ export class Boss {
     const opts = [];
     for (const [name, a] of Object.entries(ATTACKS)) {
       if (d < a.range[0] || d > a.range[1]) continue;
+      if (a.minPhase && this.phase < a.minPhase) continue;
       let w = a.weight;
       const recent = this.history.slice(-3);
       if (recent[recent.length - 1] === name) w *= 0.15;
@@ -198,6 +220,8 @@ export class Boss {
     this.ringDone = false;
     this.planted = false;
     this.glinted = false;
+    this.blinked = false;
+    this.fanDone = false;
     if (a.hold) {
       const [h0, h1, e0, e1] = a.hold;
       // Phase 2 tightens the gap but widens the spread: sometimes there is no wait at all.
@@ -486,6 +510,50 @@ export class Boss {
       }
     }
 
+    // 일섬: vanish in a burst of dark dust and reappear at the player's flank, facing them.
+    if (a.blink && !this.blinked && ct >= a.blink) {
+      this.blinked = true;
+      g.fx.dustBurst(this.pos, 22, 2.0, 0.9, [0.16, 0.05, 0.22], 1.1);
+      const away = Math.atan2(this.pos.x - p.pos.x, this.pos.z - p.pos.z);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      let best = null;
+      for (const turn of [1.75 * side, -1.75 * side, 1.2 * side, -1.2 * side, 0]) {
+        const ang = away + turn;
+        const x = p.pos.x + Math.sin(ang) * 3.1;
+        const z = p.pos.z + Math.cos(ang) * 3.1;
+        if (Math.hypot(x, z) > WALK_R - 1.6) continue;
+        if (g.env.pillars.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + this.radius + 0.2)) continue;
+        best = { x, z };
+        break;
+      }
+      if (best) {
+        this.pos.x = best.x;
+        this.pos.z = best.z;
+      }
+      this.yaw = Math.atan2(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
+      g.fx.dustBurst(this.pos, 18, 1.6, 0.8, [0.16, 0.05, 0.22], 1.0);
+      sfx.step(true);
+      g.cam.addTrauma(0.15);
+    }
+    // 바닥 화염: blade scraping the stones throws sparks and fire.
+    if (a.scrape && ct >= a.scrape[0] && ct <= a.scrape[1]) {
+      const tip = this.actor.sockets.tip.getWorldPosition(new THREE.Vector3());
+      tip.y = 0.05;
+      if (Math.random() < dt * 30) {
+        g.fx.sparks.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.3, 1.0);
+        g.fx.dustBurst(tip, 2, 0.8, 0.45, [0.18, 0.06, 0.04], 0.5);
+      }
+    }
+    if (a.fan && !this.fanDone && ct >= a.fan.at) {
+      this.fanDone = true;
+      const tip = this.actor.sockets.tip.getWorldPosition(new THREE.Vector3());
+      g.fx.flashLight(tip, 0xff4010, 26, 0.45);
+      g.env.flare = Math.max(g.env.flare || 0, 1.1);
+      g.cam.addTrauma(0.35);
+      sfx.wave();
+      this.projectiles.push({ type: 'fan', center: this.pos.clone(), yaw: this.yaw, R: 1.2, ...a.fan, hit: false, life: (a.fan.r1 - 1.2) / a.fan.speed + 0.05 });
+    }
+
     // Swing whooshes.
     if (a.swings) {
       a.swings.forEach((s, i) => {
@@ -697,6 +765,27 @@ export class Boss {
         }
         if (Math.hypot(pr.pos.x, pr.pos.z) > 40) pr.life = 0;
         if (pr.life <= 0) pr.vis.g.visible = false;
+      } else if (pr.type === 'fan') {
+        // A wall of fire rolling outward inside a cone in front of him.
+        pr.R = Math.min(pr.r1, pr.R + pr.speed * dt);
+        const half = (pr.arc / 2) * (Math.PI / 180);
+        const n = g.quality === 'high' ? 7 : 4;
+        for (let k = 0; k < n; k++) {
+          const ang = pr.yaw + (Math.random() * 2 - 1) * half;
+          const x = pr.center.x + Math.sin(ang) * pr.R;
+          const z = pr.center.z + Math.cos(ang) * pr.R;
+          g.fx.glow.emit({ x, y: 0.12, z, vx: Math.sin(ang) * 2.4, vy: 2.2 + Math.random() * 2.5, vz: Math.cos(ang) * 2.4, life: 0.5 + Math.random() * 0.3, s0: 0.5, s1: 0.08, r: 2.8, g: 0.35, b: 0.1, drag: 2.0 });
+        }
+        if (!pr.hit && p.alive) {
+          const dx = p.pos.x - pr.center.x;
+          const dz = p.pos.z - pr.center.z;
+          const d = Math.hypot(dx, dz);
+          const ang = Math.abs(angDiff(pr.yaw, Math.atan2(dx, dz)));
+          if (Math.abs(d - pr.R) < 0.75 && ang <= half + Math.atan2(0.38, Math.max(0.4, d))) {
+            pr.hit = true;
+            g.resolveBossHit({ dmg: pr.dmg, parry: false, knock: true, from: pr.center.clone(), source: 'fire' });
+          }
+        }
       } else if (pr.type === 'ring') {
         const R = pr.ring.radius || 0;
         if (!pr.hit && p.alive && pr.ring.active) {
