@@ -481,11 +481,11 @@ function buildCuirassAndBelt(j, mat) {
   // while leaving the white tee sleeves and lower white torso band cleanly visible!
   const cuirassRings = [
     { y: 0.022, rx: 0.192, rz: 0.139, oz: 0.000 },
-    { y: 0.082, rx: 0.200, rz: 0.144, oz: 0.002 },
-    { y: 0.148, rx: 0.210, rz: 0.148, oz: 0.004 },
-    { y: 0.205, rx: 0.216, rz: 0.144, oz: 0.003 },
-    { y: 0.246, rx: 0.194, rz: 0.134, oz: 0.000 },
-    { y: 0.268, rx: 0.156, rz: 0.122, oz: -0.002 },
+    { y: 0.082, rx: 0.200, rz: 0.145, oz: 0.002 },
+    { y: 0.148, rx: 0.210, rz: 0.150, oz: 0.004 },
+    { y: 0.205, rx: 0.216, rz: 0.148, oz: 0.004 },
+    { y: 0.246, rx: 0.196, rz: 0.142, oz: 0.003 },
+    { y: 0.268, rx: 0.158, rz: 0.132, oz: 0.002 },
   ];
   j.chest.add(loft(cuirassRings, A, {
     segs: 36,
@@ -499,7 +499,7 @@ function buildCuirassAndBelt(j, mat) {
         const keel = Math.exp(-Math.pow(absTh / 0.24, 2));
         dz += keel * 0.015 * Math.sin(v * Math.PI);
         if (v < 0.25) dy -= Math.pow(front, 2.1) * ((0.25 - v) / 0.25) * 0.028;
-        if (v > 0.72) dy -= Math.pow(front, 2.0) * ((v - 0.72) / 0.28) * 0.026;
+        if (v > 0.72) dy -= Math.pow(front, 2.0) * ((v - 0.72) / 0.28) * 0.024;
       }
       if (back > 0.15) {
         const spineDip = Math.exp(-Math.pow((Math.PI - absTh) / 0.18, 2));
@@ -522,15 +522,15 @@ function buildCuirassAndBelt(j, mat) {
     shape: (th) => ({ dy: -Math.pow(Math.max(0, Math.cos(th)), 2.1) * 0.028 }),
   }));
   j.chest.add(loft([
-    { y: 0.260, rx: 0.160, rz: 0.125, oz: -0.002 },
-    { y: 0.271, rx: 0.157, rz: 0.123, oz: -0.002 },
+    { y: 0.260, rx: 0.162, rz: 0.136, oz: 0.003 },
+    { y: 0.271, rx: 0.159, rz: 0.134, oz: 0.003 },
   ], G, {
     segs: 36,
     shape: (th) => {
       const absTh = Math.abs(th);
       const front = Math.max(0, Math.cos(th));
       const side = Math.exp(-Math.pow((absTh - Math.PI * 0.5) / 0.34, 2));
-      return { dy: -Math.pow(front, 2.0) * 0.026 - side * 0.068 };
+      return { dy: -Math.pow(front, 2.0) * 0.024 - side * 0.068 };
     },
   }));
 
@@ -608,61 +608,70 @@ function buildCuirassAndBelt(j, mat) {
   // while flaring smoothly outward around the thighs (+25..35mm clearance even in Idle stride!)
   // and letting the lower blue shorts hems + bare thighs read cleanly beneath!
 
-  // 1) Upper 360° steel fauld lame wrapping completely around waist-to-pelvis (y = +0.026..-0.052)
+  // 1) Upper 360° steel fauld lame wrapping completely around waist-to-pelvis (y = +0.024..-0.056)
+  // Scoops smoothly up slightly over the front thigh flex zones (|th| ~ 0.55) so raising either leg NEVER clips!
   j.hips.add(loft([
-    { y: -0.052, rx: 0.200, rz: 0.144, oz: -0.004 },
-    { y: 0.024, rx: 0.188, rz: 0.136, oz: 0.000 },
+    { y: -0.056, rx: 0.204, rz: 0.152, oz: -0.002 },
+    { y: 0.024, rx: 0.189, rz: 0.138, oz: 0.000 },
   ], A, {
     segs: 36,
     shape: (th, v) => {
+      const absTh = Math.abs(th);
       const front = Math.max(0, Math.cos(th));
       const back = Math.max(0, -Math.cos(th));
       const bot = 1 - v;
+      const thighFlex = Math.exp(-Math.pow((absTh - 0.58) / 0.32, 2));
       return {
-        dy: -bot * (Math.pow(front, 2.0) * 0.020 + Math.pow(back, 1.6) * 0.016),
-        dz: -bot * back * 0.008 + bot * front * 0.005,
+        dy: -bot * (Math.pow(front, 4.0) * 0.026 + Math.pow(back, 1.5) * 0.018) + bot * thighFlex * 0.016,
+        dz: -bot * back * 0.008 + bot * front * 0.010,
       };
     },
   }));
 
-  // 2) Second overlapping 360° flared steel fauld lame (y = -0.044..-0.122)
+  // 2) Second overlapping 360° flared steel fauld lame: full depth at back & sides (-0.122) + center front apron (-0.156),
+  // gracefully arched higher over front left/right thigh hinge zones so articulated thigh tassets swing seamlessly beneath!
   j.hips.add(loft([
-    { y: -0.122, rx: 0.214, rz: 0.156, oz: -0.008 },
-    { y: -0.044, rx: 0.197, rz: 0.143, oz: -0.004 },
+    { y: -0.122, rx: 0.218, rz: 0.164, oz: -0.006 },
+    { y: -0.048, rx: 0.201, rz: 0.149, oz: -0.002 },
   ], A, {
     segs: 36,
     shape: (th, v) => {
+      const absTh = Math.abs(th);
       const front = Math.max(0, Math.cos(th));
       const back = Math.max(0, -Math.cos(th));
       const bot = 1 - v;
+      const centerDip = Math.exp(-Math.pow(absTh / 0.22, 2)) * front;
+      const thighArch = Math.exp(-Math.pow((absTh - 0.58) / 0.34, 2));
       return {
-        dy: -bot * (Math.pow(front, 2.2) * 0.026 + Math.pow(back, 1.5) * 0.024),
-        dz: -bot * back * 0.014 + bot * front * 0.008,
+        dy: -bot * (centerDip * 0.036 + Math.pow(back, 1.5) * 0.024) + bot * thighArch * 0.052,
+        dz: -bot * back * 0.014 + bot * front * 0.014,
       };
     },
   }));
   // Bronze trim border along second fauld lame
   j.hips.add(loft([
-    { y: -0.126, rx: 0.216, rz: 0.158, oz: -0.008 },
-    { y: -0.115, rx: 0.214, rz: 0.156, oz: -0.008 },
+    { y: -0.126, rx: 0.220, rz: 0.166, oz: -0.006 },
+    { y: -0.115, rx: 0.218, rz: 0.164, oz: -0.006 },
   ], G, {
     segs: 36,
     shape: (th) => {
+      const absTh = Math.abs(th);
       const front = Math.max(0, Math.cos(th));
       const back = Math.max(0, -Math.cos(th));
+      const centerDip = Math.exp(-Math.pow(absTh / 0.22, 2)) * front;
+      const thighArch = Math.exp(-Math.pow((absTh - 0.58) / 0.34, 2));
       return {
-        dy: -(Math.pow(front, 2.2) * 0.026 + Math.pow(back, 1.5) * 0.024),
-        dz: -back * 0.014 + front * 0.008,
+        dy: -(centerDip * 0.036 + Math.pow(back, 1.5) * 0.024) + thighArch * 0.052,
+        dz: -back * 0.014 + front * 0.014,
       };
     },
   }));
 
-  // 3) FULL REAR CULET (Layered buttock armor skirt covering entire back & rear-sides down to y = -0.242!)
-  // Completely hides the buttocks and upper rear of the shorts with generous flare for striding legs!
-  const culetSpan = Math.PI * 1.14; // covers full rear (-Z) + wraps smoothly into both rear hips!
+  // 3) FULL REAR CULET (Layered buttock armor skirt covering entire back & rear-sides down to y = -0.246!)
+  const culetSpan = Math.PI * 1.14;
   j.hips.add(loft([
-    { y: -0.186, rx: 0.222, rz: 0.172, oz: -0.010 },
-    { y: -0.112, rx: 0.210, rz: 0.154, oz: -0.008 },
+    { y: -0.186, rx: 0.224, rz: 0.174, oz: -0.010 },
+    { y: -0.112, rx: 0.212, rz: 0.156, oz: -0.008 },
   ], A, {
     segs: 24, phiStart: Math.PI - culetSpan * 0.5, phiLength: culetSpan,
     shape: (th, v) => {
@@ -672,8 +681,8 @@ function buildCuirassAndBelt(j, mat) {
     },
   }));
   j.hips.add(loft([
-    { y: -0.242, rx: 0.228, rz: 0.184, oz: -0.012 },
-    { y: -0.176, rx: 0.218, rz: 0.168, oz: -0.010 },
+    { y: -0.242, rx: 0.230, rz: 0.186, oz: -0.012 },
+    { y: -0.176, rx: 0.220, rz: 0.170, oz: -0.010 },
   ], A, {
     segs: 24, phiStart: Math.PI - culetSpan * 0.46, phiLength: culetSpan * 0.92,
     shape: (th, v) => {
@@ -682,10 +691,9 @@ function buildCuirassAndBelt(j, mat) {
       return { dy: -bot * Math.pow(back, 1.8) * 0.022, dz: -bot * back * 0.012 };
     },
   }));
-  // Antique-bronze scalloped lower border trim along the rear culet!
   j.hips.add(loft([
-    { y: -0.246, rx: 0.230, rz: 0.186, oz: -0.012 },
-    { y: -0.235, rx: 0.228, rz: 0.184, oz: -0.012 },
+    { y: -0.246, rx: 0.232, rz: 0.188, oz: -0.012 },
+    { y: -0.235, rx: 0.230, rz: 0.186, oz: -0.012 },
   ], G, {
     segs: 24, phiStart: Math.PI - culetSpan * 0.46, phiLength: culetSpan * 0.92,
     shape: (th) => {
@@ -694,58 +702,53 @@ function buildCuirassAndBelt(j, mat) {
     },
   }));
 
-  // 4) LARGER FLARED LATERAL & FRONT-CORNER TASSETS (hanging from fauld down to y = -0.240)
-  // Frames a clean narrow front stride-V over the lower shorts legs so legs move cleanly & look bold!
+  // 4) BROAD OUTER-HIP LATERAL TASSETS + CENTER FRONT APRON SHIELD ON j.hips
+  // (Front thigh tassets are mounted directly on j.thighL/j.thighR in buildLegArmor so they move with each leg!)
+  const centerFlap = forgedPlate(A, {
+    nu: 6, nv: 6, R: 0.19, thick: 0.0095, flare: 0.10,
+    widthFn: (v) => 0.036 + (v + 1) * 0.009,
+    yTopFn: () => 0.008,
+    yBotFn: (u) => -0.118 + Math.abs(u) * 0.018,
+    reliefFn: (u) => (1 - Math.abs(u)) * 0.008,
+  });
+  centerFlap.position.set(0, -0.078, 0.168);
+  j.hips.add(centerFlap);
+
+  const centerFlapTrim = forgedPlate(G, {
+    nu: 6, nv: 2, R: 0.19, thick: 0.011, flare: 0.10,
+    widthFn: () => 0.038,
+    yTopFn: (u) => -0.106 + Math.abs(u) * 0.018,
+    yBotFn: (u) => -0.121 + Math.abs(u) * 0.018,
+    reliefFn: (u) => (1 - Math.abs(u)) * 0.008,
+  });
+  centerFlapTrim.position.set(0, -0.078, 0.168);
+  j.hips.add(centerFlapTrim);
+
   for (const sx of [-1, 1]) {
-    // Broad outer-hip tasset (2-step silhouette with bronze lower V-border)
     const sideTasset = forgedPlate(A, {
       nu: 10, nv: 8, R: 0.19, thick: 0.010, flare: 0.18,
-      widthFn: (v) => 0.072 + (v + 1) * 0.010,
+      widthFn: (v) => 0.070 + (v + 1) * 0.010,
       yTopFn: () => 0.010,
       yBotFn: (u) => -0.155 + Math.abs(u) * 0.028,
       reliefFn: (u) => (1 - Math.abs(u)) * 0.008,
     });
-    sideTasset.position.set(sx * 0.210, -0.088, 0.004);
+    sideTasset.position.set(sx * 0.214, -0.088, -0.012);
     sideTasset.rotation.set(0, sx * Math.PI * 0.5, sx * -0.12);
     j.hips.add(sideTasset);
 
     const sideTrim = forgedPlate(G, {
       nu: 10, nv: 2, R: 0.19, thick: 0.0115, flare: 0.18,
-      widthFn: () => 0.073,
+      widthFn: () => 0.071,
       yTopFn: (u) => -0.142 + Math.abs(u) * 0.028,
       yBotFn: (u) => -0.158 + Math.abs(u) * 0.028,
       reliefFn: (u) => (1 - Math.abs(u)) * 0.008,
     });
-    sideTrim.position.set(sx * 0.210, -0.088, 0.004);
+    sideTrim.position.set(sx * 0.214, -0.088, -0.012);
     sideTrim.rotation.set(0, sx * Math.PI * 0.5, sx * -0.12);
     j.hips.add(sideTrim);
 
-    // Front-thigh protective tasset plate angled cleanly over upper quad (leaves front blue shorts hem peeking beneath!)
-    const frontTasset = forgedPlate(A, {
-      nu: 8, nv: 6, R: 0.19, thick: 0.0095, flare: 0.22,
-      widthFn: (v) => 0.056 + (v + 1) * 0.008,
-      yTopFn: () => 0.008,
-      yBotFn: (u) => -0.124 + Math.abs(u) * 0.022,
-      reliefFn: (u) => (1 - Math.abs(u)) * 0.007,
-    });
-    frontTasset.position.set(sx * 0.118, -0.095, 0.136);
-    frontTasset.rotation.set(-0.14, sx * 0.44, sx * -0.05);
-    j.hips.add(frontTasset);
-
-    const frontTrim = forgedPlate(G, {
-      nu: 8, nv: 2, R: 0.19, thick: 0.011, flare: 0.22,
-      widthFn: () => 0.057,
-      yTopFn: (u) => -0.112 + Math.abs(u) * 0.022,
-      yBotFn: (u) => -0.127 + Math.abs(u) * 0.022,
-      reliefFn: (u) => (1 - Math.abs(u)) * 0.007,
-    });
-    frontTrim.position.set(sx * 0.118, -0.095, 0.136);
-    frontTrim.rotation.set(-0.14, sx * 0.44, sx * -0.05);
-    j.hips.add(frontTrim);
-
-    // Bronze tasset hinge rivets
-    rivet(j.hips, G, sx * 0.218, -0.096, 0.040, 0.006);
-    rivet(j.hips, G, sx * 0.218, -0.096, -0.032, 0.006);
+    rivet(j.hips, G, sx * 0.222, -0.096, 0.024, 0.006);
+    rivet(j.hips, G, sx * 0.222, -0.096, -0.046, 0.006);
   }
 }
 
@@ -858,7 +861,48 @@ function buildLegArmor(j, mat, side, S) {
   const A = mat.heroPlate;
   const G = mat.heroTrim;
   const L = mat.heroLeather;
+  const th = j['thigh' + side];
   const sh = j['shin' + side];
+
+  // ---- Articulated 2-lame Front/Outer Thigh Tassets mounted directly on j.thigh*!
+  // Moves WITH the leg in Idle, Run, Roll, and every Attack so blue shorts can NEVER clip through!
+  // Clears sLegRings (rx=0.082..0.086, rz=0.086..0.092) by +15..19mm while leaving bare lower thighs visible!
+  const tSpan = Math.PI * 0.96;
+  const tCenter = sx * 0.24; // covers front (+Z) and sweeps cleanly around the outer thigh (+X/-X)
+  th.add(loft([
+    { y: -0.128, rx: 0.102, rz: 0.108, ox: -sx * 0.004 },
+    { y: -0.040, rx: 0.100, rz: 0.106, ox: -sx * 0.010 },
+  ], A, {
+    segs: 16, phiStart: tCenter - tSpan * 0.5, phiLength: tSpan,
+    shape: (ang, v) => {
+      const front = Math.max(0, Math.cos(ang - tCenter));
+      return { dy: -(1 - v) * front * 0.014, dz: (1 - v) * front * 0.005 };
+    },
+  }));
+  th.add(loft([
+    { y: -0.212, rx: 0.101, rz: 0.106, ox: -sx * 0.001 },
+    { y: -0.118, rx: 0.101, rz: 0.107, ox: -sx * 0.004 },
+  ], A, {
+    segs: 16, phiStart: tCenter - tSpan * 0.45, phiLength: tSpan * 0.90,
+    shape: (ang, v) => {
+      const front = Math.max(0, Math.cos(ang - tCenter));
+      return { dy: -(1 - v) * front * 0.020, dz: (1 - v) * front * 0.006 };
+    },
+  }));
+  // Antique-bronze lower V-border trim along the articulated thigh tasset!
+  th.add(loft([
+    { y: -0.216, rx: 0.1025, rz: 0.1075, ox: -sx * 0.001 },
+    { y: -0.204, rx: 0.102, rz: 0.107, ox: -sx * 0.001 },
+  ], G, {
+    segs: 16, phiStart: tCenter - tSpan * 0.45, phiLength: tSpan * 0.90,
+    shape: (ang) => {
+      const front = Math.max(0, Math.cos(ang - tCenter));
+      return { dy: -front * 0.020, dz: front * 0.006 };
+    },
+  }));
+  // Bronze articulation rivets on upper thigh tasset lame
+  rivet(th, G, sx * 0.068, -0.075, 0.082, 0.0055);
+  rivet(th, G, -sx * 0.022, -0.075, 0.104, 0.0055);
 
   // ---- Articulated winged medieval knee poleyn overlapping the greave top cleanly!
   const poleyn = forgedPlate(A, {
