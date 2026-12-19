@@ -90,6 +90,11 @@ export class Boss {
     this.yaw = Math.PI;
     this.hp = BOSS_CFG.maxHp;
     this.hpLag = this.hp;
+    this.healActive = false;
+    this.healT = 0;
+    this.healDur = 2.4;
+    this.healFrom = 0;
+    this.healPrevE = 0;
     this.posture = 0;
     this.postureCool = 0;
     this.phase = 1;
@@ -246,7 +251,24 @@ export class Boss {
       const hpR = this.hp / BOSS_CFG.maxHp;
       this.posture = Math.max(0, this.posture - dt * (4 + 9 * hpR));
     }
-    this.hpLag = this.hpLag > this.hp ? Math.max(this.hp, this.hpLag - dt * BOSS_CFG.maxHp * 0.25 * (this.time - this.lastDmgAt > 0.7 ? 1 : 0)) : this.hp;
+    if (this.healActive) {
+      this.healT = Math.min(this.healDur, this.healT + dt);
+      const u = this.healT / this.healDur;
+      // Red HP fills smoothly behind a faster-rising golden preview bar.
+      const e = 1 - Math.pow(1 - u, 2.2);
+      const delta = (BOSS_CFG.maxHp - this.healFrom) * (e - this.healPrevE);
+      this.healPrevE = e;
+      this.hp = Math.min(BOSS_CFG.maxHp, this.hp + delta);
+      const lagU = Math.min(1, u * 1.2);
+      const lagE = 1 - Math.pow(1 - lagU, 2.0);
+      this.hpLag = Math.max(this.hp, Math.min(BOSS_CFG.maxHp, this.healFrom + (BOSS_CFG.maxHp - this.healFrom) * lagE));
+      if (this.healT >= this.healDur) {
+        this.healActive = false;
+        this.hpLag = this.hp;
+      }
+    } else {
+      this.hpLag = this.hpLag > this.hp ? Math.max(this.hp, this.hpLag - dt * BOSS_CFG.maxHp * 0.25 * (this.time - this.lastDmgAt > 0.7 ? 1 : 0)) : this.hp;
+    }
     if (this.time - this.lastDmgAt > 2.6) this.dmgSum = 0;
 
     switch (this.state) {
@@ -701,8 +723,12 @@ export class Boss {
   _startRoar() {
     this.pendingPhase = false;
     this.phase = 2;
-    this.hp = BOSS_CFG.maxHp;
-    this.hpLag = BOSS_CFG.maxHp;
+    this.healActive = true;
+    this.healT = 0;
+    this.healDur = 2.4;
+    this.healFrom = this.hp;
+    this.healPrevE = 0;
+    this.hpLag = this.hp;
     this.state = 'roar';
     this.t = 0;
     this.roared = false;

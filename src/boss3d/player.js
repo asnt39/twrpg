@@ -637,7 +637,10 @@ export class Player {
     const src = hit.from;
     const toSrc = Math.atan2(src.x - this.pos.x, src.z - this.pos.z);
     const facing = Math.cos(angDiff(this.yaw, toSrc)) > -0.1;
-    if (hit.parry && facing && this.state === 'parry' && this.t <= this.parryWin) {
+    // While in a parry/guard stance facing a parryable strike, always trigger a clean
+    // parry and start the cooldown instead of leaving the stance up for reduced damage.
+    const inParryStance = this.state === 'parry' || this.state === 'guard';
+    if (hit.parry && facing && inParryStance) {
       this.parryReadyAt = this.time + PLAYER_CFG.parryCooldown;
       if (this.buffer && this.buffer.a === 'parry') this.buffer = null;
       this._set('deflect', 'Deflect', { fade: 0.03 });
@@ -645,7 +648,7 @@ export class Player {
       this._faceBoss(Math.PI);
       return 'parried';
     }
-    const guarding = this.state === 'guard' || (this.state === 'parry' && this.t > this.parryWin) || this.state === 'deflect' || this.state === 'blockstun';
+    const guarding = this.state === 'deflect' || this.state === 'blockstun';
     if (hit.parry && facing && guarding) {
       const cost = hit.dmg * 1.7;
       if (this.st >= cost * 0.5) {
