@@ -113,6 +113,11 @@ function handleInventoryPointers() {
   for (const ev of events) game.handleInventoryPointer(ev, layout);
 }
 
+// TEMPORARY: C in the throne room starts the road-crossing scene.
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyC' && !e.repeat && game.inThroneRoom()) game.launchCrossyShortcut();
+});
+
 function handleViewportTaps() {
   const taps = input.consumeViewportTaps();
   if (taps.length === 0) return;
@@ -161,6 +166,13 @@ function handleViewportTaps() {
 
     // Inventory presses are handled as pointer events (drag & drop), see handleInventoryPointers.
     if (s.inventoryOpen) continue;
+
+    // TEMPORARY: throne-room shortcut into the road-crossing scene.
+    const tc = UI_LAYOUT.throneCrossyBtn;
+    if (game.inThroneRoom() && rectOverlaps(tap.x, tap.y, 1, 1, tc.x - 4, tc.y - 2, tc.w + 8, tc.h + 4)) {
+      game.launchCrossyShortcut();
+      continue;
+    }
 
     // Top-right HUD Bag button tap/click
     const bag = UI_LAYOUT.hudBagBtn;

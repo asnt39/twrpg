@@ -35,16 +35,24 @@ export const ROWS = [
   { r: 15, type: 'road', dir: -1, speed: 6, gap: [9.4, 15.0] },
   { r: 16, type: 'air', dir: 1, speed: 18, every: [3.8, 5.2] },
   { r: 17, type: 'road', dir: 1, speed: 4.2, gap: [7.2, 12.0] },
-  { r: 18, type: 'shoulder', checkpoint: true },
-  { r: 19, type: 'shoulder' },
-  { r: 20, type: 'shoulder' },
-  { r: 21, type: 'shoulder' },
-  { r: 22, type: 'grass' },
-  { r: 23, type: 'grass' },
+  { r: 18, type: 'grass', checkpoint: true },
+  { r: 19, type: 'road', dir: -1, speed: 5.0, gap: [8.4, 14.0] },
+  { r: 20, type: 'air', dir: 1, speed: 16, every: [3.8, 5.4] },
+  { r: 21, type: 'road', dir: 1, speed: 4.6, gap: [7.6, 13.0] },
+  { r: 22, type: 'road', dir: -1, speed: 5.8, gap: [9.0, 15.0] },
+  { r: 23, type: 'grass', checkpoint: true },
+  { r: 24, type: 'air', dir: -1, speed: 18, every: [3.6, 5.0] },
+  { r: 25, type: 'road', dir: 1, speed: 5.2, gap: [8.0, 13.6] },
+  { r: 26, type: 'shoulder', checkpoint: true },
+  { r: 27, type: 'shoulder' },
+  { r: 28, type: 'shoulder' },
+  { r: 29, type: 'shoulder' },
+  { r: 30, type: 'grass' },
+  { r: 31, type: 'grass' },
 ];
 export const FIRST_ROW = ROWS[0].r;
 export const LAST_ROW = ROWS[ROWS.length - 1].r;
-export const SHOULDER_ROW = 18;
+export const SHOULDER_ROW = ROWS.find((x) => x.type === 'shoulder').r;
 export const rowAt = (r) => ROWS.find((x) => x.r === r) || null;
 export const isLane = (row) => row && (row.type === 'road' || row.type === 'air');
 
@@ -144,7 +152,7 @@ export function buildWorld(scene, tex) {
   }
   // Guardrail behind the shoulder, rumble dots along it.
   const rail = new Vox(1 / U, 9);
-  rail.at(0, SHOULDER_Y, -21.5);
+  rail.at(0, SHOULDER_Y, -(SHOULDER_ROW + 3.5));
   railVox(rail, -VIEW_COLS * U, VIEW_COLS * U, 0);
   // Back rail behind the start area.
   rail.at(0, GRASS_Y, 5.5);
@@ -192,7 +200,7 @@ function decorateGrass(v, row, r) {
   // Keep the start tile, the checkpoint lane centre and the hero's straight line mostly open;
   // put trees in the playable area only where a detour exists.
   const playableTrees = {
-    '-3': [-4, 3], '-2': [5], '1': [-5, 4], '4': [-3, 5], '8': [-5, 2], '13': [4, -2], '22': [], '23': [],
+    '-3': [-4, 3], '-2': [5], '1': [-5, 4], '4': [-3, 5], '8': [-5, 2], '13': [4, -2], '18': [-4, 3], '23': [5, -3],
   };
   for (let c = -VIEW_COLS; c <= VIEW_COLS; c++) {
     const out = Math.abs(c) > COLS;
@@ -220,6 +228,6 @@ function decorateGrass(v, row, r) {
     }
   }
   // Signs: warning before the first air lane and on the medians.
-  if (rr === 4 || rr === 13) signVox(v.at(COLS + 1, 0, -rr), 0, 0);
+  if (rr === 4 || rr === 13 || rr === 18 || rr === 23) signVox(v.at(COLS + 1, 0, -rr), 0, 0);
   if (rr === 1) signVox(v.at(-COLS - 1, 0, -rr), 0, 0, 0x48a8ff);
 }

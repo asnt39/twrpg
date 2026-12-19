@@ -173,6 +173,10 @@ export class CrossyAudio {
   heal() {
     [523, 659, 784, 1046].forEach((f, i) => this.tone({ t: i * 0.08, type: 'triangle', f0: f, f1: f, dur: 0.3, peak: 0.07 }));
   }
+  // Dating-sim sting: a soft music-box arpeggio.
+  chime() {
+    [784, 988, 1175, 1568, 1976].forEach((f, i) => this.tone({ t: i * 0.1, type: 'sine', f0: f, f1: f, dur: 1.1, peak: 0.05, attack: 0.01 }));
+  }
   rise() {
     this.noiseHit({ dur: 0.6, type: 'lowpass', f0: 600, f1: 200, peak: 0.08, attack: 0.2 });
     this.tone({ type: 'sine', f0: 90, f1: 140, dur: 0.6, peak: 0.12, attack: 0.15 });

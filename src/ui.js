@@ -86,6 +86,8 @@ export const UI_LAYOUT = {
   ],
   endingAct3Btn: { x: 24, y: 150, w: 158, h: 20 },
   endingReplayBtn: { x: 194, y: 150, w: 102, h: 20 },
+  // TEMPORARY: throne-room shortcut into the road-crossing scene (see Game.launchCrossyShortcut).
+  throneCrossyBtn: { x: 214, y: 44, w: 102, h: 16 },
 };
 
 // ---------------------------------------------------------------- title
@@ -309,6 +311,14 @@ export function renderHud(ctx, state) {
 
   // HP only matters inside the castle, where the slimes are.
   if (state.areaId === 'castle') drawHpBar(ctx, state);
+
+  // TEMPORARY: throne-room shortcut button into the road-crossing scene.
+  if (state.areaId === 'castle' && state.player.y < 9 * 16 && !state.inventoryOpen) {
+    const tb = UI_LAYOUT.throneCrossyBtn;
+    const pulse = Math.floor((state.elapsed || 0) * 2) % 2 === 0;
+    drawPixelBox(ctx, tb.x, tb.y, tb.w, tb.h, PALETTE.CRIMSON, PALETTE.VOID, pulse ? PALETTE.GOLD : PALETTE.ORANGE);
+    drawPixelText(ctx, '▶ 길건너 친구들 C', tb.x + tb.w / 2, tb.y + 4, PALETTE.WHITE, 'center', 9);
+  }
 
   // Top-right clickable [가방(N)] pixel button
   const bagBtn = UI_LAYOUT.hudBagBtn;

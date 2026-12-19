@@ -28,47 +28,54 @@ const VENDOR = process.env.THREE_DIR || 'vendor/three';
   const step = (s) => C((s) => window.__CROSSY__.step(s), s);
   const st = () => C(() => { const c = window.__CROSSY__; return { phase: c.phase, hero: [c.hero.c, c.hero.r], dlg: c.ui.dialog && c.ui.dialog.text.slice(0, Math.floor(c.ui.dialog.shown)), log: c.ui.log && c.ui.log.text, items: c.ui.items && c.ui.items.list.map((i) => i.name + (i.tag ? '/' + i.tag : '')).join(',') }; });
   await step(1.2); await adv(0.01); await page.screenshot({ path: 'cr_road.png' });
-  await C(() => window.__CROSSY__.warpTo(0, 17));
-  // Hop onto the shoulder from the last lane (clear it first).
-  await C(() => { for (const l of window.__CROSSY__.traffic.lanes) l.cars.length = 0; window.__CROSSY__.press('dir', 'up'); });
+  // Hop onto the shoulder from the last lane (cleared). Up = forward (top-right on screen).
+  await C(() => { const c = window.__CROSSY__; c.warpTo(0, c.SHOULDER_ROW - 1); for (const l of c.traffic.lanes) l.cars.length = 0; c.press('dir', 'up'); });
   await step(0.4); console.log('A', JSON.stringify(await st()));
   await step(1.2); console.log('B', JSON.stringify(await st()));
   await adv(0.01); await page.screenshot({ path: 'cr_s1_line1.png' });
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.1); await C(() => window.__CROSSY__.press('confirm')); await step(0.5);
-  console.log('C', JSON.stringify(await st()));
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.1); await C(() => window.__CROSSY__.press('confirm'));
-  await step(0.75); console.log('D', JSON.stringify(await st())); await adv(0.01); await page.screenshot({ path: 'cr_s2_truck.png' });
+  const confirm = async () => { await C(() => window.__CROSSY__.press('confirm')); await step(0.15); };
+  await confirm(); await confirm(); await step(0.4); console.log('C', JSON.stringify(await st()));
+  await confirm(); await confirm(); await step(0.75); console.log('D', JSON.stringify(await st()));
+  await adv(0.01); await page.screenshot({ path: 'cr_s2_truck.png' });
   await step(0.1); await adv(0.05); await page.screenshot({ path: 'cr_s3_impact.png' });
-  console.log('E', JSON.stringify(await st()));
   await step(1.2); await adv(0.01); await page.screenshot({ path: 'cr_s4_log.png' }); console.log('F', JSON.stringify(await st()));
-  await step(2.6); console.log('G', JSON.stringify(await st())); await adv(0.01); await page.screenshot({ path: 'cr_s5_approach.png' });
-  // Walk to the king: one hop up from (0,18) -> (0,19) is adjacent.
-  await C(() => window.__CROSSY__.press('dir', 'up')); await step(0.5); console.log('H', JSON.stringify(await st()));
+  // Right after the death log: ERR flash, then the dating-sim tint.
+  await step(2.5); await adv(0.01); await page.screenshot({ path: 'cr_s5_err.png' }); console.log('G', JSON.stringify(await C(() => ({ err: window.__CROSSY__.ui.err, vn: window.__CROSSY__.ui.vn }))));
+  await step(1.6); await adv(0.01); await page.screenshot({ path: 'cr_s5b_vn.png' }); console.log('G2', JSON.stringify(await st()));
+  await confirm(); await confirm(); await step(0.4);
+  console.log('H', JSON.stringify(await st()));
   await adv(0.3); await page.screenshot({ path: 'cr_s6_items.png' });
-  // Potion first: fails.
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.6); console.log('I', JSON.stringify(await st()));
-  await adv(0.6); await page.screenshot({ path: 'cr_s7_potion.png' });
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.2); await C(() => window.__CROSSY__.press('confirm')); await step(0.5);
-  console.log('J', JSON.stringify(await st()));
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.2); await C(() => window.__CROSSY__.press('confirm')); await step(0.5);
-  console.log('K', JSON.stringify(await st()));
+  // Potion first: fails, back to the list.
+  await confirm(); await step(0.6); console.log('I', JSON.stringify(await st()));
+  await confirm(); await confirm(); await step(0.5); console.log('J', JSON.stringify(await st()));
+  await confirm(); await confirm(); await step(0.5); console.log('K', JSON.stringify(await st()));
   // Pick the pig.
   const idx = await C(() => window.__CROSSY__.ui.items.list.findIndex((i) => i.id === 'village_pig'));
   for (let i = 0; i < idx; i++) { await C(() => window.__CROSSY__.press('dir', 'down')); await step(0.05); }
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.6); console.log('L', JSON.stringify(await st()));
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.2); await C(() => window.__CROSSY__.press('confirm')); await step(1.0);
+  await confirm(); await step(0.5); console.log('L', JSON.stringify(await st()));
+  await confirm(); await confirm(); await step(1.0);
   await adv(0.01); await page.screenshot({ path: 'cr_s8_wake.png' }); console.log('M', JSON.stringify(await st()));
   await step(1.2); console.log('N', JSON.stringify(await st())); await adv(0.01); await page.screenshot({ path: 'cr_s9_line.png' });
-  await C(() => window.__CROSSY__.press('confirm')); await step(0.2); await C(() => window.__CROSSY__.press('confirm')); await step(0.5);
+  await confirm(); await confirm(); await step(0.3);
   console.log('O', JSON.stringify(await st()));
-  await step(1.0);
-  await adv(0.05);
+  await step(0.6);
+  await page.evaluate(() => window.__CROSSY__ && window.__CROSSY__.setPaused(false));
   await page.waitForFunction(() => window.__VN__, null, { timeout: 20000 });
-  await page.waitForTimeout(2500);
+  await page.evaluate(() => localStorage.setItem('twrpg.save.v1', '{"probe":1}'));
+  await page.waitForTimeout(2600);
   await page.screenshot({ path: 'cr_s10_vn.png' });
-  await page.keyboard.press('Space'); await page.waitForTimeout(200); await page.keyboard.press('Space'); await page.waitForTimeout(400);
-  console.log('VN', JSON.stringify(await C(() => ({ ready: window.__vnReady, crossyGone: !document.getElementById('crossy'), st: { aff: window.__VN__.state.affection, done: window.__VN__.state.done, crossy: window.__VN__.state.crossy } }))));
-  await page.screenshot({ path: 'cr_s11_vn_end.png' });
+  console.log('VN', JSON.stringify(await C(() => ({ crossyGone: !document.getElementById('crossy'), art: window.__VN__.hasIllustration, st: window.__VN__.state.phase }))));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300); await page.keyboard.press('Enter');
+  await page.waitForTimeout(2600);
+  await page.screenshot({ path: 'cr_s11_cutoff.png' });
+  console.log('CUT', JSON.stringify(await C(() => ({ ready: window.__vnReady, phase: window.__VN__.state.phase, btn: window.__VN__.layout.btn }))));
+  // Click the button (mouse) -> fresh 2D title.
+  const btn = await C(() => window.__VN__.layout.btn);
+  await Promise.all([page.waitForNavigation({ timeout: 20000 }), page.mouse.click(btn.x + btn.w / 2, btn.y + btn.h / 2)]);
+  await page.waitForFunction(() => window.__RPG__, null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  console.log('TITLE', JSON.stringify(await page.evaluate(() => ({ url: location.search, scene: window.__RPG__.game.state.scene, save: localStorage.getItem('twrpg.save.v1') }))));
+  await page.screenshot({ path: 'cr_s12_title.png' });
   console.log('errors', JSON.stringify(errors));
   await browser.close();
 })();
