@@ -209,7 +209,7 @@ function strand(pts, w0, h0, mat, { tubular = 10, radial = 6, tipPow = 1.5, upHi
 
 // ------------------------------------------------------------------ head & face
 
-function buildHead(j, mat) {
+function buildHead(j, mat, { armored = false } = {}) {
   const h = j.head;
 
   // Athletic young-man head shifted slightly lower (-1.2cm) so neck proportion reads natural, not elongated.
@@ -340,67 +340,82 @@ function buildHead(j, mat) {
     ], 0.0048, 0.0030, mat.hair, { tubular: 8, radial: 5, tipPow: 1.15, upHint: [0, 0, 1] });
     h.add(brow);
 
-    // Natural anatomical ears nestled against temples.
-    const earOuter = loft([
-      { y: 0.078, rx: 0.009, rz: 0.014 },
-      { y: 0.096, rx: 0.013, rz: 0.020 },
-      { y: 0.118, rx: 0.013, rz: 0.021 },
-      { y: 0.132, rx: 0.009, rz: 0.014 },
-    ], mat.skin, { segs: 12, capTop: true, capBot: true });
-    earOuter.position.set(sx * 0.090, 0, -0.007);
-    earOuter.rotation.set(0.10, sx * -0.22, sx * -0.08);
-    h.add(earOuter);
+    // Natural anatomical ears nestled against temples (omitted when enclosed inside knight helm so ears never poke through cheekplates).
+    if (!armored) {
+      const earOuter = loft([
+        { y: 0.078, rx: 0.009, rz: 0.014 },
+        { y: 0.096, rx: 0.013, rz: 0.020 },
+        { y: 0.118, rx: 0.013, rz: 0.021 },
+        { y: 0.132, rx: 0.009, rz: 0.014 },
+      ], mat.skin, { segs: 12, capTop: true, capBot: true });
+      earOuter.position.set(sx * 0.090, 0, -0.007);
+      earOuter.rotation.set(0.10, sx * -0.22, sx * -0.08);
+      h.add(earOuter);
+    }
   }
 
-  // ---- Cohesive, natural dark-charcoal hair volume (NO horn-like crown tufts, soft asymmetric bangs, layered nape).
-  const hairBase = loft([
-    { y: 0.036, rx: 0.056, rz: 0.058, oz: -0.056 },
-    { y: 0.072, rx: 0.088, rz: 0.095, oz: -0.032 },
-    { y: 0.118, rx: 0.104, rz: 0.115, oz: -0.017 },
-    { y: 0.160, rx: 0.107, rz: 0.120, oz: -0.011 },
-    { y: 0.196, rx: 0.097, rz: 0.110, oz: -0.010 },
-    { y: 0.224, rx: 0.068, rz: 0.078, oz: -0.011 },
-    { y: 0.238, rx: 0.020, rz: 0.024, oz: -0.011 },
-  ], mat.hair, {
-    segs: 28, capTop: true, capBot: true,
-    shape: (th, v) => {
-      const absTh = Math.abs(th);
-      const front = Math.max(0, Math.cos(th));
-      const back = Math.max(0, -Math.cos(th));
-      let dy = 0, dz = 0, s = 1;
-      if (v < 0.62 && front > 0.15) {
-        const lift = (0.62 - v) / 0.62;
-        dz -= Math.pow(front, 1.5) * lift * 0.052;
-        dy += Math.pow(front, 1.3) * lift * 0.052;
-      }
-      if (v < 0.30 && back > 0.25) {
-        dy -= Math.pow(back, 1.9) * (0.30 - v) * 0.10;
-      }
-      s += Math.sin(absTh * 5 + v * 3) * 0.012;
-      return { s, dy, dz };
-    },
-  });
-  h.add(hairBase);
+  // ---- Cohesive, natural dark-charcoal hair volume.
+  // When wearing the knight helm (armored=true), omit the upper scalp dome & back hair above the rim
+  // so ZERO hair vertices can ever clip through the steel helmet, leaving sleek bangs & nape visible!
+  if (!armored) {
+    const hairBase = loft([
+      { y: 0.036, rx: 0.056, rz: 0.058, oz: -0.056 },
+      { y: 0.072, rx: 0.088, rz: 0.095, oz: -0.032 },
+      { y: 0.118, rx: 0.104, rz: 0.115, oz: -0.017 },
+      { y: 0.160, rx: 0.107, rz: 0.120, oz: -0.011 },
+      { y: 0.196, rx: 0.097, rz: 0.110, oz: -0.010 },
+      { y: 0.224, rx: 0.068, rz: 0.078, oz: -0.011 },
+      { y: 0.238, rx: 0.020, rz: 0.024, oz: -0.011 },
+    ], mat.hair, {
+      segs: 28, capTop: true, capBot: true,
+      shape: (th, v) => {
+        const absTh = Math.abs(th);
+        const front = Math.max(0, Math.cos(th));
+        const back = Math.max(0, -Math.cos(th));
+        let dy = 0, dz = 0, s = 1;
+        if (v < 0.62 && front > 0.15) {
+          const lift = (0.62 - v) / 0.62;
+          dz -= Math.pow(front, 1.5) * lift * 0.052;
+          dy += Math.pow(front, 1.3) * lift * 0.052;
+        }
+        if (v < 0.30 && back > 0.25) {
+          dy -= Math.pow(back, 1.9) * (0.30 - v) * 0.10;
+        }
+        s += Math.sin(absTh * 5 + v * 3) * 0.012;
+        return { s, dy, dz };
+      },
+    });
+    h.add(hairBase);
+  }
 
-  // Soft, varied asymmetric bangs & skull-hugging layered back/side locks (NO devil-horn crown tufts!).
-  const bangs = [
-    // Asymmetric layered forehead bangs sweeping naturally right-to-left
-    [[[-0.074, 0.194, 0.040], [-0.088, 0.162, 0.082], [-0.082, 0.124, 0.090]], 0.028, 0.013],
-    [[[-0.042, 0.208, 0.048], [-0.054, 0.172, 0.100], [-0.062, 0.136, 0.106]], 0.034, 0.014],
-    [[[-0.008, 0.212, 0.052], [-0.018, 0.175, 0.108], [-0.026, 0.134, 0.113]], 0.036, 0.015],
-    [[[0.018, 0.212, 0.052], [0.014, 0.176, 0.108], [0.008, 0.140, 0.112]], 0.032, 0.014],
-    [[[0.046, 0.204, 0.046], [0.056, 0.170, 0.098], [0.052, 0.132, 0.102]], 0.034, 0.014],
-    [[[0.074, 0.190, 0.032], [0.090, 0.158, 0.076], [0.088, 0.120, 0.082]], 0.026, 0.013],
-    // Side framing locks in front of ears
-    [[[-0.086, 0.176, 0.020], [-0.101, 0.134, 0.028], [-0.095, 0.086, 0.030]], 0.020, 0.010],
-    [[[0.086, 0.176, 0.020], [0.101, 0.134, 0.028], [0.095, 0.086, 0.030]], 0.020, 0.010],
-    // Smooth skull-hugging rear/nape layers (organic feathered hairline, zero protruding horns)
-    [[[-0.074, 0.178, -0.056], [-0.088, 0.122, -0.082], [-0.066, 0.052, -0.074]], 0.034, 0.014],
-    [[[-0.038, 0.184, -0.086], [-0.046, 0.122, -0.108], [-0.032, 0.042, -0.084]], 0.036, 0.015],
-    [[[0.0, 0.188, -0.094], [0.0, 0.120, -0.116], [0.0, 0.030, -0.086]], 0.040, 0.016],
-    [[[0.038, 0.184, -0.086], [0.046, 0.122, -0.108], [0.032, 0.042, -0.084]], 0.036, 0.015],
-    [[[0.074, 0.178, -0.056], [0.088, 0.122, -0.082], [0.066, 0.052, -0.074]], 0.034, 0.014],
-  ];
+  // Soft, varied asymmetric bangs & side/nape locks (tucked cleanly under brow rim when armored).
+  const bangs = armored
+    ? [
+        [[[-0.062, 0.146, 0.068], [-0.068, 0.134, 0.080], [-0.064, 0.120, 0.086]], 0.019, 0.007],
+        [[[-0.036, 0.148, 0.082], [-0.042, 0.138, 0.092], [-0.046, 0.128, 0.096]], 0.020, 0.007],
+        [[[0.008, 0.146, 0.088], [0.004, 0.138, 0.097], [-0.004, 0.130, 0.100]], 0.018, 0.006],
+        [[[0.038, 0.148, 0.082], [0.043, 0.138, 0.092], [0.040, 0.128, 0.096]], 0.020, 0.007],
+        [[[0.062, 0.146, 0.068], [0.068, 0.134, 0.080], [0.064, 0.120, 0.086]], 0.019, 0.007],
+        // Subtle lower nape hair peeking neatly beneath the flared sallet rear rim
+        [[[-0.040, 0.066, -0.072], [-0.034, 0.042, -0.070], [-0.022, 0.020, -0.064]], 0.022, 0.009],
+        [[[0.0, 0.064, -0.078], [0.0, 0.038, -0.076], [0.0, 0.016, -0.068]], 0.026, 0.010],
+        [[[0.040, 0.066, -0.072], [0.034, 0.042, -0.070], [0.022, 0.020, -0.064]], 0.022, 0.009],
+      ]
+    : [
+        [[[-0.074, 0.194, 0.040], [-0.088, 0.162, 0.082], [-0.082, 0.124, 0.090]], 0.028, 0.013],
+        [[[-0.042, 0.208, 0.048], [-0.054, 0.172, 0.100], [-0.062, 0.136, 0.106]], 0.034, 0.014],
+        [[[-0.008, 0.212, 0.052], [-0.018, 0.175, 0.108], [-0.026, 0.134, 0.113]], 0.036, 0.015],
+        [[[0.018, 0.212, 0.052], [0.014, 0.176, 0.108], [0.008, 0.140, 0.112]], 0.032, 0.014],
+        [[[0.046, 0.204, 0.046], [0.056, 0.170, 0.098], [0.052, 0.132, 0.102]], 0.034, 0.014],
+        [[[0.074, 0.190, 0.032], [0.090, 0.158, 0.076], [0.088, 0.120, 0.082]], 0.026, 0.013],
+        [[[-0.086, 0.176, 0.020], [-0.101, 0.134, 0.028], [-0.095, 0.086, 0.030]], 0.020, 0.010],
+        [[[0.086, 0.176, 0.020], [0.101, 0.134, 0.028], [0.095, 0.086, 0.030]], 0.020, 0.010],
+        [[[-0.074, 0.178, -0.056], [-0.088, 0.122, -0.082], [-0.066, 0.052, -0.074]], 0.034, 0.014],
+        [[[-0.038, 0.184, -0.086], [-0.046, 0.122, -0.108], [-0.032, 0.042, -0.084]], 0.036, 0.015],
+        [[[0.0, 0.188, -0.094], [0.0, 0.120, -0.116], [0.0, 0.030, -0.086]], 0.040, 0.016],
+        [[[0.038, 0.184, -0.086], [0.046, 0.122, -0.108], [0.032, 0.042, -0.084]], 0.036, 0.015],
+        [[[0.074, 0.178, -0.056], [0.088, 0.122, -0.082], [0.066, 0.052, -0.074]], 0.034, 0.014],
+      ];
   for (const [pts, w0, h0] of bangs) {
     h.add(strand(pts, w0, h0, mat.hair, { tubular: 10, radial: 7, tipPow: 1.45, upHint: [0, 0, 1] }));
   }
@@ -650,7 +665,7 @@ function buildArm(j, mat, side, S) {
 
 // ------------------------------------------------------------------ legs & bare feet (seamless dome joints)
 
-function buildLeg(j, mat, side, S) {
+function buildLeg(j, mat, side, S, { armored = false } = {}) {
   const sx = side === 'L' ? 1 : -1;
   const th = j['thigh' + side];
 
@@ -726,8 +741,8 @@ function buildLeg(j, mat, side, S) {
     },
   }));
 
-  // ---- Seamless bare foot: ankle dome matches shin's ankle dome right at y = 0 (ZERO floating peg!),
-  // descending smoothly into rounded heel, arched instep, ball of foot, and 5 sculpted toes flush on y = 0.
+  // ---- Seamless bare foot (omitted when wearing knight boots so zero skin/toes ever poke through!).
+  if (armored) return;
   const ft = j['foot' + side];
   const soleY = -S.ankle; // -0.060m -> rests flush on ground y = 0.000m
   const ankleFootRings = [
@@ -767,13 +782,13 @@ function buildLeg(j, mat, side, S) {
   }
 }
 
-export function buildHeroBody(rig, mat, S) {
+export function buildHeroBody(rig, mat, S, opts = {}) {
   const j = rig.j;
   buildTorsoAndShorts(j, mat);
   buildNeck(j, mat);
-  buildHead(j, mat);
+  buildHead(j, mat, opts);
   for (const side of ['L', 'R']) {
     buildArm(j, mat, side, S);
-    buildLeg(j, mat, side, S);
+    buildLeg(j, mat, side, S, opts);
   }
 }

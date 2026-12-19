@@ -8,6 +8,7 @@ import { PoseAnimator, compileClips } from './anim.js';
 import { Cloth, ClothSet } from './cloth.js';
 import { LAB, labCfg } from './lab.js';
 import { buildHeroBody } from './heroMesh.js';
+import { buildHeroArmor } from './heroArmor.js';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import {
@@ -218,6 +219,26 @@ export function makeMaterials(tex) {
     m.eyeGlint = new THREE.MeshBasicMaterial({ color: 0xf6f8fc });
   }
   m.heroEye = new THREE.MeshBasicMaterial({ color: 0x0f0e14 });
+  // Hero knight armor materials: brushed battle-worn silver steel, antique bronze trim, saddle leather.
+  m.heroPlate = new THREE.MeshStandardMaterial({
+    color: 0xa6b0be, metalness: 0.88, roughness: 0.92,
+    map: tex.metal.map, roughnessMap: tex.metal.roughnessMap,
+    normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.42, 0.42),
+    side: THREE.DoubleSide,
+  });
+  m.heroTrim = new THREE.MeshStandardMaterial({
+    color: 0xb08b4f, metalness: 0.94, roughness: 0.72,
+    roughnessMap: tex.metal.roughnessMap, normalMap: tex.metal.normalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32), side: THREE.DoubleSide,
+  });
+  m.heroLeather = new THREE.MeshStandardMaterial({
+    color: 0x3b261b, metalness: 0.04, roughness: 0.82,
+    normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.35, 0.35),
+    side: THREE.DoubleSide,
+  });
+  m.heroSole = new THREE.MeshStandardMaterial({
+    color: 0x1a1310, metalness: 0, roughness: 0.92,
+  });
   m.grip = new THREE.MeshStandardMaterial({ color: 0x1c1512, roughness: 0.85, metalness: 0 });
   m.heroBlade = new THREE.MeshStandardMaterial({ color: 0xd6dae0, metalness: 0.9, roughness: 0.26, emissive: 0x15181d, roughnessMap: tex.metal.roughnessMap, normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.15, 0.15) });
   m.bossBlade = new THREE.MeshStandardMaterial({
@@ -241,9 +262,10 @@ export function buildHero(mat) {
   const j = rig.j;
   const S = HERO_SPEC;
 
-  // Anatomical human base: white crew-neck tee, 2D-matched sky-blue shorts, bare arms/legs/feet, messy black hair.
-  // No armor or new clips yet; all rig joints, sword, and sockets stay unchanged for full combat compatibility.
-  buildHeroBody(rig, mat, S);
+  // Anatomical human base (white tee + 2D sky-blue shorts) with partial knight armor & open-face helm.
+  // All rig joints, sword, and sockets stay unchanged for full combat compatibility.
+  buildHeroBody(rig, mat, S, { armored: true });
+  buildHeroArmor(rig, mat, S);
 
   // Longsword: guard, grip, pommel, fullered blade.
   const w = rig.weapon;
