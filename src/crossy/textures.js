@@ -157,3 +157,31 @@ export function dotTex(size = 64) {
   g.fillRect(0, 0, size, size);
   return new THREE.CanvasTexture(c);
 }
+
+// River water: deep-to-light blue with long horizontal ripple streaks and a few glints. Tiles on
+// both axes; the scene scrolls offset.x per row to make it flow.
+export function waterTex(size = 256) {
+  const c = canvas(size, size);
+  const g = c.getContext('2d');
+  const r = rng(913);
+  g.fillStyle = '#2f8fd0';
+  g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 70; i++) {
+    const y = r() * size;
+    const x = r() * size;
+    const l = 30 + r() * 90;
+    g.fillStyle = r() < 0.5 ? 'rgba(20,90,160,0.35)' : 'rgba(130,210,250,0.32)';
+    for (const ox of [-size, 0, size]) g.fillRect(x + ox, y, l, 2 + Math.floor(r() * 3));
+  }
+  for (let i = 0; i < 26; i++) {
+    const y = r() * size;
+    const x = r() * size;
+    g.fillStyle = 'rgba(235,250,255,0.85)';
+    for (const ox of [-size, 0, size]) g.fillRect(x + ox, y, 6 + r() * 10, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}

@@ -43,6 +43,7 @@ const VENDOR = process.env.THREE_DIR || 'vendor/three';
   await step(2.5); await adv(0.01); await page.screenshot({ path: 'cr_s5_err.png' }); console.log('G', JSON.stringify(await C(() => ({ err: window.__CROSSY__.ui.err, vn: window.__CROSSY__.ui.vn }))));
   await step(1.6); await adv(0.01); await page.screenshot({ path: 'cr_s5b_vn.png' }); console.log('G2', JSON.stringify(await st()));
   await confirm(); await confirm(); await step(0.4);
+  await confirm(); await confirm(); await step(0.4); // inner monologue about the voxel Oropham
   console.log('H', JSON.stringify(await st()));
   await adv(0.3); await page.screenshot({ path: 'cr_s6_items.png' });
   // Potion first: fails, back to the list.
@@ -63,9 +64,9 @@ const VENDOR = process.env.THREE_DIR || 'vendor/three';
   await page.waitForFunction(() => window.__VN__, null, { timeout: 20000 });
   await page.evaluate(() => localStorage.setItem('twrpg.save.v1', '{"probe":1}'));
   await page.waitForTimeout(2600);
-  await page.screenshot({ path: 'cr_s10_vn.png' });
+  await page.screenshot({ path: 'cr_s10_vn.png' }); await page.waitForTimeout(0);
   console.log('VN', JSON.stringify(await C(() => ({ crossyGone: !document.getElementById('crossy'), art: window.__VN__.hasIllustration, st: window.__VN__.state.phase }))));
-  await page.keyboard.press('Enter'); await page.waitForTimeout(300); await page.keyboard.press('Enter');
+  for (let k = 0; k < 4; k++) { await page.keyboard.press('Enter'); await page.waitForTimeout(300); } // monologue x2, Oropham x2
   await page.waitForTimeout(2600);
   await page.screenshot({ path: 'cr_s11_cutoff.png' });
   console.log('CUT', JSON.stringify(await C(() => ({ ready: window.__vnReady, phase: window.__VN__.state.phase, btn: window.__VN__.layout.btn }))));

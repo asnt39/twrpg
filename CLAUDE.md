@@ -31,7 +31,7 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `src/state.js` — `ITEMS` (+ `isNormalItem`), `EQUIP_SLOTS`, `createInitialState()` (incl. `groundItems`), `getExportableGameState()`
 - `src/view.js` — Logical resolution constants (`VIEW_W`, `VIEW_H`)
 - `src/palette.js` — Sweetie 16 constants
-- `src/crossy/` — Act 3.5 voxel road crossing after the boss (see HANDOFF.md "Act 3.5"): `index.js` (boot, phases, story director, hand-off), `world.js`, `traffic.js`, `hero.js`, `models.js` + `voxel.js`, `fx.js`, `audio.js`, `hud.js`, `input.js`, `story.js`, `textures.js`
+- `src/crossy/` — Act 3.5 voxel road crossing after the boss (see HANDOFF.md "Act 3.5"): `index.js` (boot, phases, story director, hand-off), `world.js`, `river.js`, `traffic.js`, `hero.js`, `models.js` + `voxel.js`, `fx.js`, `audio.js`, `hud.js`, `input.js`, `story.js`, `textures.js`
 - `src/vn/` — Visual-novel cut-off after the road scene (`startVN`: dimmed roadside, standing illustration, one line, `다음 업데이트를 기다려 주세요` + back to title); `assets.js` holds the art paths (`assets/vn/oropham_placeholder.png`, overwrite to swap)
 - `src/boss3d/` — Act 3 real-time 3D boss fight (see HANDOFF.md "Act 3"):
   `index.js` (boot, loop, time control, game wiring, `startBoss3D`), `player.js` / `boss.js` (state machines, attack data),
