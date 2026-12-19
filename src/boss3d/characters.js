@@ -219,21 +219,24 @@ export function makeMaterials(tex) {
     m.eyeGlint = new THREE.MeshBasicMaterial({ color: 0xf6f8fc });
   }
   m.heroEye = new THREE.MeshBasicMaterial({ color: 0x0f0e14 });
-  // Hero knight armor materials: brushed battle-worn silver steel, antique bronze trim, saddle leather.
+  // Hero knight armor materials: brushed bright silver-steel (contrasts cleanly against dark Demon Lord),
+  // warm antique bronze trim, and rich saddle leather.
   m.heroPlate = new THREE.MeshStandardMaterial({
-    color: 0xa6b0be, metalness: 0.88, roughness: 0.92,
+    color: 0xdce4ee, metalness: 0.72, roughness: 0.52,
+    emissive: 0x121822,
     map: tex.metal.map, roughnessMap: tex.metal.roughnessMap,
-    normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.42, 0.42),
+    normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.36, 0.36),
     side: THREE.DoubleSide,
   });
   m.heroTrim = new THREE.MeshStandardMaterial({
-    color: 0xb08b4f, metalness: 0.94, roughness: 0.72,
+    color: 0xd4ad62, metalness: 0.88, roughness: 0.44,
+    emissive: 0x161006,
     roughnessMap: tex.metal.roughnessMap, normalMap: tex.metal.normalMap,
-    normalScale: new THREE.Vector2(0.32, 0.32), side: THREE.DoubleSide,
+    normalScale: new THREE.Vector2(0.28, 0.28), side: THREE.DoubleSide,
   });
   m.heroLeather = new THREE.MeshStandardMaterial({
-    color: 0x3b261b, metalness: 0.04, roughness: 0.82,
-    normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.35, 0.35),
+    color: 0x4b3122, metalness: 0.04, roughness: 0.78,
+    normalMap: tex.metal.normalMap, normalScale: new THREE.Vector2(0.32, 0.32),
     side: THREE.DoubleSide,
   });
   m.heroSole = new THREE.MeshStandardMaterial({

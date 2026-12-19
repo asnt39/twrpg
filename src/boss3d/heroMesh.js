@@ -212,6 +212,22 @@ function strand(pts, w0, h0, mat, { tubular = 10, radial = 6, tipPow = 1.5, upHi
 function buildHead(j, mat, { armored = false } = {}) {
   const h = j.head;
 
+  // When wearing the full-face knight helm (armored=true), replace the sculpted face/hair with a
+  // slightly recessed deep-shadow inner core so ZERO skin/nose/hair can ever poke through the visor,
+  // and the horizontal eye slits & vertical mouth breather slits reveal crisp dark interior depth.
+  if (armored) {
+    const coreRings = [
+      { y: -0.008, rx: 0.056, rz: 0.064, oz: 0.002 },
+      { y: 0.036, rx: 0.082, rz: 0.092, oz: 0.004 },
+      { y: 0.095, rx: 0.092, rz: 0.102, oz: 0.002 },
+      { y: 0.155, rx: 0.090, rz: 0.100, oz: -0.004 },
+      { y: 0.205, rx: 0.072, rz: 0.082, oz: -0.010 },
+      { y: 0.226, rx: 0.014, rz: 0.016, oz: -0.011 },
+    ];
+    h.add(loft(coreRings, mat.voidFace || mat.heroSole, { segs: 20, capTop: true, capBot: true }));
+    return;
+  }
+
   // Athletic young-man head shifted slightly lower (-1.2cm) so neck proportion reads natural, not elongated.
   const headRings = [
     { y: -0.016, rx: 0.032, rz: 0.036, oz: 0.012 }, // under-chin
