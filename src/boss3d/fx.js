@@ -553,6 +553,42 @@ export class FX {
     }
   }
 
+  // Heat leaking from the joints: tiny embers that rise and drift, the odd spark that
+  // spits out, and thin dark smoke. points: [{ p: Vector3 world, r, heat }].
+  smoulder(points, rate, dt) {
+    for (const s of points) {
+      const n = Math.floor(rate * s.heat * dt + Math.random());
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const x = s.p.x + Math.cos(a) * s.r;
+        const z = s.p.z + Math.sin(a) * s.r;
+        const y = s.p.y + (Math.random() - 0.5) * 0.05;
+        const out = 0.15 + Math.random() * 0.25;
+        this.glow.emit({
+          x, y, z, vx: Math.cos(a) * out + (Math.random() - 0.5) * 0.2, vy: 0.35 + Math.random() * 0.7, vz: Math.sin(a) * out + (Math.random() - 0.5) * 0.2,
+          life: 0.7 + Math.random() * 1.0, s0: 0.055 + Math.random() * 0.05, s1: 0.008,
+          r: 2.4, g: 0.55 + Math.random() * 0.4, b: 0.12, drag: 1.1,
+        });
+        if (Math.random() < 0.45) {
+          this.dust.emit({
+            x, y: y + 0.04, z, vx: Math.cos(a) * 0.08, vy: 0.3 + Math.random() * 0.3, vz: Math.sin(a) * 0.08,
+            life: 1.4 + Math.random() * 1.2, s0: 0.1, s1: 0.5, r: 0.05, g: 0.04, b: 0.04, a: 0.3, drag: 0.8,
+          });
+        }
+        // Heat bloom hugging the seam: a big, dim, slow glow that softens the hard line.
+        if (Math.random() < 0.35) {
+          this.glow.emit({
+            x: s.p.x, y: s.p.y, z: s.p.z, vx: 0, vy: 0.12, vz: 0,
+            life: 0.5 + Math.random() * 0.4, s0: s.r * 2.2, s1: s.r * 2.8, r: 0.55, g: 0.14, b: 0.035, drag: 2,
+          });
+        }
+        if (Math.random() < 0.05) {
+          this.sparks.emit(x, y, z, Math.cos(a) * 1.4, 0.8 + Math.random() * 1.2, Math.sin(a) * 1.4, 0.35 + Math.random() * 0.3, 0.8);
+        }
+      }
+    }
+  }
+
   // Ash peeling off a dying body.
   ashFrom(points, count) {
     for (let i = 0; i < count; i++) {

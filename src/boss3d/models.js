@@ -43,6 +43,7 @@ class RigActor {
     this.cloth = built.cloth;
     this.sockets = built.sockets;
     this.eyes = built.eyes || [];
+    this.seams = built.seams || [];
     this.height = built.height;
     this.radius = built.radius;
     this.root = this.rig.root;
@@ -162,6 +163,7 @@ class GltfActor {
     this.durScale = 1;
     this.flinchV = 0;
     this.eyes = [];
+    this.seams = [];
 
     const find = (re) => {
       let hit = null;

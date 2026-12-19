@@ -52,8 +52,8 @@ export function createViewer(ctx) {
     goal.pitch = p.pitch;
     goal.dist = p.dist;
     goal.ty = p.ty;
-    goal.tx = 0;
-    goal.tz = 0;
+    goal.tx = p.tx ?? 0;
+    goal.tz = p.tz ?? 0;
   }
 
   function playClip(name) {

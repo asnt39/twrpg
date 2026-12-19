@@ -366,7 +366,16 @@ export function bossMaterials(mat, tex) {
     color: 0x5e4528, metalness: 1, roughness: 1, roughnessMap: t.roughnessMap, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.4, 0.4),
   });
   mat.bossStrap = new THREE.MeshStandardMaterial({ color: 0x2a1d17, metalness: 0, roughness: 0.8, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) });
-  mat.ember = new THREE.MeshStandardMaterial({ color: 0x120202, emissive: new THREE.Color(1, 0.28, 0.07), emissiveIntensity: 2.2, roughness: 1, metalness: 0 });
+  mat.ember = new THREE.MeshStandardMaterial({ color: 0x120202, emissive: new THREE.Color(1, 0.28, 0.07), emissiveIntensity: 1.1, roughness: 1, metalness: 0 });
+  // The core behind the waist lames and the heart: a smoulder, not a light strip.
+  mat.emberCore = new THREE.MeshStandardMaterial({ color: 0x0c0202, emissive: new THREE.Color(1, 0.24, 0.06), emissiveIntensity: 0.45, roughness: 1, metalness: 0 });
+  // Joint seams: brighter than the core, flickered from the loop (see index.js).
+  mat.emberSeam = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.62, 0.16) });
+  mat.bossFur = new THREE.MeshStandardMaterial({
+    color: 0x2a201c, metalness: 0, roughness: 1, map: tex.clothBoss.map, normalMap: tex.clothBoss.normalMap,
+    normalScale: new THREE.Vector2(1.4, 1.4), roughnessMap: tex.clothBoss.roughnessMap,
+  });
+  mat.bossHorn = new THREE.MeshStandardMaterial({ color: 0x1b1714, metalness: 0.1, roughness: 0.5, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
   mat.tabard = new THREE.MeshStandardMaterial({
     color: 0x8a2a24, metalness: 0, roughness: 1, map: tex.clothBoss.map, normalMap: tex.clothBoss.normalMap,
     roughnessMap: tex.clothBoss.roughnessMap, side: THREE.DoubleSide, alphaTest: 0.5,
@@ -380,16 +389,64 @@ export function bossMaterials(mat, tex) {
 
 // Fold a lathe's front back from x = 0 so it carries a centre ridge, then crease only that
 // ridge (the rest of the shell stays smooth). k: how far back per metre of |x|.
-function ridge(m, k, maxX = 0.2) {
+function ridge(m, k, maxX = 0.2, yFade = Infinity) {
   const p = m.geometry.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const z = p.getZ(i);
     if (z <= 0) continue;
     const x = Math.abs(p.getX(i));
-    p.setZ(i, z - k * Math.min(x, maxX) * Math.min(1, z / 0.1));
+    const f = Math.max(0, Math.min(1, (yFade - p.getY(i)) / 0.1));
+    p.setZ(i, z - k * f * Math.min(x, maxX) * Math.min(1, z / 0.1));
   }
   m.geometry.computeVertexNormals();
   return creased(m, (14 * Math.PI) / 180);
+}
+
+// A gauntleted fist closed round a grip that runs along local Z at y = -hand/2.
+// back: which local X side the back of the hand is on (+1 / -1).
+function fist(A, G, U, back, hand) {
+  const g = new THREE.Group();
+  const gy = -hand * 0.5;
+  // Hand body between the wrist and the grip.
+  const palm = box(0.1, 0.07, 0.13, U);
+  palm.position.set(0, gy + 0.06, 0);
+  g.add(palm);
+  // Back-of-hand plate running from the cuff down over the knuckles.
+  const bp = creased(box(0.028, 0.11, 0.15, A));
+  bp.position.set(back * 0.058, gy + 0.035, 0);
+  bp.rotation.z = -back * 0.12;
+  g.add(bp);
+  // Fingers: four lames curled round the grip; the ring's gap faces the wrist.
+  for (let k = 0; k < 4; k++) {
+    const r = 0.046 - Math.abs(k - 1.5) * 0.003;
+    const f = new THREE.Mesh(new THREE.TorusGeometry(r, 0.019, 6, 12, Math.PI * 1.55), A);
+    f.castShadow = true;
+    f.receiveShadow = true;
+    f.rotation.z = Math.PI * 0.725;
+    f.position.set(0, gy, -0.057 + k * 0.038);
+    g.add(f);
+  }
+  // Knuckle guard over the first finger joints.
+  const kn = creased(box(0.03, 0.045, 0.155, G));
+  kn.position.set(back * 0.062, gy - 0.012, 0);
+  g.add(kn);
+  // Thumb pressed over the index finger on the palm side.
+  const th = limb(0.075, 0.02, 0.016, A, { seg: 6 });
+  th.rotation.set(-Math.PI / 2 + 0.5, 0, 0);
+  th.position.set(-back * 0.04, gy + 0.045, 0.04);
+  g.add(th);
+  return g;
+}
+
+// A hot seam where two pieces of armour meet: a thin band of the ember core, sunk into
+// the gap so only the line between the plates glows. Also records where the joint
+// smoulders (embers and smoke are emitted from these points, see fx.smoulder).
+function seam(list, parent, mat, r, y, { sx = 1, sz = 1, w = 0.03, heat = 1 } = {}) {
+  const band = lathe([[r, y + w / 2], [r, y - w / 2]], mat, { segs: 14, sx, sz });
+  band.castShadow = false;
+  parent.add(band);
+  list.push({ jt: parent, off: new THREE.Vector3(0, y, 0), r: r * Math.max(sx, sz), heat });
+  return band;
 }
 
 // Rivet heads and other tiny studs, merged into one draw call per parent.
@@ -428,10 +485,10 @@ function strap(parent, mat, r, y, { sx = 1, sz = 1, w = 0.05, from = 0, to = Mat
 function eyeBlade(mat, sx) {
   const sh = new THREE.Shape();
   sh.moveTo(0, 0);
-  sh.lineTo(sx * 0.03, 0.012);
-  sh.lineTo(sx * 0.1, 0.05);
-  sh.lineTo(sx * 0.035, 0.0);
-  sh.lineTo(0, -0.008);
+  sh.lineTo(sx * 0.03, 0.009);
+  sh.lineTo(sx * 0.092, 0.02);
+  sh.lineTo(sx * 0.04, -0.002);
+  sh.lineTo(0, -0.007);
   sh.closePath();
   const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat);
   m.castShadow = false;
@@ -446,6 +503,8 @@ export function buildBoss(mat) {
   const U = mat.bossUnder || mat.blackSteel;
   const G = mat.bossTrim || mat.gold;
   const E = mat.ember || mat.eye;
+  const SEAM = mat.emberSeam || E;
+  const seams = [];
 
   // ---------------------------------------------------------------- waist + hips
   j.hips.add(shell([[0.25, 0.12], [0.27, 0.07], [0.27, -0.01], [0.25, -0.05]], A, { sx: 1.15, sz: 0.82 }));
@@ -462,7 +521,7 @@ export function buildBoss(mat) {
   j.hips.add(shell([[0.22, 0.1], [0.24, -0.2]], U, { sx: 1.1, sz: 0.8, segs: 12 }));
 
   // Abdomen: three narrow lames with the ember core glowing through the gaps.
-  j.spine.add(shell([[0.2, -0.04], [0.2, 0.32]], E, { sx: 1.12, sz: 0.8, segs: 12 }));
+  j.spine.add(shell([[0.2, -0.04], [0.2, 0.32]], mat.emberCore || E, { sx: 1.12, sz: 0.8, segs: 12 }));
   for (let k = 0; k < 3; k++) {
     const y = -0.02 + k * 0.105;
     j.spine.add(shell([[0.215, y], [0.24, y + 0.05], [0.232, y + 0.085]], A, { sx: 1.14, sz: 0.8 }));
@@ -485,7 +544,7 @@ export function buildBoss(mat) {
   heartFrame.position.set(0, 0.26, 0.285);
   heartFrame.rotation.x = -0.18;
   j.chest.add(heartFrame);
-  const heart = plate([[0, 0.085], [0.055, 0], [0, -0.085], [-0.055, 0]], E, { thick: 0.012, bevel: 0.006 });
+  const heart = plate([[0, 0.085], [0.055, 0], [0, -0.085], [-0.055, 0]], mat.emberCore || E, { thick: 0.012, bevel: 0.006 });
   heart.position.set(0, 0.26, 0.302);
   heart.rotation.x = -0.18;
   heart.castShadow = false;
@@ -520,76 +579,98 @@ export function buildBoss(mat) {
   });
   j.chest.add(shell([[0.2, 0.5], [0.18, 0.6], [0.15, 0.68]], U, { sx: 1.05, sz: 0.95, segs: 10 }));
   j.neck.add(limb(0.16, 0.11, 0.11, U, { y0: -0.16 }));
+  seam(seams, j.neck, SEAM, 0.118, 0.02, { w: 0.04, heat: 0.8 });
 
   // ---------------------------------------------------------------- helm + crown
-  const helm = shell([[0.12, -0.08], [0.165, 0.0], [0.19, 0.12], [0.188, 0.24], [0.16, 0.33], [0.09, 0.385], [0, 0.4]], A, { segs: 12, sx: 0.95, sz: 1.16 });
-  ridge(helm, 0.25, 0.12);
+  // A knight's close helm: narrow and long, a ridge down the face, a low V visor and
+  // breaths pierced on the right cheek. Horns sweep back off the temples, not up.
+  const HX = 0.82;
+  const helm = shell([[0.12, -0.1], [0.165, -0.01], [0.19, 0.12], [0.19, 0.25], [0.165, 0.35], [0.1, 0.405], [0, 0.42]], A, { segs: 12, sx: HX, sz: 1.2 });
+  ridge(helm, 0.3, 0.11, 0.33);
   j.head.add(helm);
+  // Front of the helm at height y, |x| from the centre (matches ridge + ellipse above).
+  const faceZ = (x, y = 0.17) => {
+    const r = y < 0.12 ? 0.165 + ((0.19 - 0.165) * (y + 0.01)) / 0.13 : 0.19;
+    const e = Math.max(0, 1 - Math.pow(x / (r * HX), 2));
+    return r * 1.2 * Math.sqrt(e) - 0.3 * Math.min(Math.abs(x), 0.11);
+  };
   // Bevor: the jaw guard closes to a point under the chin.
-  const bevor = plate([[-0.17, 0.02], [0.17, 0.02], [0.15, -0.09], [0, -0.21], [-0.15, -0.09]], A, { R: 0.19, thick: 0.02 });
-  bevor.position.set(0, 0.12, 0.17);
-  bevor.rotation.x = 0.12;
+  const bevor = plate([[-0.14, 0.02], [0.14, 0.02], [0.12, -0.1], [0, -0.23], [-0.12, -0.1]], A, { R: 0.16, thick: 0.02 });
+  bevor.position.set(0, 0.12, 0.18);
+  bevor.rotation.x = 0.1;
   j.head.add(bevor);
-  // Visor: an angry V cut under the brow. Dark inside, the eyes burn in it.
+  // Breaths: a column of small slots on the right cheek.
+  {
+    const geos = [];
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 2; c++) {
+        const x = -(0.055 + c * 0.028);
+        const y = 0.1 - r * 0.028;
+        const g = new THREE.CircleGeometry(0.0075, 6);
+        g.scale(1, 1.6, 1);
+        g.rotateY(x / 0.16);
+        g.translate(x, y, faceZ(Math.abs(x), y) + 0.004);
+        geos.push(g);
+      }
+    }
+    const holes = mesh(mergeGeometries(geos), mat.voidFace);
+    holes.castShadow = false;
+    j.head.add(holes);
+  }
+  // Visor: a low V slit under the brow. Dark inside, the eyes burn in it.
+  const VW = 0.115;
   for (const sx of [-1, 1]) {
     const vs = new THREE.Shape();
-    vs.moveTo(0, -0.012);
-    vs.lineTo(sx * 0.17, 0.03);
-    vs.lineTo(sx * 0.17, 0.062);
-    vs.lineTo(sx * 0.05, 0.018);
-    vs.lineTo(0, 0.012);
+    vs.moveTo(0, -0.01);
+    vs.lineTo(sx * VW, 0.002);
+    vs.lineTo(sx * VW, 0.02);
+    vs.lineTo(sx * 0.04, 0.013);
+    vs.lineTo(0, 0.01);
     vs.closePath();
     const v = new THREE.Mesh(new THREE.ShapeGeometry(vs), mat.voidFace);
-    v.position.set(0, 0.165, 0.222);
-    v.rotation.y = 0;
     v.castShadow = false;
-    // Wrap onto the helm: bend each vertex back along the cylinder it sits on.
     const pv = v.geometry.attributes.position;
-    for (let i = 0; i < pv.count; i++) pv.setZ(i, -Math.pow(pv.getX(i) / 0.17, 2) * 0.09);
+    for (let i = 0; i < pv.count; i++) pv.setZ(i, faceZ(Math.abs(pv.getX(i))) + 0.004);
+    v.position.y = 0.17;
     j.head.add(v);
   }
-  const brow = plate([[-0.2, 0.05], [0, 0.0], [0.2, 0.05], [0.19, 0.0], [0, -0.06], [-0.19, 0.0]], A, { R: 0.2, thick: 0.03 });
-  brow.position.set(0, 0.235, 0.205);
+  const brow = plate([[-0.16, 0.045], [0, 0.005], [0.16, 0.045], [0.15, 0.0], [0, -0.05], [-0.15, 0.0]], A, { R: 0.17, thick: 0.028 });
+  brow.position.set(0, 0.235, faceZ(0, 0.23) - 0.012);
   brow.rotation.x = 0.1;
   j.head.add(brow);
   const eyes = [];
   for (const sx of [-1, 1]) {
     const e = eyeBlade(mat.eye, sx);
-    e.position.set(sx * 0.03, 0.171, 0.2235);
-    e.rotation.x = 0;
-    // Same wrap as the visor so it sits on the surface.
     const pe = e.geometry.attributes.position;
-    for (let i = 0; i < pe.count; i++) pe.setZ(i, -Math.pow((pe.getX(i) + sx * 0.03) / 0.17, 2) * 0.09 + 0.002);
+    for (let i = 0; i < pe.count; i++) pe.setX(i, pe.getX(i) * 0.85 + sx * 0.022);
+    for (let i = 0; i < pe.count; i++) pe.setZ(i, faceZ(Math.abs(pe.getX(i))) + 0.006);
+    e.position.y = 0.17;
     j.head.add(e);
     eyes.push(e);
   }
-  // Crown: a thin trim band and jagged iron points, tallest over the brow.
-  j.head.add(shell([[0.19, 0.27], [0.2, 0.31]], G, { segs: 8, sx: 0.96, sz: 1.17 }));
-  const crownN = 9;
+  // Crown: a thin dark-bronze circlet and a few iron points, tallest over the brow.
+  j.head.add(shell([[0.19, 0.28], [0.198, 0.315]], G, { segs: 8, sx: HX + 0.01, sz: 1.21 }));
+  const crownN = 7;
   for (let k = 0; k < crownN; k++) {
-    const a = -1.95 + (k / (crownN - 1)) * 3.9;
+    const a = -1.7 + (k / (crownN - 1)) * 3.4;
     const front = Math.cos(a);
-    const h = 0.12 + Math.max(0, front) * 0.3 + (k % 2 === 0 ? 0.05 : -0.03);
-    const sp = spike(0.032, h, A);
-    sp.position.set(Math.sin(a) * 0.185, 0.29, Math.cos(a) * 0.215);
-    sp.rotation.set(Math.cos(a) * 0.22, 0, -Math.sin(a) * 0.32);
+    const h = 0.08 + Math.max(0, front) * 0.17 + (k % 2 === 0 ? 0.03 : -0.02);
+    const sp = spike(0.02, h, A);
+    sp.position.set(Math.sin(a) * 0.19 * HX, 0.3, Math.cos(a) * 0.225);
+    sp.rotation.set(Math.cos(a) * 0.18, 0, -Math.sin(a) * 0.28);
     j.head.add(sp);
   }
-  // Horns: thick at the temple, sweeping out, back and up.
+  // Horns: out from the temples, then back and up behind the head.
   for (const sx of [-1, 1]) {
     const pts = [
-      new THREE.Vector3(sx * 0.15, 0.23, -0.02),
-      new THREE.Vector3(sx * 0.32, 0.29, -0.08),
-      new THREE.Vector3(sx * 0.47, 0.45, -0.2),
-      new THREE.Vector3(sx * 0.52, 0.68, -0.34),
-      new THREE.Vector3(sx * 0.46, 0.9, -0.44),
-      new THREE.Vector3(sx * 0.37, 1.04, -0.48),
+      new THREE.Vector3(sx * 0.13, 0.24, -0.04),
+      new THREE.Vector3(sx * 0.27, 0.3, -0.1),
+      new THREE.Vector3(sx * 0.38, 0.42, -0.24),
+      new THREE.Vector3(sx * 0.41, 0.6, -0.43),
+      new THREE.Vector3(sx * 0.36, 0.76, -0.62),
+      new THREE.Vector3(sx * 0.27, 0.84, -0.8),
     ];
-    j.head.add(taperedTube(pts, 0.085, 0.005, U, 28, 7));
-    const ring = shell([[0.085, -0.02], [0.09, 0.02]], G, { segs: 7 });
-    ring.position.copy(pts[0]).lerp(pts[1], 0.35);
-    ring.rotation.z = sx * 1.25;
-    j.head.add(ring);
+    j.head.add(taperedTube(pts, 0.075, 0.004, mat.bossHorn || U, 28, 8));
   }
 
   // ---------------------------------------------------------------- arms
@@ -620,7 +701,7 @@ export function buildBoss(mat) {
     capTrim.rotation.z = -sx * 0.46;
     ua.add(capTrim);
     // Swept fins rising off the mantle (three on the sword side, one on the other).
-    const fins = side === 'R' ? [[0.42, 0.0], [0.32, 0.13], [0.22, 0.25]] : [[0.24, 0.05]];
+    const fins = side === 'R' ? [[0.34, 0.0], [0.26, 0.13], [0.18, 0.25]] : [[0.2, 0.05]];
     fins.forEach(([h, dz]) => {
       const f = plate([[-0.07, 0], [0.07, 0], [0.03, h * 0.6], [-0.03, h], [-0.06, h * 0.45]], A, { thick: 0.02 });
       f.position.set(sx * 0.17 * big, 0.17 * big, -0.06 + dz * 0.5);
@@ -629,6 +710,7 @@ export function buildBoss(mat) {
     });
     // Upper arm: slim under the mantle so the shoulder line reads.
     ua.add((limb(S.uArm, 0.11, 0.1, U, { seg: 8 })));
+    seam(seams, ua, SEAM, 0.116, -0.08, { w: 0.05, heat: 1 });
     strap(ua, mat.bossStrap || U, 0.112, -0.3, { w: 0.045, segs: 8 });
     const rere = shell([[0.13, -0.1], [0.135, -0.26], [0.12, -0.4]], A, { segs: 7, phiStart: out - 1.3, phiLength: 2.6 });
     ua.add(rere);
@@ -637,29 +719,23 @@ export function buildBoss(mat) {
     const couter = creased(mesh(new THREE.OctahedronGeometry(0.12), A));
     couter.scale.set(1, 0.85, 1.15);
     fa.add(couter);
-    const elbow = spike(0.04, 0.2, A);
+    const elbow = spike(0.035, 0.12, A);
     elbow.rotation.x = -Math.PI / 2 - 0.25;
     elbow.position.z = -0.08;
     fa.add(elbow);
     fa.add((limb(S.fArm - 0.06, 0.1, 0.082, A, { y0: 0.06, seg: 8 })));
-    fa.add(shell([[0.085, 0.07], [0.155, -0.1], [0.16, -0.12]], A, { segs: 8, y: -S.fArm + 0.08 }));
-    fa.add(shell([[0.15, 0.065], [0.16, 0.045]], G, { segs: 8, y: -S.fArm - 0.06 }));
-    const gaunt = creased(box(0.14, 0.18, 0.16, A));
-    gaunt.position.y = -0.07;
-    j['hand' + side].add(gaunt);
-    const knuck = creased(box(0.12, 0.04, 0.17, G));
-    knuck.position.y = -0.14;
-    j['hand' + side].add(knuck);
-    for (let k = -1; k <= 1; k++) {
-      const c = spike(0.016, 0.07, A);
-      c.position.set(-sx * 0.075, -0.13, k * 0.05);
-      c.rotation.z = sx * Math.PI / 2;
-      j['hand' + side].add(c);
-    }
+    seam(seams, fa, SEAM, 0.098, 0.035, { w: 0.05, heat: 0.9 });
+    seam(seams, j['hand' + side], SEAM, 0.08, -0.005, { w: 0.025, heat: 0.5 });
+    fa.add(shell([[0.084, 0.06], [0.112, -0.05], [0.114, -0.065]], A, { segs: 8, y: -S.fArm + 0.06 }));
+    fa.add(shell([[0.108, 0.012], [0.116, -0.004]], G, { segs: 8, y: -S.fArm }));
+    // Fist closed round the grip: the grip runs along the hand's Z at y = -hand/2, the
+    // fingers are four ring segments curled round it, the back of the hand a plate.
+    j['hand' + side].add(fist(A, G, U, sx, S.hand));
 
     // ---------------------------------------------------------------- legs
     const th = j['thigh' + side];
     th.add((limb(S.thigh, 0.165, 0.125, U, { sz: 1.05, seg: 8 })));
+    seam(seams, th, SEAM, 0.168, -0.04, { sz: 1.05, w: 0.05, heat: 0.9 });
     const cuisse = plate([[-0.15, 0.0], [0.15, 0.0], [0.13, -0.42], [0, -0.52], [-0.13, -0.42]], A, { R: 0.18, thick: 0.022 });
     cuisse.position.set(0, -0.05, 0.13);
     th.add(cuisse);
@@ -679,11 +755,8 @@ export function buildBoss(mat) {
     const kneeWing = plate([[-0.17, 0.04], [0.17, 0.04], [0.12, -0.06], [0, -0.02], [-0.12, -0.06]], A, { R: 0.15, thick: 0.02 });
     kneeWing.position.set(0, 0.0, 0.13);
     sh.add(kneeWing);
-    const kneeSpike = spike(0.035, 0.17, A);
-    kneeSpike.rotation.x = Math.PI / 2 - 0.25;
-    kneeSpike.position.set(0, 0.02, 0.15);
-    sh.add(kneeSpike);
     sh.add((limb(S.shin - 0.08, 0.125, 0.08, A, { y0: 0.08, seg: 8 })));
+    seam(seams, sh, SEAM, 0.124, 0.045, { w: 0.06, heat: 1 });
     const shinGuard = plate([[-0.08, 0.0], [0.08, 0.0], [0.06, -0.52], [0, -0.6], [-0.06, -0.52]], A, { R: 0.13, thick: 0.025 });
     shinGuard.position.set(0, -0.1, 0.1);
     shinGuard.rotation.x = 0.04;
@@ -757,7 +830,7 @@ export function buildBoss(mat) {
   guard.position.z = 0.1;
   w.add(guard);
   for (const sy of [-1, 1]) {
-    const thorn = spike(0.035, 0.24, A);
+    const thorn = spike(0.03, 0.15, A);
     thorn.position.set(0, sy * 0.32, 0.1);
     thorn.rotation.x = sy * (Math.PI / 2 + 0.6);
     w.add(thorn);
@@ -775,7 +848,9 @@ export function buildBoss(mat) {
   pommel.position.z = -0.54;
   w.add(pommel);
   rig.gripL.position.set(0, 0, -0.26);
-  const sockets = addSockets(w, 0.2, 0.14 + L);
+  // The fist closes on the grip just under the guard, not through it.
+  for (const c of w.children) if (c !== rig.gripL) c.position.z += 0.05;
+  const sockets = addSockets(w, 0.25, 0.19 + L);
 
   // ---------------------------------------------------------------- cloth
   // Colliders follow the new body: boxes for the torso, capsules for the limbs.
@@ -825,9 +900,38 @@ export function buildBoss(mat) {
     const t = i / (NX - 1);
     const u = (t - 0.5) * 2; // -1..1
     const a = Math.abs(u);
-    o.set(u * 0.62, 0.52 - a * a * 0.02, -0.32 + a * a * 0.2);
+    // A curve that wraps the shoulders: behind the collar in the middle, tucked under
+    // the pauldron caps at the ends, so the top edge never reads as a flat board.
+    const pleat = i % 2 === 0 ? -0.035 : 0.035;
+    o.set(u * 0.58, 0.5 + a * a * 0.12, -0.3 + a * a * 0.3 + pleat * (1 - a * 0.7));
     j.chest.localToWorld(o);
   };
+  // A heavy fur roll along the pin line hides where the cloth starts.
+  {
+    const pts = [];
+    const o = new THREE.Vector3();
+    for (let i = 0; i < 9; i++) {
+      const u = (i / 8 - 0.5) * 2;
+      const a = Math.abs(u);
+      o.set(u * 0.6, 0.53 + a * a * 0.12, -0.31 + a * a * 0.32);
+      pts.push(o.clone());
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tube = new THREE.TubeGeometry(curve, 24, 0.1, 8, false);
+    // Flatten slightly and thin the ends so it tucks under the pauldrons.
+    const p = tube.attributes.position;
+    const n = 25;
+    for (let i = 0; i < p.count; i++) {
+      const seg = Math.floor(i / 9);
+      const t = seg / (n - 1);
+      const ring = i % 9;
+      const k = (0.55 + 0.45 * Math.sin(Math.PI * t)) * (1 + 0.14 * Math.sin(seg * 1.9 + ring * 2.3) + 0.08 * Math.sin(seg * 4.1 - ring));
+      const c = curve.getPoint(t);
+      p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k * 0.8, c.z + (p.getZ(i) - c.z) * k);
+    }
+    tube.computeVertexNormals();
+    j.chest.add(mesh(tube, mat.bossFur || mat.bossCape));
+  }
   const cape = new Cloth({ nx: NX, ny: 19, width: 1.9, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders, drag: 0.982, wind: 1.0 });
   // Tabard: a crimson strip hanging from the belt in front.
   const TX = 5;
@@ -839,5 +943,12 @@ export function buildBoss(mat) {
   const tabard = new Cloth({ nx: TX, ny: 10, width: 0.36, length: 1.12, material: mat.tabard || mat.cape, anchors: tabAnchors, colliders, drag: 0.975, wind: 0.5 });
   const cloth = new ClothSet([cape, tabard]);
 
-  return { rig, anim, cloth, sockets, eyes, height: 3.4, radius: 0.85 };
+  // The waist gap and the heart smoulder too.
+  seams.push({ jt: j.spine, off: new THREE.Vector3(0, 0.12, 0.12), r: 0.24, heat: 1.2 });
+  seams.push({ jt: j.chest, off: new THREE.Vector3(0, 0.26, 0.3), r: 0.05, heat: 0.6 });
+  // Collar gap (head rising out of the gorget) and where the mantle meets the cuirass.
+  seams.push({ jt: j.chest, off: new THREE.Vector3(0, 0.64, 0), r: 0.16, heat: 1.3 });
+  seams.push({ jt: j.chest, off: new THREE.Vector3(0.38, 0.46, 0.05), r: 0.07, heat: 0.8 });
+  seams.push({ jt: j.chest, off: new THREE.Vector3(-0.38, 0.46, 0.05), r: 0.07, heat: 0.8 });
+  return { rig, anim, cloth, sockets, eyes, seams, height: 3.5, radius: 0.85 };
 }
