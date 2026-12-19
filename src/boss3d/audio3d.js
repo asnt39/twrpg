@@ -480,6 +480,7 @@ class BossAudio {
     this._out(g, 0.3);
     src.start();
     lfo.start();
+    this._amb = [src, lfo];
 
     // Low drone pad: a minor chord on detuned saws, filtered dark, slowly moving.
     this.pad = c.createGain();
@@ -697,6 +698,63 @@ class BossAudio {
       this.pad.gain.linearRampToValueAtTime(0.05, t + 3);
       this.padFilter.frequency.linearRampToValueAtTime(380, t + 2);
     }
+  }
+
+  // The demon king blinks out: a sucked-in breath of noise, then a low thud and a dark ring.
+  teleport() {
+    if (!this.ok()) return;
+    this._noiseBurst({ dur: 0.7, type: 'bandpass', f0: 300, f1: 2600, q: 1.4, peak: 0.22, attack: 0.55, send: 0.8 });
+    this._tone({ t: 0.6, type: 'sine', f0: 110, f1: 32, dur: 0.9, peak: 0.55, send: 0.7 });
+    this._noiseBurst({ t: 0.6, dur: 0.5, type: 'lowpass', f0: 900, f1: 120, peak: 0.25, send: 0.8 });
+    this._metal(155, { peak: 0.05, dur: 1.6, send: 1, bright: 0.4 });
+  }
+
+  // The portal opening: a glassy rising shimmer.
+  portalOpen() {
+    if (!this.ok()) return;
+    for (let i = 0; i < 4; i++) {
+      this._tone({ t: i * 0.12, type: 'sine', f0: 660 * (1 + i * 0.25), f1: 990 * (1 + i * 0.25), dur: 1.6, peak: 0.035, attack: 0.4, send: 1 });
+    }
+    this._noiseBurst({ dur: 1.4, type: 'highpass', f0: 4000, f1: 7000, peak: 0.05, attack: 0.6, send: 1 });
+  }
+
+  // Stepping through: a fast upward sweep into a bright hiss.
+  warp() {
+    if (!this.ok()) return;
+    this._tone({ type: 'sawtooth', f0: 80, f1: 1800, dur: 0.9, peak: 0.08, attack: 0.05, send: 0.5 });
+    this._noiseBurst({ dur: 1.0, type: 'bandpass', f0: 400, f1: 6000, q: 0.8, peak: 0.3, attack: 0.7, send: 0.6 });
+  }
+
+  // End of Act 3: stop every loop and fade out, but hand the (already unlocked) AudioContext to
+  // the next scene so mobile browsers don't need another gesture to make sound.
+  handoff() {
+    const c = this.ctx;
+    if (!c) return null;
+    clearInterval(this._padTimer);
+    clearInterval(this._crackle);
+    if (this._drum) clearInterval(this._drum);
+    this._drum = null;
+    const t = c.currentTime;
+    this.master.gain.cancelScheduledValues(t);
+    this.master.gain.setValueAtTime(this.master.gain.value, t);
+    this.master.gain.linearRampToValueAtTime(0, t + 0.35);
+    const stop = [...(this.padOsc || []), ...(this._amb || [])];
+    for (const o of stop) {
+      try { o.stop(t + 0.4); } catch (e) { /* already stopped */ }
+    }
+    // BGM tracks are media elements: stop them outright.
+    this._bgmWanted = false;
+    this._pendingBgm = null;
+    this._bgmGen++;
+    for (const tr of Object.values(this._bgm || {})) {
+      if (tr.timer) { clearTimeout(tr.timer); tr.timer = null; }
+      try { tr.el.pause(); } catch (e) { /* ignore */ }
+    }
+    const master = this.master;
+    setTimeout(() => master.disconnect(), 600);
+    this.ctx = null;
+    this.started = false;
+    return c;
   }
 
   toggleMute() {
