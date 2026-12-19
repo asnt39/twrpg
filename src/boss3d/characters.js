@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Rig } from './rig.js';
 import { PoseAnimator, compileClips } from './anim.js';
 import { Cloth, ClothSet } from './cloth.js';
+import { LAB, labCfg } from './lab.js';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import {
@@ -400,7 +401,49 @@ export function bossMaterials(mat, tex) {
     roughnessMap: tex.clothBoss.roughnessMap, side: THREE.DoubleSide, alphaTest: 0.5,
   });
   for (const k of ['bossPlate', 'bossUnder', 'bossTrim', 'bossStrap', 'bossFur', 'bossHorn']) withAura(mat[k]);
+  if (LAB) labMaterials(mat, tex);
   return mat;
+}
+
+// Viewer-only look (see lab.js). Plate: a touch less mirror-like and a little lighter so the
+// hammered relief and the edges read as worked steel instead of a dark blob; brighter, tighter
+// bronze trim for contrast. Cape: less torn cloth (heavier wool) and a dark wine lining.
+function labMaterials(mat, tex) {
+  const P = mat.bossPlate;
+  P.color.set(0x7a7b84);
+  P.metalness = 0.84;
+  P.roughness = 0.82;
+  P.normalScale.set(0.85, 0.85);
+  P.envMapIntensity = 1.2;
+  const T = mat.bossTrim;
+  T.color.set(0x7c5b33);
+  T.roughness = 0.62;
+  T.envMapIntensity = 1.3;
+  mat.bossUnder.color.set(0xa4a4ac);
+  const cb = tex.clothBossLab || tex.clothBoss;
+  mat.bossCape.map = cb.map;
+  mat.bossCape.normalMap = cb.normalMap;
+  mat.bossCape.roughnessMap = cb.roughnessMap;
+  mat.bossCape.normalScale = new THREE.Vector2(1.5, 1.5);
+  mat.bossCape.color.set(0x962722);
+  mat.bossCape.needsUpdate = true;
+  // Inner layer: drawn from the same simulated sheet, pushed a few cm toward the body in the
+  // vertex shader, so the cape has a visible thickness at its edges and a dark inside.
+  const lin = new THREE.MeshStandardMaterial({
+    color: 0x2a0d10, metalness: 0, roughness: 1, map: cb.map, normalMap: cb.normalMap,
+    normalScale: new THREE.Vector2(0.8, 0.8), side: THREE.DoubleSide, alphaTest: 0.5,
+  });
+  lin.userData.off = { value: 0.024 };
+  lin.onBeforeCompile = (sh) => {
+    sh.uniforms.uLineOff = lin.userData.off;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uLineOff;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uLineOff;');
+  };
+  lin.customProgramCacheKey = () => 'capeLining';
+  mat.bossCapeLining = lin;
+  // Thin burning veins along the horns (fed from the loop, dimmer than the eyes).
+  mat.hornVein = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 0.24, 0.07) });
 }
 
 // Fold a lathe's front back from x = 0 so it carries a centre ridge, then crease only that
@@ -507,6 +550,28 @@ function eyeBlade(mat, sx) {
   sh.lineTo(0, -0.007);
   sh.closePath();
   const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat);
+  m.castShadow = false;
+  return m;
+}
+
+// A glowing vein half-sunk along the outer top of a horn (same curve and taper as taperedTube),
+// running from the temple most of the way to the tip.
+function hornVein(pts, r0, r1, sx, mat) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const W = new THREE.Vector3(sx * 0.25, 1, 0.3).normalize();
+  const T = new THREE.Vector3();
+  const D = new THREE.Vector3();
+  const out = [];
+  const n = 16;
+  for (let i = 0; i <= n; i++) {
+    const t = 0.05 + (i / n) * 0.55;
+    const p = curve.getPointAt(t);
+    curve.getTangentAt(t, T);
+    D.copy(W).addScaledVector(T, -W.dot(T)).normalize();
+    const r = r0 + (r1 - r0) * Math.pow(t, 0.8);
+    out.push(p.addScaledVector(D, r * 0.93));
+  }
+  const m = taperedTube(out, 0.0045, 0.0008, mat, 32, 5);
   m.castShadow = false;
   return m;
 }
@@ -687,6 +752,7 @@ export function buildBoss(mat) {
       new THREE.Vector3(sx * 0.27, 0.84, -0.8),
     ];
     j.head.add(taperedTube(pts, 0.075, 0.004, mat.bossHorn || U, 28, 8));
+    if (LAB && mat.hornVein) j.head.add(hornVein(pts, 0.075, 0.004, sx, mat.hornVein));
   }
 
   // ---------------------------------------------------------------- arms
@@ -950,7 +1016,8 @@ export function buildBoss(mat) {
     const a = Math.abs(u);
     // A curve that wraps the shoulders: behind the collar in the middle, tucked under
     // the pauldron caps at the ends, so the top edge never reads as a flat board.
-    const pleat = i % 2 === 0 ? -0.035 : 0.035;
+    const pd = LAB ? 0.07 : 0.035; // lab: deeper pleats so heavy cloth hangs in vertical folds
+    const pleat = i % 2 === 0 ? -pd : pd;
     o.set(u * 0.58, 0.5 + a * a * 0.12, -0.32 + a * a * 0.18 + pleat * (1 - a * 0.7));
     j.chest.localToWorld(o);
   };
@@ -980,7 +1047,13 @@ export function buildBoss(mat) {
     tube.computeVertexNormals();
     j.chest.add(mesh(tube, mat.bossFur || mat.bossCape));
   }
-  const cape = new Cloth({ nx: NX, ny: 19, width: 1.9, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders: capeColliders, drag: 0.986, wind: 1.0, billow: 11, backOnly: true });
+  // Lab (viewer): heavier wool. Denser grid and an extra solver pass on high quality, more weight
+  // toward the hem, more damping, a softer slower billow; the lining layer only on high quality.
+  const labHi = LAB && labCfg.quality === 'high';
+  const capeOpts = LAB
+    ? { width: 1.72, ny: labHi ? 24 : 19, drag: 0.976, wind: 0.6, billow: 4.5, weight: 0.7, ripple: 0.62, rippleAmp: 0.7, iterations: labHi ? 4 : 3 }
+    : { width: 1.9, ny: 19, drag: 0.986, wind: 1.0, billow: 11 };
+  const cape = new Cloth({ nx: NX, length: 3.05, material: mat.bossCape || mat.cape, anchors: capeAnchors, colliders: capeColliders, backOnly: true, ...capeOpts });
   // Tabard: a crimson strip hanging from the belt in front.
   const TX = 5;
   const tabAnchors = (i, o) => {
@@ -990,6 +1063,22 @@ export function buildBoss(mat) {
   };
   const tabard = new Cloth({ nx: TX, ny: 10, width: 0.34, length: 0.98, material: mat.tabard || mat.cape, anchors: tabAnchors, colliders, drag: 0.978, wind: 0.5, billow: 3 });
   const cloth = new ClothSet([cape, tabard]);
+  if (labHi && mat.bossCapeLining) {
+    const lining = new THREE.Mesh(cape.geo, mat.bossCapeLining);
+    lining.frustumCulled = false;
+    lining.castShadow = false;
+    lining.receiveShadow = true;
+    cloth.mesh.add(lining);
+    // Push the lining toward the body: pick the offset sign from the hanging sheet's normal.
+    cape.update(0);
+    const nrm = cape.geo.attributes.normal;
+    const mid = Math.floor(cape.ny / 2) * cape.nx + Math.floor(cape.nx / 2);
+    const nv = new THREE.Vector3().fromBufferAttribute(nrm, mid);
+    const pv = new THREE.Vector3().fromBufferAttribute(cape.geo.attributes.position, mid);
+    const body = j.spine.getWorldPosition(new THREE.Vector3());
+    const off = mat.bossCapeLining.userData.off;
+    off.value = Math.abs(off.value) * (nv.dot(body.sub(pv)) >= 0 ? 1 : -1);
+  }
 
   // The waist gap and the heart smoulder too.
   seams.push({ jt: j.spine, off: new THREE.Vector3(0, 0.12, 0.12), r: 0.24, heat: 1.2 });

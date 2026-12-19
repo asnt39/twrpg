@@ -13,7 +13,8 @@ import { loadActor } from './models.js';
 import { buildEnvironment } from './environment.js';
 import { FX } from './fx.js';
 import { Player, PLAYER_CFG } from './player.js';
-import { Boss, BOSS_CFG } from './boss.js';
+import { Boss, BOSS_CFG, ATTACKS } from './boss.js';
+import { LAB, labCfg, attackPulse } from './lab.js';
 import { SoulsCamera } from './camera.js';
 import { Input3D } from './input3d.js';
 import { buildComposer } from './post.js';
@@ -41,6 +42,7 @@ async function boot(opts) {
   const quality = params.get('q') === 'low' || params.get('q') === 'high' ? params.get('q') : coarse ? 'low' : 'high';
   const prCap = Number(params.get('pr')) || (quality === 'high' ? 1.75 : 1.5);
   const dynRes = params.get('dyn') !== '0';
+  labCfg.quality = quality;
 
   // ---------------------------------------------------------------- DOM
   const deferReveal = !!opts.deferReveal;
@@ -138,6 +140,8 @@ async function boot(opts) {
     clothBoss: clothSet(quality === 'high' ? 512 : 256, 0.3, 133),
     bladeRunes: bladeRuneTex(),
   };
+  // Viewer lab: a less torn, heavier cape cloth (see lab.js).
+  if (LAB) tex.clothBossLab = clothSet(quality === 'high' ? 512 : 256, 0.12, 133);
   const mat = makeMaterials(tex);
   const env = buildEnvironment(scene, renderer, { quality, metalNormal: tex.metal.normalMap });
   // The way back out, behind where the hero walked in (player spawn is z = -8.5).
@@ -542,6 +546,63 @@ async function boot(opts) {
 
   function setEyes(k) {
     mat.eye.color.copy(eyeBase).multiplyScalar(k);
+  }
+
+  // ---------------------------------------------------------------- viewer lab look
+  // Only with ?view=1 (LAB). Glow order: eyes > horn veins / seams > core, every part swelling a
+  // little into each strike of the clip being shown, more in phase 2; the blade carries embers
+  // and a heat halo (dark fire on top in phase 2).
+  const LAB_EYE = new THREE.Color(9, 1.0, 0.3);
+  // A soft additive halo in front of each eye slit, so the eyes stay the hottest point on him
+  // even where bloom flattens the HDR values (head joint, not the eye mesh: that one is baked).
+  let labEyeHalo = null;
+  if (LAB && bossActor.rig && bossActor.rig.j && bossActor.rig.j.head) {
+    labEyeHalo = [-1, 1].map((sx) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: env.dotTex, color: 0xff5010, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+      }));
+      sp.position.set(sx * 0.066, 0.176, 0.212);
+      sp.scale.setScalar(0.15);
+      sp.renderOrder = 3;
+      bossActor.rig.j.head.add(sp);
+      return sp;
+    });
+  }
+  const labAtk = {};
+  for (const a of Object.values(ATTACKS)) labAtk[a.clip] = a;
+  let labA = 0;
+  const _la = new THREE.Vector3();
+  const _lb = new THREE.Vector3();
+  function labLook(rdt) {
+    const st = viewer.st;
+    const p2 = viewer.phase;
+    const want = viewer.resting ? 0 : attackPulse(labAtk[st.clip], bossActor.time);
+    if (!st.paused) labA += (want - labA) * (1 - Math.exp(-rdt * (st.slow ? 2.5 : 10)));
+    const a = labA;
+    const t = time.real;
+    const fl = 0.78 + 0.12 * Math.sin(t * 7.3) + 0.08 * Math.sin(t * 13.1 + 1.7) + 0.06 * Math.sin(t * 2.1);
+    mat.eye.color.copy(LAB_EYE).multiplyScalar((0.94 + 0.06 * Math.sin(t * 5.3)) * (1 + 0.28 * a) * (1 + 0.15 * p2));
+    const k = fl * (1 + 0.35 * p2) * (1 + 0.12 * a);
+    if (mat.emberSeam) mat.emberSeam.color.setRGB(3.0 * k, 0.72 * k, 0.18 * k);
+    if (mat.emberCore) mat.emberCore.emissiveIntensity = 0.6 * (0.85 + 0.3 * (fl - 0.78)) * (1 + 0.4 * p2) * (1 + 0.14 * a);
+    if (mat.hornVein) {
+      const h = (0.85 + 0.15 * fl) * (1 + 0.3 * p2) * (1 + 0.2 * a);
+      mat.hornVein.color.setRGB(1.1 * h, 0.24 * h, 0.07 * h);
+    }
+    if (labEyeHalo) {
+      const e = (0.92 + 0.08 * Math.sin(t * 5.3)) * (1 + 0.45 * a) * (1 + 0.25 * p2);
+      for (const sp of labEyeHalo) {
+        sp.material.color.setRGB(1.5 * e, 0.32 * e, 0.09 * e);
+        sp.scale.setScalar(0.15 * (1 + 0.25 * a + 0.1 * p2));
+      }
+    }
+    const rk = (1 + 0.6 * a) * (1 + 0.4 * p2);
+    mat.rune.color.setRGB(2.2 * rk, 0.35 * rk, 0.12 * rk);
+    BOSS_AURA.uAuraStrength.value = (0.85 + 0.35 * p2) * (0.88 + 0.12 * Math.sin(t * 1.7)) * (1 + 0.15 * a);
+    const dt = st.paused ? 0 : rdt * (st.slow ? 0.25 : 1);
+    if (dt > 0 && bossActor.root.visible) {
+      fx.bladeAura(bossActor.sockets.base.getWorldPosition(_la), bossActor.sockets.tip.getWorldPosition(_lb), a, p2, dt);
+    }
   }
 
   function stageIntro() {
@@ -1227,7 +1288,7 @@ async function boot(opts) {
     }
     // The demon king's joints smoulder (more in phase 2) and the seams flicker.
     if (bossActor.root.visible && bossActor.seams.length && mode !== 'victory' && simDt > 0) {
-      const p2 = boss.phase === 2 ? 1 : 0;
+      const p2 = LAB && viewer ? viewer.phase : boss.phase === 2 ? 1 : 0;
       const rate = (quality === 'high' ? 10 : 6) * (1 + p2 * 0.8);
       for (let i = 0; i < bossActor.seams.length; i++) {
         const s = bossActor.seams[i];
@@ -1251,6 +1312,7 @@ async function boot(opts) {
       mat.emberSeam.color.setRGB(2.6 * k, 0.62 * k, 0.16 * k);
       if (mat.emberCore) mat.emberCore.emissiveIntensity = 0.45 * (0.85 + 0.3 * (fl - 0.78)) * (boss.phase === 2 ? 1.4 : 1);
     }
+    if (LAB && viewer) labLook(rdt);
     fx.update(simDt);
     env.update(simDt, time.real);
     portal.update(rdt, mode === 'warp' ? null : camera.position);
