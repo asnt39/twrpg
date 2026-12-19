@@ -23,10 +23,12 @@ import { CrossyFX } from './fx.js';
 import { healList, reaction, itemName, POTION, WANDRAGON_LINES, NAMES } from './story.js';
 
 const SKY = 0xbfe4f4;
-const CAM_DIR = new THREE.Vector3(-0.36, 0.78, 0.52).normalize(); // quarter view, ~50° down
+// Quarter view, ~50° down, from behind-left: forward (-z) runs to the top-right of the screen,
+// +x to the bottom-right. Screen directions map straight onto the hero's (up = forward).
+const CAM_DIR = new THREE.Vector3(0.36, 0.78, 0.52).normalize();
 const CAM_DIST = 40;
-const ORO = { x: -1.2, r: 20 }; // where the king lies (centre)
-const WAN = { x: 0.3, r: 21 }; // where 완드래곤 stands
+const ORO = { x: -1.2, r: SHOULDER_ROW + 2 }; // where the king lies (centre)
+const WAN = { x: 0.3, r: SHOULDER_ROW + 3 }; // where 완드래곤 stands
 
 let running = null;
 
@@ -59,7 +61,7 @@ async function boot(opts) {
   document.body.appendChild(host);
 
   const hud = new CrossyHud(hudCanvas);
-  const ui = { white: 1, blush: 0, err: { t: -1 }, hint: null, log: null, dialog: null, items: null, marker: null, touch: coarse, showPad: false, pad: null, muted: false };
+  const ui = { white: 1, blush: 0, dark: 0, vn: null, err: { t: -1 }, hint: null, log: null, dialog: null, items: null, marker: null, touch: coarse, showPad: false, pad: null, muted: false };
   // Touch devices held upright are force-rotated to landscape by CSS (index.html).
   const forcedLand = () => coarse && window.innerHeight > window.innerWidth;
   let cssW = forcedLand() ? window.innerHeight : window.innerWidth;
@@ -111,7 +113,7 @@ async function boot(opts) {
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 3;
   scene.add(sun, sun.target);
-  const SUN_OFF = new THREE.Vector3(-9, 18, 7);
+  const SUN_OFF = new THREE.Vector3(9, 18, 7); // over the camera's shoulder
 
   // ---------------------------------------------------------------- content
   initMaterials();
@@ -142,17 +144,20 @@ async function boot(opts) {
   wan.position.set(WAN.x, SHOULDER_Y, -WAN.r);
   scene.add(wan);
   const helm = helmModel();
-  helm.position.set(-3.1, SHOULDER_Y, -20.2);
+  helm.position.set(-3.1, SHOULDER_Y, -(ORO.r + 0.2));
   helm.rotation.set(0.2, 0.7, Math.PI / 2.3);
   helm.position.y += 0.28;
   scene.add(helm);
   const plate = plateModel();
-  plate.position.set(1.6, SHOULDER_Y + 0.02, -19.8);
+  plate.position.set(1.6, SHOULDER_Y + 0.02, -(ORO.r - 0.2));
   plate.rotation.y = 0.6;
   scene.add(plate);
-  for (const k of ['20,-3', '20,-2', '20,-1', '20,0', '21,0', '21,1']) blocked.add(k);
+  for (const c of [-3, -2, -1, 0]) blocked.add(`${ORO.r},${c}`);
+  for (const c of [0, 1]) blocked.add(`${WAN.r},${c}`);
   // Hero can't go past the shoulder's rail.
-  hero.maxRow = 21;
+  hero.maxRow = SHOULDER_ROW + 3;
+  // Warm the cache for the standing illustration shown at the end.
+  import('../vn/assets.js').then((m) => m.preloadVNAssets()).catch(() => {});
 
   const input = new CrossyInput(host);
   input.onGesture = () => audio.unlock();
@@ -340,13 +345,21 @@ async function boot(opts) {
     log('[완드래곤 사망]', 2.6);
     yield 2.4;
     void truck;
-    // Back to the player.
-    zoomTarget = 1.12;
-    audio.bedLevel(0.05, 2);
-    hero.locked = false;
-    phase = 'approach';
-    phaseT = 0;
-    hint(coarse ? '쓰러진 오로팜에게 다가가자' : '쓰러진 오로팜에게 다가가자 (방향키)', 4);
+    // The genre slips again: a dating sim leaks in. Glitch, then the roadside goes soft and pink,
+    // an affection meter appears, and the rest plays as VN beats (no more free movement).
+    ui.err = { t: 0, main: 'ERR_GENRE_MISMATCH', sub: 'expected: road_crossing   received: dating_sim' };
+    audio.glitch();
+    shake = Math.max(shake, 0.35);
+    hitstop = 0.08;
+    yield 0.55;
+    ui.vn = { a: 0, aff: 0 };
+    audio.bedLevel(0.03, 1.5);
+    audio.chime();
+    zoomTarget = 1.32;
+    hero.yawTarget = Math.atan2(ORO.x - hero.c, hero.r - ORO.r);
+    yield 1.0;
+    yield say(null, '[길가에 오로팜이 쓰러져 있다. 숨은 아직 붙어 있다.]');
+    openItems();
   }
 
   function impact() {
@@ -414,7 +427,7 @@ async function boot(opts) {
     audio.rise();
     yield () => phaseT > 1.7;
     yield say('oro', re.line);
-    yield 0.3;
+    yield 0.15;
     toVN();
   }
 
@@ -547,7 +560,7 @@ async function boot(opts) {
       if (e.pad) ui.padHeld = input.padHeld;
     }
     // Outside free movement a tap just advances text.
-    if (tap && phase !== 'play' && phase !== 'approach' && phase !== 'items') confirm = true;
+    if (tap && phase !== 'play' && phase !== 'items') confirm = true;
 
     // Hitstop freezes the world but not the HUD.
     let wdt = dt;
@@ -574,18 +587,9 @@ async function boot(opts) {
         ui.showPad = true;
         hint(coarse ? '탭: 앞으로 · 스와이프 / 패드: 방향' : '↑ / W: 앞으로 · ← → ↓ 로 이동', 4.5);
       }
-    } else if (phase === 'play' || phase === 'approach') {
+    } else if (phase === 'play') {
       for (const d of dirs) hero.request(d);
       if (tap) hero.request('up');
-      if (phase === 'approach') {
-        const near = Math.abs(hero.c - ORO.x) <= 1.9 && Math.abs(hero.r - ORO.r) <= 1 && !hero.hopping;
-        if (near) {
-          hero.locked = true;
-          hero.queue.length = 0;
-          hero.yawTarget = Math.atan2(ORO.x - hero.c, hero.r - ORO.r);
-          openItems();
-        }
-      }
     } else if (phase === 'items') {
       const n = healItems.length;
       itemsState.age += dt;
@@ -622,9 +626,10 @@ async function boot(opts) {
         fx.dust(ORO.x, 0, -ORO.r, 14);
       }
     } else if (phase === 'tovn') {
-      ui.blush = Math.min(1, phaseT / 0.9);
-      audio.bedLevel(0.0001, 0.8);
-      if (phaseT > 1.0 && !ui._vnLaunch) {
+      // Short fade to dark, then the standing illustration (src/vn/).
+      ui.dark = Math.min(1, phaseT / 0.5);
+      audio.bedLevel(0.0001, 0.5);
+      if (phaseT > 0.52 && !ui._vnLaunch) {
         ui._vnLaunch = true;
         launchVN();
       }
@@ -721,7 +726,7 @@ async function boot(opts) {
       want = _v.set((ORO.x + WAN.x + hero.x) / 3 + 0.4, 0, -(ORO.r + 0.2));
       if (rogueHit && phase === 'cutscene') want.x -= 1.2;
     } else {
-      want = _v.set(Math.max(-3, Math.min(3, hero.x * 0.55)), 0, -hero.rz - 1.4);
+      want = _v.set(Math.max(-3, Math.min(3, hero.x * 0.55)), 0, -hero.rz - 2.0);
     }
     const k = 1 - Math.exp(-dt * (phase === 'play' ? 5 : 2.6));
     camTarget.lerp(want, k);
@@ -739,18 +744,16 @@ async function boot(opts) {
       ui.log.a = Math.max(0, Math.min(1, logT * 2.5));
       if (logT <= 0) ui.log = null;
     }
+    if (phase !== 'enter' && ui.err.t >= 0 && ui.err.t < 2) ui.err.t += dt;
+    if (ui.vn) ui.vn.a = Math.min(1, ui.vn.a + dt / 0.7);
     ui.items = phase === 'items' && itemsState ? {
-      title: '아이템 사용 · 오로팜', subtitle: '쓰러져 있다', list: healItems, sel: itemsState.sel, age: itemsState.age,
+      title: '무엇을 쓸까?', subtitle: '오로팜 · 쓰러져 있다', list: healItems, sel: itemsState.sel, age: itemsState.age,
       footer: coarse ? '눌러서 사용' : '↑ ↓ 선택 · Space / Enter 사용',
     } : null;
     ui.marker = null;
-    if (phase === 'approach') {
-      _v.set(ORO.x, 1.0, -ORO.r).project(camera);
-      ui.marker = { x: (_v.x * 0.5 + 0.5) * cssW, y: (0.5 - _v.y * 0.5) * cssH, text: '다친 오로팜' };
-    }
     ui.pad = input.pad;
     ui.touch = input.touch;
-    ui.showPad = phase === 'play' || phase === 'approach';
+    ui.showPad = phase === 'play';
   }
 
   function render() {
@@ -807,7 +810,7 @@ async function boot(opts) {
   requestAnimationFrame(frame);
 
   const api = {
-    scene, camera, renderer, hero, traffic, ui, stats, input,
+    scene, camera, renderer, hero, traffic, ui, stats, input, SHOULDER_ROW, ORO,
     get phase() { return phase; },
     setPaused(v) {
       paused = !!v;

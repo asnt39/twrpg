@@ -19,6 +19,16 @@ export function loadCrossyFonts() {
   return Promise.race([wait, new Promise((r) => setTimeout(r, 2000))]);
 }
 
+function heart(g, x, y, r, fill) {
+  g.beginPath();
+  g.moveTo(x, y + r * 0.9);
+  g.bezierCurveTo(x - r * 1.6, y - r * 0.2, x - r * 0.7, y - r * 1.3, x, y - r * 0.45);
+  g.bezierCurveTo(x + r * 0.7, y - r * 1.3, x + r * 1.6, y - r * 0.2, x, y + r * 0.9);
+  g.closePath();
+  g.fillStyle = fill;
+  g.fill();
+}
+
 function rr(g, x, y, w, h, r) {
   g.beginPath();
   g.moveTo(x + r, y);
@@ -81,6 +91,11 @@ export class CrossyHud {
     g.clearRect(0, 0, w, h);
     const s = Math.max(0.72, Math.min(1.3, Math.min(w / 1100, h / 680) * 1.1));
     this.s = s;
+    // After 완드래곤's accident the road scene turns into a dating sim: soft pink wash, vignette,
+    // an affection meter, and VN-style boxes.
+    const vn = ui.vn && ui.vn.a > 0.001 ? ui.vn : null;
+    this.vn = vn ? vn.a : 0;
+    if (vn) this._vnWash(vn, s, t);
 
     if (ui.marker) this._marker(ui.marker, s, t);
     if (ui.touch && ui.showPad) this._pad(ui, s);
@@ -89,7 +104,7 @@ export class CrossyHud {
     if (ui.dialog) this._dialog(ui.dialog, s, t);
     if (ui.items) this._items(ui.items, s, t);
     else this.layout.items = [];
-    if (ui.err && ui.err.t >= 0 && ui.err.t < 0.9) this._err(ui.err.t, s);
+    if (ui.err && ui.err.t >= 0 && ui.err.t < 0.9) this._err(ui.err, s);
     if (ui.muted) {
       g.font = `${Math.round(13 * s)}px ${FONT}`;
       g.fillStyle = 'rgba(28,29,34,0.6)';
@@ -100,14 +115,80 @@ export class CrossyHud {
       g.fillStyle = `rgba(244,248,255,${Math.min(1, ui.white)})`;
       g.fillRect(0, 0, w, h);
     }
+    if (ui.dark > 0.001) {
+      g.fillStyle = `rgba(10,8,14,${Math.min(1, ui.dark)})`;
+      g.fillRect(0, 0, w, h);
+    }
     if (ui.blush > 0.001) {
       g.fillStyle = `rgba(255,236,242,${Math.min(1, ui.blush)})`;
       g.fillRect(0, 0, w, h);
     }
   }
 
+  _vnWash(vn, s, t) {
+    const g = this.g;
+    const { w, h } = this;
+    const a = vn.a;
+    g.save();
+    g.globalAlpha = a;
+    const wash = g.createLinearGradient(0, 0, w, h);
+    wash.addColorStop(0, 'rgba(255,196,220,0.26)');
+    wash.addColorStop(0.5, 'rgba(255,236,244,0.1)');
+    wash.addColorStop(1, 'rgba(208,190,255,0.24)');
+    g.fillStyle = wash;
+    g.fillRect(0, 0, w, h);
+    const vig = g.createRadialGradient(w / 2, h * 0.46, Math.min(w, h) * 0.32, w / 2, h * 0.46, Math.max(w, h) * 0.75);
+    vig.addColorStop(0, 'rgba(255,240,246,0)');
+    vig.addColorStop(1, 'rgba(255,214,230,0.72)');
+    g.fillStyle = vig;
+    g.fillRect(0, 0, w, h);
+    // Drifting sparkles.
+    for (let i = 0; i < 22; i++) {
+      const px = ((i * 151.3 + t * (7 + (i % 5) * 3)) % (w + 40)) - 20;
+      const py = (h * ((i * 0.618) % 1) - t * (5 + (i % 3) * 4) + h * 2) % h;
+      g.fillStyle = `rgba(255,255,255,${0.35 + 0.3 * Math.sin(t * 1.7 + i)})`;
+      g.beginPath();
+      g.arc(px, py, (1.2 + (i % 3)) * s, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Affection meter, top-left.
+    const mx = 20 * s;
+    const my = 20 * s;
+    const mw = 230 * s;
+    const mh = 46 * s;
+    g.fillStyle = 'rgba(255,255,255,0.86)';
+    rr(g, mx, my, mw, mh, mh / 2);
+    g.fill();
+    g.strokeStyle = 'rgba(214,96,140,0.6)';
+    g.lineWidth = 2;
+    g.stroke();
+    heart(g, mx + 26 * s, my + mh / 2, 9 * s, '#ff7aa2');
+    g.font = `${Math.round(14 * s)}px ${FONT}`;
+    g.fillStyle = '#7b3a58';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText('호감도', mx + 44 * s, my + mh / 2 + 1);
+    const bx = mx + 96 * s;
+    const bw = mw - 150 * s;
+    const bh = 10 * s;
+    g.fillStyle = 'rgba(214,96,140,0.18)';
+    rr(g, bx, my + mh / 2 - bh / 2, bw, bh, bh / 2);
+    g.fill();
+    if (vn.aff > 0) {
+      g.fillStyle = '#ff7aa2';
+      rr(g, bx, my + mh / 2 - bh / 2, (bw * vn.aff) / 100, bh, bh / 2);
+      g.fill();
+    }
+    g.fillStyle = '#7b3a58';
+    g.textAlign = 'right';
+    g.fillText(`${vn.aff}%`, mx + mw - 16 * s, my + mh / 2 + 1);
+    g.restore();
+    g.textBaseline = 'alphabetic';
+  }
+
   // ERR_GENRE_MISMATCH: sliced, colour-split, gone in under a second.
-  _err(t, s) {
+  _err(err, s) {
+    const t = err.t;
     const g = this.g;
     const { w, h } = this;
     const a = t < 0.08 ? t / 0.08 : t > 0.7 ? Math.max(0, 1 - (t - 0.7) / 0.2) : 1;
@@ -121,7 +202,7 @@ export class CrossyHud {
     g.font = `700 ${size}px ${MONO}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const txt = 'ERR_GENRE_MISMATCH';
+    const txt = err.main || 'ERR_GENRE_MISMATCH';
     const jx = (Math.random() - 0.5) * 10 * s * (t < 0.3 ? 1 : 0.3);
     g.globalCompositeOperation = 'lighter';
     g.fillStyle = 'rgba(255,40,80,0.9)';
@@ -142,7 +223,7 @@ export class CrossyHud {
     }
     g.font = `${Math.round(13 * s)}px ${MONO}`;
     g.fillStyle = 'rgba(244,246,248,0.75)';
-    g.fillText('expected: soulslike   received: road_crossing', w / 2, y + 28 * s);
+    g.fillText(err.sub || 'expected: soulslike   received: road_crossing', w / 2, y + 28 * s);
     g.restore();
     g.textBaseline = 'alphabetic';
   }
@@ -210,17 +291,44 @@ export class CrossyHud {
     g.translate(-w / 2, -(y + bh));
     g.globalAlpha = pop;
     // Drop shadow + panel.
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    rr(g, x + 4 * s, y + 5 * s, bw, bh, 16 * s);
-    g.fill();
-    g.fillStyle = '#fbfbf8';
-    rr(g, x, y, bw, bh, 16 * s);
-    g.fill();
-    g.strokeStyle = INK;
-    g.lineWidth = 3 * s;
-    g.stroke();
+    const vn = this.vn > 0.5;
+    if (vn) {
+      g.fillStyle = 'rgba(255,255,255,0.92)';
+      rr(g, x, y, bw, bh, 22 * s);
+      g.fill();
+      g.strokeStyle = 'rgba(214,96,140,0.78)';
+      g.lineWidth = 2.5 * s;
+      g.stroke();
+      g.strokeStyle = 'rgba(255,190,210,0.9)';
+      g.lineWidth = 1;
+      rr(g, x + 6 * s, y + 6 * s, bw - 12 * s, bh - 12 * s, 17 * s);
+      g.stroke();
+    } else {
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      rr(g, x + 4 * s, y + 5 * s, bw, bh, 16 * s);
+      g.fill();
+      g.fillStyle = '#fbfbf8';
+      rr(g, x, y, bw, bh, 16 * s);
+      g.fill();
+      g.strokeStyle = INK;
+      g.lineWidth = 3 * s;
+      g.stroke();
+    }
     // Name tab.
-    if (d.speaker) {
+    if (d.speaker && vn) {
+      g.font = `${Math.round(17 * s)}px ${FONT}`;
+      const nw = g.measureText(d.speaker).width + 34 * s;
+      const nh = 32 * s;
+      const nx = x + 24 * s;
+      const ny = y - nh * 0.55;
+      g.fillStyle = '#4a2a4f';
+      rr(g, nx, ny, nw, nh, nh / 2);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillText(d.speaker, nx + 17 * s, ny + nh / 2 + 1);
+    } else if (d.speaker) {
       g.font = `${Math.round(17 * s)}px ${FONT}`;
       const nw = g.measureText(d.speaker).width + 28 * s;
       const nh = 32 * s;
@@ -242,7 +350,7 @@ export class CrossyHud {
     g.font = `${size}px ${FONT}`;
     g.textAlign = 'left';
     g.textBaseline = 'top';
-    g.fillStyle = d.system ? '#5a5d66' : INK;
+    g.fillStyle = vn ? (d.system ? '#8a6478' : '#3a2738') : d.system ? '#5a5d66' : INK;
     const lines = wrap(g, d.text, bw - 48 * s);
     // Reveal by position in the full text, keeping the final wrap so lines never jump.
     const n = Math.floor(d.shown);
@@ -257,7 +365,9 @@ export class CrossyHud {
       g.fillText(line.slice(0, k), x + 24 * s, ly);
       ly += size * 1.45;
     }
-    if (d.done && !d.noArrow) {
+    if (d.done && !d.noArrow && vn) {
+      heart(g, x + bw - 32 * s, y + bh - 24 * s + Math.sin(t * 5) * 3 * s, 7 * s, '#ff7aa2');
+    } else if (d.done && !d.noArrow) {
       const by = y + bh - 22 * s + Math.sin(t * 6) * 3 * s;
       g.fillStyle = INK;
       g.beginPath();
@@ -285,16 +395,19 @@ export class CrossyHud {
     const pop = Math.min(1, it.age / 0.14);
     g.save();
     g.globalAlpha = pop;
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    rr(g, x + 5 * s, y + 6 * s, pw, ph, 18 * s);
+    const vn = this.vn > 0.5;
+    if (!vn) {
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      rr(g, x + 5 * s, y + 6 * s, pw, ph, 18 * s);
+      g.fill();
+    }
+    g.fillStyle = vn ? 'rgba(255,255,255,0.93)' : '#fbfbf8';
+    rr(g, x, y, pw, ph, (vn ? 22 : 18) * s);
     g.fill();
-    g.fillStyle = '#fbfbf8';
-    rr(g, x, y, pw, ph, 18 * s);
-    g.fill();
-    g.strokeStyle = INK;
-    g.lineWidth = 3 * s;
+    g.strokeStyle = vn ? 'rgba(214,96,140,0.78)' : INK;
+    g.lineWidth = (vn ? 2.5 : 3) * s;
     g.stroke();
-    g.fillStyle = INK;
+    g.fillStyle = vn ? '#4a2a4f' : INK;
     g.textAlign = 'left';
     g.textBaseline = 'middle';
     g.font = `${Math.round(20 * s)}px ${FONT}`;
@@ -313,10 +426,10 @@ export class CrossyHud {
       const ry = y + head + i * rowH;
       const sel = idx === it.sel;
       if (sel) {
-        g.fillStyle = '#ffe27a';
+        g.fillStyle = vn ? '#ffe0ea' : '#ffe27a';
         rr(g, x + 12 * s, ry + 3 * s, pw - 24 * s, rowH - 6 * s, 12 * s);
         g.fill();
-        g.strokeStyle = INK;
+        g.strokeStyle = vn ? 'rgba(214,96,140,0.85)' : INK;
         g.lineWidth = 2 * s;
         g.stroke();
       }

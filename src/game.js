@@ -2557,6 +2557,32 @@ export class Game {
     api.reveal(getExportableGameState(s));
   }
 
+  // TEMPORARY shortcut: standing in the throne room (castle rows 1-8), a HUD button / C key
+  // jumps straight into the road-crossing scene (src/crossy/). Remove with the button in
+  // ui.js renderHud and the tap/key hooks in main.js.
+  inThroneRoom() {
+    const s = this.state;
+    return s.scene === 'playing' && s.areaId === 'castle' && s.player.y < 9 * 16 && !s.dialogue && !s.inventoryOpen && !this.fade;
+  }
+
+  launchCrossyShortcut() {
+    const s = this.state;
+    if (!this.inThroneRoom()) return;
+    s.scene = 'act3';
+    audio.playPortalEnter();
+    import('./crossy/index.js')
+      .then((m) => m.startCrossy({ entry: 'game', gameState: getExportableGameState(s) }))
+      .catch((e) => {
+        console.error('[crossy] could not start from the throne room', e);
+        document.getElementById('crossy')?.remove();
+        const cv = document.getElementById('game');
+        if (cv) cv.style.display = '';
+        document.body.style.background = '';
+        s.scene = 'playing';
+        this.showToast('길건너 모드를 열 수 없어', PALETTE.CYAN, 2.5);
+      });
+  }
+
   // Act 3 is a separate WebGL overlay (src/boss3d/). It hides #game, so the 2D scene parks on
   // 'act3' (update and render stop) and comes back if WebGL/CDN is unavailable.
   launchAct3() {

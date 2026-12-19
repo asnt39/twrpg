@@ -126,26 +126,37 @@
 
 ## Act 3.5 — road crossing (`src/crossy/`) → visual novel entry (`src/vn/`)
 - **Chain:** boss victory → portal → `startCrossy({ entry, gameState, act3, audioCtx })` → voxel road crossing (quarter-view
-  orthographic Three.js) → shoulder cutscene (완드래곤 is hit by a truck, `[완드래곤 사망]`) → item window next to the
-  injured 오로팜 (`평범한 치료 물약` is added to the carried copy of `gameState.inventory`; it fails with `[효과 없음. 유통기한 지남]`,
-  every other item works with its own line, see `story.js REACT`) → he stands up → `startVN({ …, background, portrait })`
-  → VN layout (blurred roadside, his portrait, 호감도 0 %, first line) → `window` event `twrpg:vn-ready` with
-  `{ affection, gameState, act3, crossy }`. The VN's 3-turn dialogue, 중현 and the return to 2D are not built yet.
+  orthographic Three.js, rows 2–25, forward runs to the top-right of the screen) → shoulder cutscene (완드래곤 is hit by a
+  truck, `[완드래곤 사망]`) → second `ERR_GENRE_MISMATCH` flash (`expected: road_crossing received: dating_sim`) and the scene
+  turns into a dating sim in place (pink wash, vignette, 호감도 0 %, VN-style boxes; no more free movement) → narration →
+  item choice (`평범한 치료 물약` is added to the carried copy of `gameState.inventory`; it fails with `[효과 없음. 유통기한 지남]` /
+  "...맹물이다. 다른 걸 내와라." and the list reopens; every other item works with its own line, see `story.js REACT`) →
+  he stands up and says the item's line → 0.5 s fade to dark → `startVN({ …, background, portrait })`.
+- **Cut-off (`src/vn/`, end of the current build):** dimmed roadside, 오로팜's standing illustration centred
+  (`assets/vn/oropham_placeholder.png`, path + crop/scale in `src/vn/assets.js`; overwrite the PNG to swap the art, the
+  voxel portrait is the fallback if the file is missing) → "...일어났다. 나머지는 다음 차례에 처리하지." → click / tap / Enter →
+  fade to dark, `다음 업데이트를 기다려 주세요` + one `타이틀로 돌아가기` button → `twrpg:return-title` (cancelable); by default
+  it clears the 2D save (`SAVE_KEYS`) and reloads to the title. `twrpg:vn-ready` still fires when the line ends
+  (`detail.cutoff = true`). The VN's 3-turn main scene, the chemical-girl route and 중현 are not wired in.
+- **Temporary shortcut:** in the castle throne room (rows 1–8) the 2D HUD shows `▶ 길건너 친구들 C` (tap/click or C) →
+  `Game.launchCrossyShortcut()` parks the 2D scene and starts `src/crossy/` with `getExportableGameState()`. Marked
+  TEMPORARY in `game.js`, `ui.js` (`throneCrossyBtn`) and `main.js`.
 - **Isolation:** neither folder imports from the 2D modules or from `src/boss3d/`; data moves only through the `opts`
   objects (deep copies). Each scene disposes its renderer / geometry / listeners before the next one starts, and the
   WebAudio context is handed along (`handoff()`) so mobile needs no new gesture.
-- **Files:** crossy `index.js` (boot, phases `enter/play/cutscene/approach/items/treat/wake/tovn`, director, capture),
+- **Files:** crossy `index.js` (boot, phases `enter/play/cutscene/items/treat/wake/tovn`, director, capture),
   `world.js` (rows, lanes, scenery), `traffic.js` (trucks, diving roadsters with ground shadow + chevron warning strip),
   `hero.js` (0.14 s hop, squash/stretch, 3-deep input buffer), `models.js` / `voxel.js` (merged voxel meshes, low-poly cars),
   `fx.js`, `audio.js`, `hud.js` (canvas HUD, D-pad, dialogue, item window, ERR flash), `input.js` (keys, tap = forward, swipe,
-  D-pad), `story.js` (item list + reactions). vn `index.js`.
+  D-pad), `story.js` (item list + reactions). vn `index.js` (stand-up + cut-off), `assets.js` (art paths, save key).
 - **Controls:** arrows / WASD hop, Space / Enter confirm, Esc back, M mute; touch: tap = forward, swipe = direction,
   D-pad bottom-right. A hit is instant death, respawn after 0.45 s at the last green checkpoint row.
   Phones held upright get the same CSS force-landscape as `#game` / `#boss3d` (`#crossy`, `#vn` in index.html); sizes
   and pointer coordinates are swapped / mapped back in `crossy/index.js`, `crossy/input.js _pt` and `vn/index.js`.
-- **Debug:** `index.html?crossy=1` (start at the road), `?vn=1` (VN layout alone, no portrait because nothing captured it).
+- **Debug:** `index.html?crossy=1` (start at the road), `?vn=1` (cut-off scene alone, dark background).
   `window.__CROSSY__`: `phase`, `setPaused`, `advance(sec)` (sim + one draw), `step(sec)` (sim, no draw — use this for
-  bots under SwiftShader), `press(type, dir)`, `tapAt`, `warpTo(c, r)`, `teardown`. `window.__VN__`: `state`, `advance`, `dispose`.
+  bots under SwiftShader), `press(type, dir)`, `tapAt`, `warpTo(c, r)`, `teardown`, `SHOULDER_ROW`. `window.__VN__`: `state`, `advance`,
+  `layout.btn`, `hasIllustration`, `leave`, `dispose`.
   `window.__BOSS3D__` also exposes `player` and `portal`.
 
 ## Verified
@@ -157,8 +168,8 @@
 - No page errors; only the expected 404s for optional PNG overrides.
 
 ## Next Planned Tasks
-1. **Visual novel body:** `src/vn/` opens and shows the first line; the 3-turn dialogue, 호감도 changes, 중현 and the
-   return to the 2D ending start from `twrpg:vn-ready`. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
+1. **Visual novel body:** the build stops at the `src/vn/` cut-off. The 3-turn dialogue, 호감도 changes, the chemical-girl
+   route, 중현 and the return to the 2D ending start from `twrpg:vn-ready`. Remove the throne-room shortcut when done.
 2. **Save/Load:** nothing persists across reloads yet (`getExportableGameState()` is the natural payload).
 3. **Graphics polish (left):** pond inner corners are still square, guard has one sleep pose, castle torches
    cast no light, farmer/elder have no walk frames (they don't move yet).
