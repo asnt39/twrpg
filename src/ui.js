@@ -198,9 +198,9 @@ export function renderTitleScreen(ctx, state) {
     drawPixelText(ctx, slot.label[0], x + slotW / 2, sy + slotW + 2, PALETTE.SLATE, 'center', 9, false);
   }
 
-  // Blinking start prompt, then the small grey hint.
+  // Blinking start/continue prompt, then the small grey hint.
   if (Math.floor(state.elapsed * 2.2) % 3 !== 2) {
-    drawPixelText(ctx, '▶ 게임 시작', VIEW_W / 2, 147, PALETTE.WHITE, 'center', 9);
+    drawPixelText(ctx, state.hasSave ? '▶ 이어하기' : '▶ 게임 시작', VIEW_W / 2, 147, PALETTE.WHITE, 'center', 9);
   }
   drawPixelText(ctx, 'PRESS ANY BUTTON OR TAP', VIEW_W / 2, 162, PALETTE.SLATE, 'center', 9, false);
 }

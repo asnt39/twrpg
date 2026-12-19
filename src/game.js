@@ -134,9 +134,13 @@ function playerFeet(p) {
   return { x: p.x + PLAYER_BOX.x, y: p.y + PLAYER_BOX.y, w: PLAYER_BOX.w, h: PLAYER_BOX.h };
 }
 
+const SAVE_KEY = 'twrpg.save.v1';
+const AUTOSAVE_INTERVAL = 3.0;
+
 export class Game {
   constructor() {
     this.reset();
+    this.state.hasSave = this.peekSave();
   }
 
   reset() {
@@ -146,22 +150,147 @@ export class Game {
     this.doorArmed = true;
     this.lastMoveAxis = 'y';
     this.hintsShown = new Set();
+    this._saveTimer = 0;
     this.setArea(this.state.areaId);
     this.updateCamera(1);
   }
 
+  peekSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      return !!(d && d.version === 1 && d.areaId && d.player && d.equipment);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  saveGame() {
+    const s = this.state;
+    if (!s || s.scene !== 'playing') return false;
+    try {
+      const maps = {};
+      for (const [id, m] of Object.entries(this.maps)) {
+        if (m && m.tiles) maps[id] = m.tiles;
+      }
+      const data = {
+        version: 1,
+        savedAt: Date.now(),
+        areaId: s.areaId,
+        player: { x: s.player.x, y: s.player.y, facing: s.player.facing, hp: s.player.hp },
+        equipment: { ...s.equipment },
+        inventory: [...s.inventory],
+        groundItems: s.groundItems.map((it) => ({ ...it })),
+        props: s.props,
+        fieldPig: s.fieldPig,
+        gate: { ...s.gate },
+        flags: { ...s.flags },
+        npcs: s.npcs.map((n) => ({
+          id: n.id, area: n.area, x: n.x, y: n.y, facing: n.facing,
+          asleep: !!n.asleep, hidden: !!n.hidden, moved: !!n.moved,
+        })),
+        hintsShown: [...this.hintsShown],
+        maps,
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      s.hasSave = true;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+    this.state.hasSave = false;
+  }
+
+  restoreSave() {
+    let d;
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      d = JSON.parse(raw);
+      if (!d || d.version !== 1 || !d.areaId || !d.player || !d.equipment) {
+        this.clearSave();
+        return false;
+      }
+      getArea(d.areaId); // validate area id exists
+    } catch (_) {
+      this.clearSave();
+      return false;
+    }
+    this.reset();
+    const s = this.state;
+    // Restore cached area maps (keeps cut bushes, scratched paths, unlocked seals).
+    if (d.maps && typeof d.maps === 'object') {
+      for (const [id, tiles] of Object.entries(d.maps)) {
+        try {
+          const area = getArea(id);
+          const m = createAreaMap(area);
+          if (Array.isArray(tiles) && tiles.length === m.rows && tiles.every((row) => Array.isArray(row) && row.length === m.cols)) {
+            m.tiles = tiles;
+            this.maps[id] = m;
+          }
+        } catch (_) {}
+      }
+    }
+    this.setArea(d.areaId);
+    s.player.x = d.player.x;
+    s.player.y = d.player.y;
+    s.player.facing = d.player.facing || 'down';
+    s.player.hp = typeof d.player.hp === 'number' ? Math.max(1, Math.min(s.player.maxHp, d.player.hp)) : s.player.maxHp;
+    if (d.equipment) Object.assign(s.equipment, d.equipment);
+    if (Array.isArray(d.inventory)) s.inventory = [...d.inventory];
+    if (Array.isArray(d.groundItems)) s.groundItems = d.groundItems.map((it) => ({ ...it }));
+    if (d.props && typeof d.props === 'object') {
+      for (const [k, v] of Object.entries(d.props)) {
+        if (s.props[k] && v && typeof v === 'object') Object.assign(s.props[k], v);
+      }
+    }
+    if (d.fieldPig && typeof d.fieldPig === 'object') Object.assign(s.fieldPig, d.fieldPig);
+    if (d.gate && typeof d.gate === 'object') Object.assign(s.gate, d.gate);
+    if (d.flags && typeof d.flags === 'object') Object.assign(s.flags, d.flags);
+    if (Array.isArray(d.npcs)) {
+      for (const saved of d.npcs) {
+        const npc = s.npcs.find((n) => n.id === saved.id);
+        if (!npc) continue;
+        if (saved.area) npc.area = saved.area;
+        if (typeof saved.x === 'number') npc.x = saved.x;
+        if (typeof saved.y === 'number') npc.y = saved.y;
+        if (saved.facing) npc.facing = saved.facing;
+        npc.asleep = !!saved.asleep;
+        npc.hidden = !!saved.hidden;
+        npc.moved = !!saved.moved;
+      }
+    }
+    if (Array.isArray(d.hintsShown)) this.hintsShown = new Set(d.hintsShown);
+    s.hasSave = true;
+    s.scene = 'playing';
+    this.doorArmed = false;
+    this.updateCamera(1);
+    return true;
+  }
+
   restart() {
+    this.clearSave();
     this.reset();
     this.state.scene = 'playing';
+    this.saveGame();
     this.showToast('1막 다시 시작!', PALETTE.CYAN, 2.0);
   }
 
-  // Title → two-line intro on black → fade into the village.
+  // Title → resume saved run if present, else two-line intro on black → village.
   startPlay() {
     const s = this.state;
     if (s.scene !== 'title' || this.fade) return;
     audio.unlock(); // creates or resumes the AudioContext inside the gesture
     audio.playUiOpen();
+    if (this.peekSave() && this.restoreSave()) {
+      this.showToast('저장된 위치에서 이어합니다.', PALETTE.LIME, 2.2);
+      return;
+    }
     s.scene = 'intro';
     s.intro = { index: 0, chars: 0, timer: 0 };
   }
@@ -277,6 +406,7 @@ export class Game {
       this.showToast('천장 어딘가에서 우르릉 소리가 난다...', PALETTE.SILVER, 3.0);
     }
     this.updateCamera(1);
+    if (s.scene === 'playing') this.saveGame();
   }
 
   getDoors() {
@@ -791,6 +921,15 @@ export class Game {
     }
     if (s.gate.flashTimer > 0) {
       s.gate.flashTimer = Math.max(0, s.gate.flashTimer - dt);
+    }
+
+    // Periodic autosave while playing (also flushed on pagehide/visibilitychange).
+    if (s.scene === 'playing') {
+      this._saveTimer = (this._saveTimer || 0) + dt;
+      if (this._saveTimer >= AUTOSAVE_INTERVAL) {
+        this._saveTimer = 0;
+        this.saveGame();
+      }
     }
 
     // The world holds still while the screen fades between areas.
@@ -2382,7 +2521,10 @@ export class Game {
   // then fire the screen slash straight into the live 3D cutscene.
   startAct3Break(fallbackScene = 'ending') {
     const s = this.state;
-    if (fallbackScene !== 'title') s.flags.act2Cleared = true;
+    if (fallbackScene !== 'title') {
+      s.flags.act2Cleared = true;
+      this.saveGame();
+    }
     this._act3Fallback = fallbackScene;
     if (this._act3Api) {
       this._beginSlashGlitch();
