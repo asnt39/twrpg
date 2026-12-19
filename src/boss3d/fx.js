@@ -8,6 +8,11 @@ import { runeCircleTex, crackTex, bloodTex } from './textures.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _rh = new THREE.Vector3();
+const _crOut = new THREE.Vector3();
+const _flashCol = new THREE.Color();
+const _ringCol = new THREE.Color();
 
 // ------------------------------------------------------------------ ribbon trail
 
@@ -19,6 +24,9 @@ export class Trail {
     this.tip = [];
     this.age = [];
     this.raw = []; // last raw samples for spline subdivision
+    this._vecPool = [];
+    this._rawPool = [];
+    this._lastCount = -1;
     this.emitting = false;
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(max * 2 * 3);
@@ -83,25 +91,33 @@ export class Trail {
     scene.add(this.mesh);
   }
 
+  _takeVec(src) {
+    const v = this._vecPool.pop() || new THREE.Vector3();
+    return v.copy(src);
+  }
+
   _push(b, t) {
-    this.base.push(b.clone());
-    this.tip.push(t.clone());
-    this.age.push(0);
-    if (this.base.length > this.max) {
-      this.base.shift();
-      this.tip.shift();
+    if (this.base.length >= this.max) {
+      this._vecPool.push(this.base.shift(), this.tip.shift());
       this.age.shift();
     }
+    this.base.push(this._takeVec(b));
+    this.tip.push(this._takeVec(t));
+    this.age.push(0);
   }
 
   sample(baseW, tipW) {
     if (!this.emitting) {
-      this.raw.length = 0;
+      while (this.raw.length) this._rawPool.push(this.raw.pop());
       return;
     }
     const raw = this.raw;
-    raw.push({ b: baseW.clone(), t: tipW.clone() });
-    if (raw.length > 3) raw.shift();
+    let slot;
+    if (raw.length >= 3) slot = raw.shift();
+    else slot = this._rawPool.pop() || { b: new THREE.Vector3(), t: new THREE.Vector3() };
+    slot.b.copy(baseW);
+    slot.t.copy(tipW);
+    raw.push(slot);
     if (raw.length >= 2) {
       // Catmull-Rom between the last two raw samples keeps fast arcs round.
       const p1 = raw[raw.length - 2];
@@ -112,7 +128,15 @@ export class Trail {
       const steps = 5;
       for (let s = 1; s <= steps; s++) {
         const u = s / steps;
-        this._push(cr(p0.b, p1.b, p2.b, p3b, u), cr(p0.t, p1.t, p2.t, p3t, u));
+        const bOut = cr(this._vecPool.pop() || new THREE.Vector3(), p0.b, p1.b, p2.b, p3b, u);
+        const tOut = cr(_crOut, p0.t, p1.t, p2.t, p3t, u);
+        if (this.base.length >= this.max) {
+          this._vecPool.push(this.base.shift(), this.tip.shift());
+          this.age.shift();
+        }
+        this.base.push(bOut);
+        this.tip.push(this._takeVec(tOut));
+        this.age.push(0);
       }
     } else {
       this._push(baseW, tipW);
@@ -123,36 +147,46 @@ export class Trail {
     for (let i = 0; i < this.age.length; i++) this.age[i] += dt;
     while (this.age.length && this.age[0] > this.life) {
       this.age.shift();
-      this.base.shift();
-      this.tip.shift();
+      this._vecPool.push(this.base.shift(), this.tip.shift());
     }
     const n = this.base.length;
+    this.mat.uniforms.uTime.value += dt;
+    if (n === 0 && this._lastCount === 0) return;
+    this._lastCount = n;
+    const pos = this.pos;
+    const alpha = this.alpha;
+    const invLife = 1 / this.life;
     for (let i = 0; i < n; i++) {
       const b = this.base[i];
       const t = this.tip[i];
-      this.pos.set([b.x, b.y, b.z, t.x, t.y, t.z], i * 6);
-      const a = Math.max(0, 1 - this.age[i] / this.life);
-      this.alpha[i * 2] = a;
-      this.alpha[i * 2 + 1] = a;
+      const j = i * 6;
+      pos[j] = b.x;
+      pos[j + 1] = b.y;
+      pos[j + 2] = b.z;
+      pos[j + 3] = t.x;
+      pos[j + 4] = t.y;
+      pos[j + 5] = t.z;
+      const a = Math.max(0, 1 - this.age[i] * invLife);
+      alpha[i * 2] = a;
+      alpha[i * 2 + 1] = a;
     }
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.aAlpha.needsUpdate = true;
     this.geo.setDrawRange(0, Math.max(0, (n - 1) * 6));
-    this.mat.uniforms.uTime.value += dt;
   }
 
   clear() {
-    this.base.length = 0;
-    this.tip.length = 0;
+    while (this.base.length) this._vecPool.push(this.base.pop());
+    while (this.tip.length) this._vecPool.push(this.tip.pop());
     this.age.length = 0;
-    this.raw.length = 0;
+    while (this.raw.length) this._rawPool.push(this.raw.pop());
   }
 }
 
-function cr(p0, p1, p2, p3, t) {
+function cr(out, p0, p1, p2, p3, t) {
   const t2 = t * t;
   const t3 = t2 * t;
-  return new THREE.Vector3(
+  return out.set(
     0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
     0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
     0.5 * (2 * p1.z + (-p0.z + p2.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3),
@@ -166,6 +200,8 @@ class PuffPool {
     this.max = max;
     this.n = 0;
     this.p = [];
+    this._lastCount = -1;
+    this._pool = [];
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(max * 3);
     this.col = new Float32Array(max * 4);
@@ -203,14 +239,13 @@ class PuffPool {
   }
 
   emit(o) {
-    if (this.p.length >= this.max) this.p.shift();
-    this.p.push({
-      x: o.x, y: o.y, z: o.z,
-      vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0,
-      life: o.life, t: 0, s0: o.s0, s1: o.s1,
-      r: o.r, g: o.g, b: o.b, a: o.a ?? 1,
-      grav: o.grav || 0, drag: o.drag ?? 1.5,
-    });
+    const q = this.p.length >= this.max ? this.p.shift() : (this._pool.pop() || {});
+    q.x = o.x; q.y = o.y; q.z = o.z;
+    q.vx = o.vx || 0; q.vy = o.vy || 0; q.vz = o.vz || 0;
+    q.life = o.life; q.t = 0; q.s0 = o.s0; q.s1 = o.s1;
+    q.r = o.r; q.g = o.g; q.b = o.b; q.a = o.a ?? 1;
+    q.grav = o.grav || 0; q.drag = o.drag ?? 1.5;
+    this.p.push(q);
   }
 
   update(dt) {
@@ -219,7 +254,10 @@ class PuffPool {
     for (let i = 0; i < arr.length; i++) {
       const q = arr[i];
       q.t += dt;
-      if (q.t >= q.life) continue;
+      if (q.t >= q.life) {
+        this._pool.push(q);
+        continue;
+      }
       const k = Math.exp(-q.drag * dt);
       q.vx *= k;
       q.vy = q.vy * k - q.grav * dt;
@@ -234,18 +272,23 @@ class PuffPool {
       arr[w++] = q;
     }
     arr.length = w;
+    if (w === 0 && this._lastCount === 0) return;
+    this._lastCount = w;
+    const pos = this.pos;
+    const col = this.col;
+    const size = this.size;
     for (let i = 0; i < w; i++) {
       const q = arr[i];
       const u = q.t / q.life;
-      this.pos[i * 3] = q.x;
-      this.pos[i * 3 + 1] = q.y;
-      this.pos[i * 3 + 2] = q.z;
+      pos[i * 3] = q.x;
+      pos[i * 3 + 1] = q.y;
+      pos[i * 3 + 2] = q.z;
       const fade = u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85;
-      this.col[i * 4] = q.r;
-      this.col[i * 4 + 1] = q.g;
-      this.col[i * 4 + 2] = q.b;
-      this.col[i * 4 + 3] = q.a * Math.max(0, fade);
-      this.size[i] = q.s0 + (q.s1 - q.s0) * u;
+      col[i * 4] = q.r;
+      col[i * 4 + 1] = q.g;
+      col[i * 4 + 2] = q.b;
+      col[i * 4 + 3] = q.a * Math.max(0, fade);
+      size[i] = q.s0 + (q.s1 - q.s0) * u;
     }
     this.geo.setDrawRange(0, w);
     this.geo.attributes.position.needsUpdate = true;
@@ -254,7 +297,7 @@ class PuffPool {
   }
 
   clear() {
-    this.p.length = 0;
+    while (this.p.length) this._pool.push(this.p.pop());
   }
 }
 
@@ -264,6 +307,8 @@ class SparkPool {
   constructor(scene, max = 320) {
     this.max = max;
     this.p = [];
+    this._lastCount = -1;
+    this._pool = [];
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(max * 2 * 3);
     this.col = new Float32Array(max * 2 * 3);
@@ -279,19 +324,25 @@ class SparkPool {
   }
 
   emit(x, y, z, vx, vy, vz, life, heat = 1) {
-    if (this.p.length >= this.max) this.p.shift();
-    this.p.push({ x, y, z, vx, vy, vz, life, t: 0, heat });
+    const s = this.p.length >= this.max ? this.p.shift() : (this._pool.pop() || {});
+    s.x = x; s.y = y; s.z = z;
+    s.vx = vx; s.vy = vy; s.vz = vz;
+    s.life = life; s.t = 0; s.heat = heat;
+    this.p.push(s);
   }
 
   update(dt) {
     const arr = this.p;
     let w = 0;
+    const k = Math.exp(-2.2 * dt);
     for (let i = 0; i < arr.length; i++) {
       const s = arr[i];
       s.t += dt;
-      if (s.t >= s.life) continue;
+      if (s.t >= s.life) {
+        this._pool.push(s);
+        continue;
+      }
       s.vy -= 9.8 * dt;
-      const k = Math.exp(-2.2 * dt);
       s.vx *= k;
       s.vz *= k;
       s.x += s.vx * dt;
@@ -306,17 +357,32 @@ class SparkPool {
       arr[w++] = s;
     }
     arr.length = w;
+    if (w === 0 && this._lastCount === 0) return;
+    this._lastCount = w;
+    const pos = this.pos;
+    const col = this.col;
+    const len = 0.028;
     for (let i = 0; i < w; i++) {
       const s = arr[i];
       const u = s.t / s.life;
-      const len = 0.028;
-      this.pos.set([s.x, s.y, s.z, s.x - s.vx * len, s.y - s.vy * len, s.z - s.vz * len], i * 6);
+      const j = i * 6;
+      pos[j] = s.x;
+      pos[j + 1] = s.y;
+      pos[j + 2] = s.z;
+      pos[j + 3] = s.x - s.vx * len;
+      pos[j + 4] = s.y - s.vy * len;
+      pos[j + 5] = s.z - s.vz * len;
       // White-hot to orange to dull red as they cool.
       const h = (1 - u) * s.heat;
       const r = 3.5 * h + 0.4;
       const g = 2.2 * h * h + 0.1;
       const b = 1.2 * h * h * h;
-      this.col.set([r, g, b, r * 0.4, g * 0.25, b * 0.1], i * 6);
+      col[j] = r;
+      col[j + 1] = g;
+      col[j + 2] = b;
+      col[j + 3] = r * 0.4;
+      col[j + 4] = g * 0.25;
+      col[j + 5] = b * 0.1;
     }
     this.geo.setDrawRange(0, w * 2);
     this.geo.attributes.position.needsUpdate = true;
@@ -324,7 +390,7 @@ class SparkPool {
   }
 
   clear() {
-    this.p.length = 0;
+    while (this.p.length) this._pool.push(this.p.pop());
   }
 }
 
@@ -388,11 +454,12 @@ export class FX {
       this.rings.push({ m, t: 0, dur: 0.7, r0: 0.5, r1: 10, active: false });
     }
 
-    // Floor cracks.
+    // Floor cracks (shared geometry).
     this.cracks = [];
     const ct = [crackTex(256, 404), crackTex(256, 505)];
+    const crackGeo = new THREE.PlaneGeometry(1, 1);
     for (let i = 0; i < 8; i++) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+      const m = new THREE.Mesh(crackGeo, new THREE.MeshBasicMaterial({
         color: 0x000000, alphaMap: ct[i % 2], transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4,
       }));
       m.rotation.x = -Math.PI / 2;
@@ -419,8 +486,9 @@ export class FX {
       this.bloods.push({ m, t: 999, dur: 45, peak: 0.75 });
     }
 
-    // Rune circles.
+    // Rune circles (shared unit geometry scaled per radius).
     this.runeTex = runeCircleTex(256);
+    this.runeGeo = new THREE.PlaneGeometry(2, 2);
     this.runes = [];
 
     // Dark crescents (projectile visuals). Built on demand, pooled.
@@ -456,15 +524,15 @@ export class FX {
   parrySparks(pos, normal, big = true) {
     const n = big ? (this.q === 'high' ? 70 : 44) : 18;
     for (let i = 0; i < n; i++) {
-      const d = randHemi(normal, 0.85);
+      const d = _randHemi(normal, 0.85);
       const sp = (big ? 6 : 3.5) + Math.random() * (big ? 9 : 4);
       this.sparks.emit(pos.x, pos.y, pos.z, d.x * sp, d.y * sp + 1.5, d.z * sp, 0.25 + Math.random() * 0.45, 1);
     }
     for (let i = 0; i < (big ? 10 : 4); i++) {
-      const d = randHemi(normal, 1);
+      const d = _randHemi(normal, 1);
       this.glow.emit({ x: pos.x, y: pos.y, z: pos.z, vx: d.x * 2, vy: d.y * 2, vz: d.z * 2, life: 0.18 + Math.random() * 0.1, s0: 0.12, s1: 0.02, r: 3, g: 1.8, b: 0.9, drag: 6 });
     }
-    this.flash(pos, big ? 1.1 : 0.5, new THREE.Color(2.6, 2.0, 1.4), big ? 0.08 : 0.05);
+    this.flash(pos, big ? 1.1 : 0.5, _flashCol.setRGB(2.6, 2.0, 1.4), big ? 0.08 : 0.05);
     this.flashLight(pos, 0xffc080, big ? 22 : 8, big ? 0.2 : 0.1);
   }
 
@@ -477,7 +545,7 @@ export class FX {
     const dark = kind === 'boss';
     const n = dark ? (heavy ? 11 : 6) : (heavy ? 28 : 16);
     for (let i = 0; i < n; i++) {
-      const d = randHemi(dir, dark ? 0.55 : 0.65);
+      const d = _randHemi(dir, dark ? 0.55 : 0.65);
       const sp = (dark ? 1.2 : 1.7) + Math.random() * (heavy ? (dark ? 3.4 : 5.2) : (dark ? 2.2 : 3.4));
       this.dust.emit({
         x: pos.x, y: pos.y, z: pos.z, vx: d.x * sp, vy: d.y * sp + (dark ? 0.7 : 1.15), vz: d.z * sp,
@@ -487,14 +555,14 @@ export class FX {
     }
     this.blood(pos, dir, kind, heavy);
     for (let i = 0; i < (heavy ? 14 : 6); i++) {
-      const d = randHemi(dir, 0.9);
+      const d = _randHemi(dir, 0.9);
       const sp = 3 + Math.random() * 6;
       this.sparks.emit(pos.x, pos.y, pos.z, d.x * sp, d.y * sp + 1, d.z * sp, 0.15 + Math.random() * 0.2, 0.7);
     }
     if (kind === 'boss') {
       // Embers knocked out of the cursed armour: fast, shrinking, gone quickly.
       for (let i = 0; i < 4; i++) {
-        const d = randHemi(dir, 0.8);
+        const d = _randHemi(dir, 0.8);
         const sp = 3 + Math.random() * 3;
         this.glow.emit({ x: pos.x, y: pos.y, z: pos.z, vx: d.x * sp, vy: d.y * sp + 0.5, vz: d.z * sp, life: 0.22 + Math.random() * 0.1, s0: 0.07, s1: 0.01, r: 1.8, g: 0.25, b: 0.08, drag: 4 });
       }
@@ -565,13 +633,14 @@ export class FX {
 
   // Rune circle that charges and then detonates; returns a handle.
   rune(pos, radius, delay) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), new THREE.MeshBasicMaterial({
+    const m = new THREE.Mesh(this.runeGeo, new THREE.MeshBasicMaterial({
       map: this.runeTex, color: new THREE.Color(0, 0, 0), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -5,
     }));
     m.material.alphaMap = this.runeTex;
     m.rotation.x = -Math.PI / 2;
     m.position.set(pos.x, 0.012, pos.z);
+    m.scale.set(radius, radius, 1);
     m.renderOrder = 3;
     this.scene.add(m);
     const h = { m, t: 0, delay, radius, pos: pos.clone(), done: false, exploded: false };
@@ -595,13 +664,13 @@ export class FX {
       });
     }
     for (let i = 0; i < 14; i++) {
-      const d = randHemi(new THREE.Vector3(0, 1, 0), 0.7);
+      const d = _randHemi(_up, 0.7);
       const sp = 4 + Math.random() * 7;
       this.sparks.emit(pos.x, 0.2, pos.z, d.x * sp, d.y * sp, d.z * sp, 0.3 + Math.random() * 0.3, 0.8);
     }
-    this.flash(_v.set(pos.x, 0.8, pos.z), radius * 1.6, new THREE.Color(2.2, 0.45, 0.15), 0.14);
+    this.flash(_v.set(pos.x, 0.8, pos.z), radius * 1.6, _flashCol.setRGB(2.2, 0.45, 0.15), 0.14);
     this.flashLight(_v.set(pos.x, 1.2, pos.z), 0xff4a20, 28, 0.3);
-    this.ring(pos, radius * 1.25, 0.35, new THREE.Color(2.4, 0.4, 0.12));
+    this.ring(pos, radius * 1.25, 0.35, _ringCol.setRGB(2.4, 0.4, 0.12));
     this.crack(pos, radius * 1.4);
   }
 
@@ -816,7 +885,10 @@ export class FX {
     this.heroTrail.clear();
     this.bossTrail.clear();
     this.bossTrailDark.clear();
-    for (const r of this.runes) this.scene.remove(r.m);
+    for (const r of this.runes) {
+      this.scene.remove(r.m);
+      r.m.material.dispose();
+    }
     this.runes.length = 0;
     for (const c of this.crescents) c.g.visible = false;
     for (const c of this.cracks) c.m.visible = false;
@@ -831,8 +903,12 @@ export class FX {
   }
 }
 
+function _randHemi(n, spread) {
+  _rh.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
+  if (_rh.dot(n) < 0) _rh.multiplyScalar(-1);
+  return _rh.lerp(n, 1 - spread).normalize();
+}
+
 export function randHemi(n, spread) {
-  const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
-  if (v.dot(n) < 0) v.multiplyScalar(-1);
-  return v.lerp(n, 1 - spread).normalize();
+  return _randHemi(n, spread).clone();
 }

@@ -249,6 +249,11 @@ export function buildEnvironment(scene, renderer, opts) {
   scene.environment = env.envMap;
   scene.environmentIntensity = 0.9;
   pmrem.dispose();
+  const disposed = new Set();
+  envScene.traverse((o) => {
+    if (o.geometry && !disposed.has(o.geometry)) { disposed.add(o.geometry); o.geometry.dispose(); }
+    if (o.material && !disposed.has(o.material)) { disposed.add(o.material); o.material.dispose(); }
+  });
 
   // --- lights
   const hemi = new THREE.HemisphereLight(0x5e7590, 0x16100d, 0.8);
@@ -295,11 +300,9 @@ export function buildEnvironment(scene, renderer, opts) {
     ...floorT, color: 0xe2e0dc, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.85, 0.85), envMapIntensity: 0.55,
   });
   // Vertex-colour AO: darker at the rim, a scuffed lighter disc where duels happen.
-  const floorGeo = new THREE.CircleGeometry(ARENA_R, 96, 0, Math.PI * 2);
+  const floorGeo = new THREE.RingGeometry(0.01, ARENA_R, 96, 24);
   {
-    // Ring subdivision for the vertex colours.
-    const ringGeo = new THREE.RingGeometry(0.01, ARENA_R, 96, 24);
-    const p = ringGeo.attributes.position;
+    const p = floorGeo.attributes.position;
     const cols = new Float32Array(p.count * 3);
     const rnd = mulberry32(5);
     for (let i = 0; i < p.count; i++) {
@@ -313,11 +316,10 @@ export function buildEnvironment(scene, renderer, opts) {
       cols[i * 3 + 1] = c;
       cols[i * 3 + 2] = c;
     }
-    ringGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    floorGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     // Planar UVs in metres / tile size.
-    const uv = ringGeo.attributes.uv;
+    const uv = floorGeo.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (ARENA_R * 2) + 0.5, p.getY(i) / (ARENA_R * 2) + 0.5);
-    floorGeo.copy(ringGeo);
   }
   floorMat.vertexColors = true;
   const floor = shadowed(new THREE.Mesh(floorGeo, floorMat), false, true);
