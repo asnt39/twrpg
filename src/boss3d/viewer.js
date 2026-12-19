@@ -22,10 +22,10 @@ const VIEWS = [
   ['후면', { yaw: Math.PI, pitch: 0.08, dist: 9.5, ty: 1.95 }],
   ['상체', { yaw: 0.35, pitch: 0.05, dist: 5.2, ty: 2.45 }],
   ['얼굴', { yaw: 0.3, pitch: 0.02, dist: 3.0, ty: 2.95 }],
-  ['영웅 정면', { yaw: HERO_YAW + 0.18, pitch: 0.04, dist: 2.5, tx: HERO_POS.x, ty: 0.96, tz: HERO_POS.z }],
-  ['영웅 측면', { yaw: HERO_YAW + Math.PI / 2, pitch: 0.04, dist: 2.8, tx: HERO_POS.x, ty: 0.96, tz: HERO_POS.z }],
-  ['영웅 후면', { yaw: HERO_YAW + Math.PI, pitch: 0.05, dist: 2.8, tx: HERO_POS.x, ty: 0.96, tz: HERO_POS.z }],
-  ['영웅 얼굴', { yaw: HERO_YAW + 0.12, pitch: 0.02, dist: 1.25, tx: HERO_POS.x, ty: 1.62, tz: HERO_POS.z }],
+  ['영웅 정면', { yaw: HERO_YAW + 0.18, pitch: 0.04, dist: 2.75, tx: HERO_POS.x, ty: 0.86, tz: HERO_POS.z }],
+  ['영웅 측면', { yaw: HERO_YAW + Math.PI / 2, pitch: 0.04, dist: 2.85, tx: HERO_POS.x, ty: 0.86, tz: HERO_POS.z }],
+  ['영웅 후면', { yaw: HERO_YAW + Math.PI, pitch: 0.05, dist: 2.85, tx: HERO_POS.x, ty: 0.86, tz: HERO_POS.z }],
+  ['영웅 얼굴', { yaw: HERO_YAW + 0.12, pitch: 0.02, dist: 1.25, tx: HERO_POS.x, ty: 1.60, tz: HERO_POS.z }],
 ];
 
 const CLIP_LABELS = {

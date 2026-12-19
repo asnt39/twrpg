@@ -212,19 +212,19 @@ function strand(pts, w0, h0, mat, { tubular = 10, radial = 6, tipPow = 1.5, upHi
 function buildHead(j, mat) {
   const h = j.head;
 
-  // Athletic young-man skull & face: defined tapered jaw & chin, symmetric sockets, cheekbones, crown.
+  // Athletic young-man head shifted slightly lower (-1.2cm) so neck proportion reads natural, not elongated.
   const headRings = [
-    { y: -0.004, rx: 0.032, rz: 0.034, oz: 0.008 }, // chin underside
-    { y: 0.012, rx: 0.048, rz: 0.062, oz: 0.018 },  // chin tip
-    { y: 0.034, rx: 0.068, rz: 0.082, oz: 0.016 },  // jaw / lower lip level
-    { y: 0.062, rx: 0.081, rz: 0.094, oz: 0.014 },  // mouth / cheek level
-    { y: 0.092, rx: 0.090, rz: 0.100, oz: 0.009 },  // cheekbones
-    { y: 0.118, rx: 0.092, rz: 0.103, oz: 0.005 },  // eye midpoint (true 50% head height!)
-    { y: 0.146, rx: 0.094, rz: 0.106, oz: 0.000 },  // brow ridge / temples
-    { y: 0.178, rx: 0.090, rz: 0.104, oz: -0.006 }, // forehead
-    { y: 0.208, rx: 0.075, rz: 0.090, oz: -0.011 }, // upper crown
-    { y: 0.228, rx: 0.045, rz: 0.056, oz: -0.013 },
-    { y: 0.236, rx: 0.008, rz: 0.010, oz: -0.013 },
+    { y: -0.016, rx: 0.032, rz: 0.036, oz: 0.012 }, // under-chin
+    { y: 0.002, rx: 0.048, rz: 0.064, oz: 0.022 },  // strong chin tip (clean side profile)
+    { y: 0.026, rx: 0.068, rz: 0.082, oz: 0.018 },  // jawline
+    { y: 0.054, rx: 0.080, rz: 0.092, oz: 0.014 },  // mouth / cheek
+    { y: 0.084, rx: 0.089, rz: 0.098, oz: 0.009 },  // cheekbones
+    { y: 0.110, rx: 0.091, rz: 0.102, oz: 0.005 },  // eye midpoint
+    { y: 0.138, rx: 0.093, rz: 0.105, oz: 0.000 },  // brow ridge / temples
+    { y: 0.170, rx: 0.090, rz: 0.103, oz: -0.006 }, // forehead
+    { y: 0.200, rx: 0.075, rz: 0.089, oz: -0.011 }, // upper crown
+    { y: 0.220, rx: 0.045, rz: 0.056, oz: -0.013 },
+    { y: 0.228, rx: 0.008, rz: 0.010, oz: -0.013 },
   ];
 
   // th is SIGNED (-PI..+PI), so Math.abs(th) is 100% mirror-symmetric left & right!
@@ -234,37 +234,37 @@ function buildHead(j, mat) {
     const back = Math.max(0, -Math.cos(th));
     let dx = 0, dz = 0;
 
-    // Tapered heroic chin & subtle jawline corner (symmetric).
-    if (v > 0.06 && v < 0.34) {
-      const k = Math.sin(((v - 0.06) / 0.28) * Math.PI);
-      dz += Math.pow(front, 3.6) * 0.014 * k;
-      const gonial = Math.exp(-Math.pow((absTh - 1.75) / 0.42, 2));
+    // Clean defined jawline & chin (no receding chin, no protruding mouth muzzle).
+    if (v > 0.05 && v < 0.26) {
+      const k = Math.sin(((v - 0.05) / 0.21) * Math.PI);
+      dz += Math.pow(front, 3.6) * 0.011 * k;
+      const gonial = Math.exp(-Math.pow((absTh - 1.72) / 0.42, 2));
       dx += Math.sign(th) * 0.007 * gonial * k;
     }
 
     // Soft cheekbone prominence.
     if (v > 0.35 && v < 0.6) {
-      const cheek = Math.exp(-Math.pow((absTh - 0.72) / 0.32, 2)) * Math.exp(-Math.pow((v - 0.45) / 0.1, 2));
-      dz += cheek * 0.006;
-      dx += Math.sign(th) * cheek * 0.004;
+      const cheek = Math.exp(-Math.pow((absTh - 0.72) / 0.32, 2)) * Math.exp(-Math.pow((v - 0.46) / 0.1, 2));
+      dz += cheek * 0.0055;
+      dx += Math.sign(th) * cheek * 0.0035;
     }
 
     // Symmetric orbital eye sockets & gentle brow ridge above them.
     if (v > 0.4 && v < 0.7 && front > 0.2) {
-      const eyeX = Math.exp(-Math.pow((absTh - 0.38) / 0.20, 2));
-      const socket = eyeX * Math.exp(-Math.pow((v - 0.50) / 0.065, 2));
-      dz -= socket * 0.011;
-      const brow = Math.exp(-Math.pow((v - 0.61) / 0.045, 2)) * Math.pow(front, 1.6);
-      dz += brow * 0.0055;
+      const eyeX = Math.exp(-Math.pow((absTh - 0.40) / 0.20, 2));
+      const socket = eyeX * Math.exp(-Math.pow((v - 0.51) / 0.065, 2));
+      dz -= socket * 0.012;
+      const brow = Math.exp(-Math.pow((v - 0.62) / 0.045, 2)) * Math.pow(front, 1.6);
+      dz += brow * 0.006;
     }
 
-    // Gentle mouth area fullness (upper & lower lip cushion).
-    if (v > 0.20 && v < 0.36 && front > 0.6) {
-      const lipZone = Math.exp(-Math.pow(absTh / 0.28, 2));
-      const upper = Math.exp(-Math.pow((v - 0.305) / 0.025, 2));
-      const crease = Math.exp(-Math.pow((v - 0.275) / 0.014, 2));
-      const lower = Math.exp(-Math.pow((v - 0.245) / 0.028, 2));
-      dz += lipZone * (upper * 0.0045 - crease * 0.0038 + lower * 0.004);
+    // Subtle mouth contour (never jutting forward in profile).
+    if (v > 0.22 && v < 0.34 && front > 0.6) {
+      const lipZone = Math.exp(-Math.pow(absTh / 0.25, 2));
+      const upper = Math.exp(-Math.pow((v - 0.295) / 0.022, 2));
+      const crease = Math.exp(-Math.pow((v - 0.270) / 0.014, 2));
+      const lower = Math.exp(-Math.pow((v - 0.245) / 0.024, 2));
+      dz += lipZone * (upper * 0.003 - crease * 0.003 + lower * 0.0025);
     }
 
     // Occipital fullness at back of skull.
@@ -278,96 +278,89 @@ function buildHead(j, mat) {
 
   h.add(loft(headRings, mat.skin, { segs: 36, capTop: true, capBot: true, shape: faceShape }));
 
-  // Sculpted nose: smooth bridge curving from brow down into a soft triangular tip & nostril wings.
+  // Refined sculpted nose: smooth tapering bridge flowing from brow into subtle triangular tip.
   const nose = loft([
-    { y: 0.134, rx: 0.006, rz: 0.008, oz: 0.106 },
-    { y: 0.118, rx: 0.007, rz: 0.014, oz: 0.111 },
-    { y: 0.098, rx: 0.009, rz: 0.020, oz: 0.117 },
-    { y: 0.086, rx: 0.014, rz: 0.017, oz: 0.116 }, // tip + subtle nostril width
-    { y: 0.080, rx: 0.010, rz: 0.011, oz: 0.109 },
+    { y: 0.126, rx: 0.0055, rz: 0.007, oz: 0.104 },
+    { y: 0.110, rx: 0.0065, rz: 0.012, oz: 0.108 },
+    { y: 0.091, rx: 0.0085, rz: 0.017, oz: 0.113 },
+    { y: 0.080, rx: 0.013, rz: 0.014, oz: 0.111 },
+    { y: 0.074, rx: 0.009, rz: 0.009, oz: 0.105 },
   ], mat.skin, { segs: 16, capTop: true, capBot: true });
   h.add(nose);
 
-  // Subtle determined mouth crease + soft lower lip shadow seated cleanly ON the face surface (z ~ 0.119).
+  // Clean subtle mouth line seated flush on the face surface (zero dark chin smudge).
   const mouthLine = strand([
-    [-0.020, 0.0605, 0.111],
-    [-0.009, 0.0595, 0.1175],
-    [0.0, 0.0590, 0.1195],
-    [0.009, 0.0595, 0.1175],
-    [0.020, 0.0605, 0.111],
-  ], 0.0024, 0.0018, mat.lip, { tubular: 10, radial: 5, tipPow: 1.0, upHint: [0, 1, 0] });
+    [-0.019, 0.0525, 0.103],
+    [-0.008, 0.0515, 0.109],
+    [0.0, 0.0510, 0.1105],
+    [0.008, 0.0515, 0.109],
+    [0.019, 0.0525, 0.103],
+  ], 0.0022, 0.0016, mat.lip, { tubular: 10, radial: 5, tipPow: 1.0, upHint: [0, 1, 0] });
   h.add(mouthLine);
 
-  const lowerLipShadow = strand([
-    [-0.012, 0.0505, 0.114],
-    [0.0, 0.0495, 0.118],
-    [0.012, 0.0505, 0.114],
-  ], 0.0032, 0.0016, mat.skinShadow, { tubular: 6, radial: 5, tipPow: 1.0, upHint: [0, 1, 0] });
-  h.add(lowerLipShadow);
-
-  // Symmetric expressive eyes seated right at the orbital sockets (surface z at th=±0.38 is ~0.091).
+  // Symmetric expressive forward-gazing eyes (recessed cleanly into sockets so they never bulge in profile).
   for (const sx of [-1, 1]) {
     const eg = new THREE.Group();
-    eg.position.set(sx * 0.034, 0.117, 0.092);
-    eg.rotation.y = sx * 0.26;
+    eg.position.set(sx * 0.036, 0.109, 0.089);
+    eg.rotation.y = sx * 0.11;
 
-    const sclera = mkMesh(new THREE.SphereGeometry(0.0165, 14, 10), mat.sclera, false);
-    sclera.scale.set(1.20, 0.70, 0.65);
+    const sclera = mkMesh(new THREE.SphereGeometry(0.0155, 14, 10), mat.sclera, false);
+    sclera.scale.set(1.18, 0.68, 0.58);
     eg.add(sclera);
 
-    const iris = mkMesh(new THREE.SphereGeometry(0.0102, 12, 10), mat.iris, false);
-    iris.scale.set(0.96, 0.98, 0.45);
-    iris.position.set(0, -0.0005, 0.0085);
+    const iris = mkMesh(new THREE.SphereGeometry(0.0095, 12, 10), mat.iris, false);
+    iris.scale.set(0.95, 0.98, 0.42);
+    iris.position.set(sx * 0.0012, -0.0005, 0.0074);
     eg.add(iris);
 
-    const pupil = mkMesh(new THREE.SphereGeometry(0.0056, 8, 6), mat.heroEye, false);
-    pupil.scale.set(1, 1, 0.45);
-    pupil.position.set(0, -0.0005, 0.0112);
+    const pupil = mkMesh(new THREE.SphereGeometry(0.0052, 8, 6), mat.heroEye, false);
+    pupil.scale.set(1, 1, 0.42);
+    pupil.position.set(sx * 0.0012, -0.0005, 0.0098);
     eg.add(pupil);
 
-    const glint = mkMesh(new THREE.SphereGeometry(0.0024, 6, 6), mat.eyeGlint, false);
-    glint.position.set(0.0032, 0.0028, 0.0126);
+    const glint = mkMesh(new THREE.SphereGeometry(0.0022, 6, 6), mat.eyeGlint, false);
+    glint.position.set(sx * 0.0012 + 0.0028, 0.0025, 0.0110);
     eg.add(glint);
 
     // Clean arched upper lash/eyelid line framing the almond eye.
     const lid = strand([
-      [-sx * 0.019, 0.001, 0.004],
-      [-sx * 0.007, 0.0105, 0.0105],
-      [sx * 0.008, 0.010, 0.010],
-      [sx * 0.020, 0.002, 0.002],
-    ], 0.0032, 0.0026, mat.hair, { tubular: 8, radial: 5, tipPow: 1.0, upHint: [0, 0, 1] });
+      [-sx * 0.018, 0.001, 0.004],
+      [-sx * 0.006, 0.0098, 0.0096],
+      [sx * 0.008, 0.0092, 0.0092],
+      [sx * 0.019, 0.0015, 0.002],
+    ], 0.0030, 0.0024, mat.hair, { tubular: 8, radial: 5, tipPow: 1.0, upHint: [0, 0, 1] });
     eg.add(lid);
     h.add(eg);
 
-    // Symmetric tapered dark eyebrows seated cleanly ON the brow ridge (surface z ~ 0.109).
+    // Symmetric tapered dark eyebrows seated cleanly ON the brow ridge.
     const brow = strand([
-      [sx * 0.012, 0.136, 0.1095],
-      [sx * 0.035, 0.141, 0.1055],
-      [sx * 0.056, 0.138, 0.091],
-    ], 0.0052, 0.0032, mat.hair, { tubular: 8, radial: 5, tipPow: 1.15, upHint: [0, 0, 1] });
+      [sx * 0.013, 0.128, 0.1075],
+      [sx * 0.036, 0.1325, 0.1035],
+      [sx * 0.058, 0.1295, 0.089],
+    ], 0.0048, 0.0030, mat.hair, { tubular: 8, radial: 5, tipPow: 1.15, upHint: [0, 0, 1] });
     h.add(brow);
 
-    // Natural anatomical ears nestled smoothly against temples (partially framed by side hair).
+    // Natural anatomical ears nestled against temples.
     const earOuter = loft([
-      { y: 0.088, rx: 0.009, rz: 0.013 },
-      { y: 0.104, rx: 0.012, rz: 0.018 },
-      { y: 0.124, rx: 0.012, rz: 0.019 },
-      { y: 0.136, rx: 0.008, rz: 0.013 },
+      { y: 0.078, rx: 0.009, rz: 0.014 },
+      { y: 0.096, rx: 0.013, rz: 0.020 },
+      { y: 0.118, rx: 0.013, rz: 0.021 },
+      { y: 0.132, rx: 0.009, rz: 0.014 },
     ], mat.skin, { segs: 12, capTop: true, capBot: true });
-    earOuter.position.set(sx * 0.090, 0, -0.008);
-    earOuter.rotation.set(0.12, sx * -0.25, sx * -0.10);
+    earOuter.position.set(sx * 0.090, 0, -0.007);
+    earOuter.rotation.set(0.10, sx * -0.22, sx * -0.08);
     h.add(earOuter);
   }
 
-  // ---- Cohesive, full dark-charcoal hair volume (zero bald scalp gaps, natural tapered nape).
+  // ---- Cohesive, natural dark-charcoal hair volume (NO horn-like crown tufts, soft asymmetric bangs, layered nape).
   const hairBase = loft([
-    { y: 0.046, rx: 0.056, rz: 0.058, oz: -0.056 }, // tapered V-nape cleanly hugging neck back
-    { y: 0.082, rx: 0.088, rz: 0.094, oz: -0.032 },
-    { y: 0.128, rx: 0.103, rz: 0.114, oz: -0.017 },
-    { y: 0.168, rx: 0.106, rz: 0.119, oz: -0.011 },
-    { y: 0.204, rx: 0.096, rz: 0.109, oz: -0.010 },
-    { y: 0.232, rx: 0.068, rz: 0.078, oz: -0.011 },
-    { y: 0.246, rx: 0.020, rz: 0.024, oz: -0.011 },
+    { y: 0.036, rx: 0.056, rz: 0.058, oz: -0.056 },
+    { y: 0.072, rx: 0.088, rz: 0.095, oz: -0.032 },
+    { y: 0.118, rx: 0.104, rz: 0.115, oz: -0.017 },
+    { y: 0.160, rx: 0.107, rz: 0.120, oz: -0.011 },
+    { y: 0.196, rx: 0.097, rz: 0.110, oz: -0.010 },
+    { y: 0.224, rx: 0.068, rz: 0.078, oz: -0.011 },
+    { y: 0.238, rx: 0.020, rz: 0.024, oz: -0.011 },
   ], mat.hair, {
     segs: 28, capTop: true, capBot: true,
     shape: (th, v) => {
@@ -375,42 +368,38 @@ function buildHead(j, mat) {
       const front = Math.max(0, Math.cos(th));
       const back = Math.max(0, -Math.cos(th));
       let dy = 0, dz = 0, s = 1;
-      // Curve the front hairline naturally above the brow/temples (no bald gaps at crown!).
       if (v < 0.62 && front > 0.15) {
         const lift = (0.62 - v) / 0.62;
         dz -= Math.pow(front, 1.5) * lift * 0.052;
         dy += Math.pow(front, 1.3) * lift * 0.052;
       }
-      // Subtle tapered V-shape at the rear nape (not a blunt straight-across shelf!).
-      if (v < 0.25 && back > 0.3) {
-        dy -= Math.pow(back, 2.2) * (0.25 - v) * 0.08;
+      if (v < 0.30 && back > 0.25) {
+        dy -= Math.pow(back, 1.9) * (0.30 - v) * 0.10;
       }
-      // Gentle organic hair mass waves.
-      s += Math.sin(absTh * 5 + v * 3) * 0.015;
+      s += Math.sin(absTh * 5 + v * 3) * 0.012;
       return { s, dy, dz };
     },
   });
   h.add(hairBase);
 
-  // Full overlapping bangs/fringe & soft swept layers (thick, cohesive locks — never spiky wires).
+  // Soft, varied asymmetric bangs & skull-hugging layered back/side locks (NO devil-horn crown tufts!).
   const bangs = [
-    // Sweeping front fringe covering the forehead softly right above the brows
-    [[[-0.072, 0.202, 0.042], [-0.088, 0.172, 0.086], [-0.084, 0.136, 0.092]], 0.028, 0.014],
-    [[[-0.044, 0.214, 0.050], [-0.058, 0.180, 0.102], [-0.054, 0.144, 0.108]], 0.032, 0.015],
-    [[[-0.012, 0.218, 0.054], [-0.020, 0.184, 0.110], [-0.014, 0.146, 0.115]], 0.034, 0.015],
-    [[[0.020, 0.216, 0.052], [0.022, 0.182, 0.108], [0.030, 0.145, 0.112]], 0.032, 0.015],
-    [[[0.052, 0.208, 0.044], [0.064, 0.176, 0.098], [0.066, 0.140, 0.102]], 0.030, 0.014],
-    [[[0.076, 0.196, 0.032], [0.092, 0.165, 0.076], [0.090, 0.130, 0.082]], 0.026, 0.013],
+    // Asymmetric layered forehead bangs sweeping naturally right-to-left
+    [[[-0.074, 0.194, 0.040], [-0.088, 0.162, 0.082], [-0.082, 0.124, 0.090]], 0.028, 0.013],
+    [[[-0.042, 0.208, 0.048], [-0.054, 0.172, 0.100], [-0.062, 0.136, 0.106]], 0.034, 0.014],
+    [[[-0.008, 0.212, 0.052], [-0.018, 0.175, 0.108], [-0.026, 0.134, 0.113]], 0.036, 0.015],
+    [[[0.018, 0.212, 0.052], [0.014, 0.176, 0.108], [0.008, 0.140, 0.112]], 0.032, 0.014],
+    [[[0.046, 0.204, 0.046], [0.056, 0.170, 0.098], [0.052, 0.132, 0.102]], 0.034, 0.014],
+    [[[0.074, 0.190, 0.032], [0.090, 0.158, 0.076], [0.088, 0.120, 0.082]], 0.026, 0.013],
     // Side framing locks in front of ears
-    [[[-0.086, 0.185, 0.020], [-0.102, 0.142, 0.028], [-0.096, 0.094, 0.030]], 0.020, 0.011],
-    [[[0.086, 0.185, 0.020], [0.102, 0.142, 0.028], [0.096, 0.094, 0.030]], 0.020, 0.011],
-    // Soft crown & back layering (low profile, natural RPG hero fullness)
-    [[[-0.035, 0.236, -0.018], [-0.074, 0.228, -0.048], [-0.102, 0.186, -0.072]], 0.036, 0.016],
-    [[[0.035, 0.236, -0.018], [0.074, 0.228, -0.048], [0.102, 0.186, -0.072]], 0.036, 0.016],
-    [[[0.0, 0.240, -0.024], [0.0, 0.226, -0.085], [0.0, 0.172, -0.120]], 0.042, 0.018],
-    [[[-0.048, 0.178, -0.088], [-0.056, 0.122, -0.108], [-0.036, 0.056, -0.084]], 0.034, 0.015],
-    [[[0.0, 0.182, -0.096], [0.0, 0.120, -0.118], [0.0, 0.044, -0.088]], 0.038, 0.016],
-    [[[0.048, 0.178, -0.088], [0.056, 0.122, -0.108], [0.036, 0.056, -0.084]], 0.034, 0.015],
+    [[[-0.086, 0.176, 0.020], [-0.101, 0.134, 0.028], [-0.095, 0.086, 0.030]], 0.020, 0.010],
+    [[[0.086, 0.176, 0.020], [0.101, 0.134, 0.028], [0.095, 0.086, 0.030]], 0.020, 0.010],
+    // Smooth skull-hugging rear/nape layers (organic feathered hairline, zero protruding horns)
+    [[[-0.074, 0.178, -0.056], [-0.088, 0.122, -0.082], [-0.066, 0.052, -0.074]], 0.034, 0.014],
+    [[[-0.038, 0.184, -0.086], [-0.046, 0.122, -0.108], [-0.032, 0.042, -0.084]], 0.036, 0.015],
+    [[[0.0, 0.188, -0.094], [0.0, 0.120, -0.116], [0.0, 0.030, -0.086]], 0.040, 0.016],
+    [[[0.038, 0.184, -0.086], [0.046, 0.122, -0.108], [0.032, 0.042, -0.084]], 0.036, 0.015],
+    [[[0.074, 0.178, -0.056], [0.088, 0.122, -0.082], [0.066, 0.052, -0.074]], 0.034, 0.014],
   ];
   for (const [pts, w0, h0] of bangs) {
     h.add(strand(pts, w0, h0, mat.hair, { tubular: 10, radial: 7, tipPow: 1.45, upHint: [0, 0, 1] }));
@@ -420,53 +409,57 @@ function buildHead(j, mat) {
 // ------------------------------------------------------------------ neck & torso & shorts
 
 function buildNeck(j, mat) {
-  // Continuous neck from deep inside the crew-neck collar up smoothly into the jaw/skull base.
+  // Athletic, grounded neck proportions (slightly fuller & shorter into the collar and jaw).
   const neckRings = [
-    { y: -0.052, rx: 0.086, rz: 0.074, oz: -0.004 }, // sits snug inside tee neckline (no dark hollow gap!)
-    { y: -0.018, rx: 0.062, rz: 0.060, oz: -0.002 },
-    { y: 0.016, rx: 0.050, rz: 0.051, oz: 0.000 },
-    { y: 0.056, rx: 0.048, rz: 0.050, oz: 0.002 },
-    { y: 0.096, rx: 0.049, rz: 0.053, oz: 0.006 },   // tucks cleanly into skull base
+    { y: -0.056, rx: 0.094, rz: 0.080, oz: -0.004 }, // broad trapezius base tucked inside collar
+    { y: -0.018, rx: 0.068, rz: 0.064, oz: -0.002 },
+    { y: 0.014, rx: 0.056, rz: 0.057, oz: 0.000 },
+    { y: 0.052, rx: 0.054, rz: 0.055, oz: 0.002 },
+    { y: 0.088, rx: 0.053, rz: 0.056, oz: 0.006 },   // tucks cleanly into skull base
   ];
   j.neck.add(loft(neckRings, mat.skin, { segs: 22, capTop: true, capBot: true }));
 }
 
 function buildTorsoAndShorts(j, mat) {
-  // ---- White crew-neck t-shirt (natural athletic fit, clean collar, continuous sloping shoulders).
-  // Lower tee on j.spine: sits strictly OUTSIDE the shorts waistband so zero clipping ever occurs!
+  // ---- White crew-neck t-shirt: clean level hem strictly wrapping OUTSIDE shorts all the way around!
+  // Generous clearance (rx=0.180, rz=0.134 vs shorts waist rx=0.156, rz=0.108) prevents ANY z-fighting
+  // or U-bib dip even when spine tilts forward in Idle or combat!
   const waistRings = [
-    { y: -0.048, rx: 0.168, rz: 0.120, oz: 0.002 },  // bottom hem neatly over shorts waist
-    { y: -0.015, rx: 0.164, rz: 0.116, oz: 0.002 },
-    { y: 0.055, rx: 0.156, rz: 0.112, oz: 0.000 },   // athletic waist taper
-    { y: 0.135, rx: 0.164, rz: 0.118, oz: -0.001 },  // lower ribcage
-    { y: 0.210, rx: 0.176, rz: 0.124, oz: -0.001 },  // tucks smoothly into chest
+    { y: -0.036, rx: 0.180, rz: 0.134, oz: 0.000 },  // crisp horizontal bottom hem around hips
+    { y: -0.006, rx: 0.174, rz: 0.128, oz: 0.000 },
+    { y: 0.060, rx: 0.160, rz: 0.118, oz: 0.000 },   // athletic waist
+    { y: 0.135, rx: 0.168, rz: 0.122, oz: -0.001 },  // lower ribcage
+    { y: 0.210, rx: 0.180, rz: 0.126, oz: -0.001 },  // seamless tuck into chest
   ];
   j.spine.add(loft(waistRings, mat.tee, {
-    segs: 30,
+    segs: 32,
     shape: (th, v) => {
       const back = Math.max(0, -Math.cos(th));
-      const fold = Math.sin(Math.abs(th) * 4 + v * 3) * 0.004 * (1 - v * 0.5);
-      // Gentle natural lumbar curve in back (keeps profile athletic, not barrel-bellied).
-      const lumbar = back * back * Math.exp(-Math.pow((v - 0.35) / 0.25, 2)) * 0.008;
+      const fold = Math.sin(Math.abs(th) * 4 + v * 3) * 0.003 * (1 - v * 0.5);
+      const lumbar = back * back * Math.exp(-Math.pow((v - 0.35) / 0.25, 2)) * 0.007;
       return { s: 1 + fold, dz: lumbar };
     },
   }));
-  // Subtle stitched hem lip at bottom of t-shirt.
+  // Stitched hem band + inner underside closure so no gap shows under the hem.
   j.spine.add(loft([
-    { y: -0.050, rx: 0.1695, rz: 0.1215, oz: 0.002 },
-    { y: -0.036, rx: 0.1685, rz: 0.1205, oz: 0.002 },
-  ], mat.teeShadow, { segs: 30 }));
+    { y: -0.038, rx: 0.1815, rz: 0.1355, oz: 0.000 },
+    { y: -0.024, rx: 0.180, rz: 0.134, oz: 0.000 },
+  ], mat.teeShadow, { segs: 32 }));
+  j.spine.add(loft([
+    { y: -0.037, rx: 0.179, rz: 0.133, oz: 0.000 },
+    { y: -0.018, rx: 0.150, rz: 0.106, oz: 0.000 },
+  ], mat.teeInner, { segs: 24 }));
 
-  // Upper torso / chest tee: lean athletic chest, sloping trapezius shoulders, snug crew-neck collar.
+  // Upper torso / chest tee: smooth trapezius-to-shoulder bridge so sleeves join with ZERO step or bulge!
   const chestRings = [
-    { y: -0.055, rx: 0.166, rz: 0.118, oz: -0.001 }, // seamless overlap with spine
-    { y: 0.030, rx: 0.174, rz: 0.124, oz: 0.000 },
-    { y: 0.115, rx: 0.186, rz: 0.128, oz: 0.002 },
-    { y: 0.195, rx: 0.200, rz: 0.126, oz: 0.002 },   // chest / armpit line
-    { y: 0.252, rx: 0.208, rz: 0.112, oz: -0.002 },  // shoulder slope line (meets arm sleeve flush!)
-    { y: 0.285, rx: 0.155, rz: 0.094, oz: -0.004 },  // trapezius slope
-    { y: 0.304, rx: 0.092, rz: 0.076, oz: -0.004 },  // collarbone / neck base
-    { y: 0.306, rx: 0.064, rz: 0.062, oz: -0.002 },  // snug crew-neck opening around neck!
+    { y: -0.055, rx: 0.170, rz: 0.120, oz: -0.001 },
+    { y: 0.030, rx: 0.178, rz: 0.125, oz: 0.000 },
+    { y: 0.115, rx: 0.190, rz: 0.129, oz: 0.002 },
+    { y: 0.195, rx: 0.205, rz: 0.126, oz: 0.001 },   // armpit / chest width
+    { y: 0.252, rx: 0.214, rz: 0.112, oz: -0.002 },  // acromion shoulder bridge
+    { y: 0.278, rx: 0.196, rz: 0.098, oz: -0.003 },  // upper shoulder slope (seamless into sleeve cap!)
+    { y: 0.304, rx: 0.118, rz: 0.084, oz: -0.004 },  // trapezius rise
+    { y: 0.314, rx: 0.072, rz: 0.068, oz: -0.002 },  // snug crew-neck opening
   ];
   j.chest.add(loft(chestRings, mat.tee, {
     segs: 34,
@@ -477,60 +470,56 @@ function buildTorsoAndShorts(j, mat) {
       const absSin = Math.abs(Math.sin(th));
       let dy = 0, dz = 0;
 
-      // Subtle lean pectoral contour (flatter, athletic — never barrel-chested!).
       if (v > 0.32 && v < 0.78 && front > 0.1) {
-        const pecH = Math.exp(-Math.pow((v - 0.56) / 0.16, 2));
+        const pecH = Math.exp(-Math.pow((v - 0.55) / 0.16, 2));
         const pecX = Math.exp(-Math.pow((absTh - 0.55) / 0.36, 2));
         const sternum = Math.exp(-Math.pow(absTh / 0.16, 2));
-        dz += (pecX * 0.010 - sternum * 0.005) * pecH * front;
+        dz += (pecX * 0.009 - sternum * 0.005) * pecH * front;
       }
 
-      // Scapula & spine groove in back.
       if (v > 0.28 && v < 0.82 && back > 0.1) {
         const bkH = Math.exp(-Math.pow((v - 0.58) / 0.20, 2));
         const scap = Math.exp(-Math.pow((absSin - 0.50) / 0.30, 2));
         const furrow = Math.exp(-Math.pow(absSin / 0.14, 2));
-        dz -= (scap * 0.009 - furrow * 0.007) * bkH * back;
+        dz -= (scap * 0.008 - furrow * 0.006) * bkH * back;
       }
 
-      // Gentle front crew-neck dip.
       if (v > 0.84) {
-        dy -= Math.pow(front, 2.0) * 0.016 * ((v - 0.84) / 0.16);
+        dy -= Math.pow(front, 2.0) * 0.014 * ((v - 0.84) / 0.16);
       }
 
       return { dy, dz };
     },
   }));
 
-  // Snug ribbed crew-neck collar sitting right against the neck/trapezius (zero hollow black cavern!).
-  const collar = mkMesh(new THREE.TorusGeometry(0.068, 0.009, 8, 24), mat.teeShadow);
-  collar.rotation.set(Math.PI / 2 + 0.18, 0, 0);
+  // Snug ribbed crew-neck collar higher & fuller on the neck base.
+  const collar = mkMesh(new THREE.TorusGeometry(0.073, 0.0095, 8, 24), mat.teeShadow);
+  collar.rotation.set(Math.PI / 2 + 0.16, 0, 0);
   collar.scale.set(1.06, 0.94, 1.0);
-  collar.position.set(0, 0.298, 0.003);
+  collar.position.set(0, 0.308, 0.002);
   j.chest.add(collar);
 
-  // ---- Blue shorts (exact 2D sprite sky-blue #81c5f0 / #5896c6, natural athletic fit, zero diaper block!).
-  // Upper waist sits strictly INSIDE the white tee hem (rx=0.156, rz=0.110), then rounds naturally into thighs.
+  // ---- Blue shorts: full continuous pelvis enclosure covering outer hips completely (zero skin triangles!)
+  // while waist stays strictly inside the white tee hem (rx=0.156, rz=0.108).
   const hipRings = [
-    { y: -0.140, rx: 0.080, rz: 0.072, oz: -0.004 }, // smooth rounded pelvic crotch taper (NO flat shelf!)
-    { y: -0.112, rx: 0.142, rz: 0.104, oz: -0.005 },
-    { y: -0.070, rx: 0.166, rz: 0.116, oz: -0.005 }, // natural glute/hip fullness
-    { y: -0.020, rx: 0.165, rz: 0.115, oz: -0.002 },
-    { y: 0.025, rx: 0.156, rz: 0.110, oz: 0.000 },   // waistband cleanly tucked under white tee hem!
-    { y: 0.068, rx: 0.148, rz: 0.104, oz: 0.000 },
+    { y: -0.145, rx: 0.088, rz: 0.076, oz: -0.003 },
+    { y: -0.112, rx: 0.156, rz: 0.106, oz: -0.004 },
+    { y: -0.068, rx: 0.172, rz: 0.116, oz: -0.004 }, // full outer-hip coverage over thigh top!
+    { y: -0.022, rx: 0.168, rz: 0.114, oz: -0.002 },
+    { y: 0.018, rx: 0.156, rz: 0.108, oz: 0.000 },   // strictly inside white tee hem (rx=0.180, rz=0.134)
+    { y: 0.056, rx: 0.146, rz: 0.102, oz: 0.000 },
   ];
   j.hips.add(loft(hipRings, mat.shorts, {
-    segs: 30, capBot: true,
+    segs: 32, capBot: true,
     shape: (th, v) => {
       const absTh = Math.abs(th);
       const back = Math.max(0, -Math.cos(th));
       let dz = 0;
-      // Subtle, natural rounded glute curve (never a sharp rectangular block!).
       if (v > 0.12 && v < 0.72 && back > 0.15) {
         const gH = Math.sin(((v - 0.12) / 0.60) * Math.PI);
         const cheek = Math.exp(-Math.pow((Math.PI - absTh - 0.45) / 0.42, 2));
         const cleft = Math.exp(-Math.pow((Math.PI - absTh) / 0.14, 2));
-        dz -= (cheek * 0.009 - cleft * 0.005) * gH * back;
+        dz -= (cheek * 0.008 - cleft * 0.004) * gH * back;
       }
       return { dz };
     },
@@ -543,36 +532,34 @@ function buildArm(j, mat, side, S) {
   const sx = side === 'L' ? 1 : -1;
   const ua = j['uArm' + side];
 
-  // Fitted short cotton sleeve that continues the chest's shoulder slope cleanly (ZERO marshmallow pads!).
-  // Top cap sits flush at y = +0.036 (never towers above the collarbone) and tucks inward into chest.
+  // Sleek fitted cotton sleeve that sits FLUSH with the chest's shoulder slope (max y = +0.024, NEVER bulky!).
   const sleeveRings = [
-    ...domeRings(0.008, 0.064, 0.065, 0.032, +1, { ox: -sx * 0.006, steps: 4, includeBase: false }).reverse(),
-    { y: 0.008, rx: 0.064, rz: 0.065, ox: -sx * 0.006 },
-    { y: -0.048, rx: 0.061, rz: 0.062, ox: -sx * 0.002 },
-    { y: -0.106, rx: 0.058, rz: 0.059 },
-    { y: -0.142, rx: 0.057, rz: 0.058 }, // fitted cotton sleeve cuff
+    ...domeRings(0.000, 0.058, 0.059, 0.024, +1, { ox: -sx * 0.012, steps: 4, includeBase: false }).reverse(),
+    { y: 0.000, rx: 0.058, rz: 0.059, ox: -sx * 0.012 },
+    { y: -0.048, rx: 0.056, rz: 0.058, ox: -sx * 0.005 },
+    { y: -0.105, rx: 0.054, rz: 0.056 },
+    { y: -0.140, rx: 0.053, rz: 0.055 }, // fitted cotton sleeve cuff hugging the upper arm cleanly
   ];
   ua.add(loft(sleeveRings, mat.tee, { segs: 24 }));
-  // Subtle stitched sleeve hem + dark inner taper ring closing snugly onto bare upper arm.
   ua.add(loft([
-    { y: -0.144, rx: 0.058, rz: 0.059 },
-    { y: -0.130, rx: 0.0575, rz: 0.0585 },
+    { y: -0.142, rx: 0.054, rz: 0.056 },
+    { y: -0.128, rx: 0.0535, rz: 0.0555 },
   ], mat.teeShadow, { segs: 24 }));
   ua.add(loft([
-    { y: -0.143, rx: 0.056, rz: 0.057 },
+    { y: -0.141, rx: 0.052, rz: 0.054 },
     { y: -0.122, rx: 0.046, rz: 0.048 },
   ], mat.teeInner, { segs: 20 }));
 
-  // Sculpted bare upper arm: top stays STRICTLY INSIDE the sleeve (y <= +0.012, rx <= 0.046 — zero skin poke!),
-  // and bottom ends in a smooth co-centric hemispherical dome centered right at elbow pivot y = -S.uArm!
+  // Bare upper arm: starts safely inside the sleeve (y <= -0.025 -> zero skin poke),
+  // ends in co-centric elbow dome centered right at y = -S.uArm.
   const elbowR = 0.040;
   const uArmRings = [
-    ...domeRings(-0.02, 0.046, 0.048, 0.030, +1, { steps: 3 }).reverse(),
-    { y: -0.020, rx: 0.046, rz: 0.048 },
-    { y: -0.110, rx: 0.048, rz: 0.051 },
-    { y: -0.185, rx: 0.047, rz: 0.050, oz: 0.002 }, // bicep/tricep fullness
+    ...domeRings(-0.045, 0.045, 0.047, 0.022, +1, { steps: 3 }).reverse(),
+    { y: -0.045, rx: 0.045, rz: 0.047 },
+    { y: -0.115, rx: 0.047, rz: 0.050 },
+    { y: -0.185, rx: 0.046, rz: 0.049, oz: 0.002 },
     { y: -0.250, rx: 0.042, rz: 0.044 },
-    { y: -S.uArm, rx: elbowR, rz: elbowR },          // exact pivot radius
+    { y: -S.uArm, rx: elbowR, rz: elbowR },
     ...domeRings(-S.uArm, elbowR, elbowR, elbowR, -1, { steps: 4 }),
   ];
   ua.add(loft(uArmRings, mat.skin, {
@@ -667,33 +654,33 @@ function buildLeg(j, mat, side, S) {
   const sx = side === 'L' ? 1 : -1;
   const th = j['thigh' + side];
 
-  // Fitted athletic blue shorts leg that blends flush inside the rounded hip silhouette (NO boxy thigh step!).
-  // Outer edge at y=0: x = 0.100 + (-0.014 + 0.088) = 0.174 (matches hip rx 0.166 smoothly!).
+  // Fitted athletic blue shorts leg starting safely INSIDE the rounded pelvis (y <= 0.00) so it NEVER
+  // pokes out above the hip, while bare thigh skin starts way down at y = -0.11 (ZERO hip skin triangles!).
   const sLegRings = [
-    ...domeRings(0.018, 0.086, 0.094, 0.048, +1, { ox: -sx * 0.018, steps: 3 }).reverse(),
-    { y: 0.018, rx: 0.086, rz: 0.094, ox: -sx * 0.018 },
-    { y: -0.055, rx: 0.088, rz: 0.095, ox: -sx * 0.008 },
-    { y: -0.145, rx: 0.086, rz: 0.090, ox: -sx * 0.002 },
-    { y: -0.215, rx: 0.084, rz: 0.087 }, // mid-thigh shorts hem
+    ...domeRings(-0.020, 0.082, 0.090, 0.024, +1, { ox: -sx * 0.018, steps: 3 }).reverse(),
+    { y: -0.020, rx: 0.082, rz: 0.090, ox: -sx * 0.018 },
+    { y: -0.075, rx: 0.086, rz: 0.092, ox: -sx * 0.008 },
+    { y: -0.148, rx: 0.085, rz: 0.089, ox: -sx * 0.002 },
+    { y: -0.215, rx: 0.083, rz: 0.086 }, // mid-thigh shorts hem
   ];
   th.add(loft(sLegRings, mat.shorts, { segs: 24 }));
-  // Stitched hem band + dark inner cuff lip.
   th.add(loft([
-    { y: -0.217, rx: 0.085, rz: 0.088 },
-    { y: -0.200, rx: 0.0845, rz: 0.0875 },
+    { y: -0.217, rx: 0.084, rz: 0.087 },
+    { y: -0.200, rx: 0.0835, rz: 0.0865 },
   ], mat.shortsDark, { segs: 24 }));
   th.add(loft([
-    { y: -0.216, rx: 0.083, rz: 0.086 },
+    { y: -0.216, rx: 0.082, rz: 0.085 },
     { y: -0.186, rx: 0.070, rz: 0.073 },
   ], mat.shortsInner, { segs: 20 }));
 
-  // Sculpted bare thigh ending in a smooth co-centric knee dome centered RIGHT at y = -S.thigh!
+  // Sculpted bare thigh starting well inside the shorts leg (y = -0.11 -> ZERO skin gap at outer hips!),
+  // ending in a smooth co-centric knee dome centered RIGHT at y = -S.thigh!
   const kneeRx = 0.055, kneeRz = 0.058;
   const thighRings = [
-    ...domeRings(-0.02, 0.078, 0.084, 0.04, +1, { steps: 3 }).reverse(),
-    { y: -0.020, rx: 0.078, rz: 0.084 },
-    { y: -0.140, rx: 0.076, rz: 0.081, oz: 0.004 },
-    { y: -0.250, rx: 0.069, rz: 0.073, oz: 0.004 },
+    ...domeRings(-0.115, 0.075, 0.080, 0.025, +1, { steps: 3 }).reverse(),
+    { y: -0.115, rx: 0.075, rz: 0.080, oz: 0.003 },
+    { y: -0.185, rx: 0.073, rz: 0.077, oz: 0.004 },
+    { y: -0.265, rx: 0.068, rz: 0.072, oz: 0.004 },
     { y: -0.355, rx: 0.060, rz: 0.063, oz: 0.002 },
     { y: -S.thigh, rx: kneeRx, rz: kneeRz },
     ...domeRings(-S.thigh, kneeRx, kneeRz, kneeRz, -1, { steps: 4 }),
