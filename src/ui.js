@@ -5,6 +5,15 @@ import { VIEW_W, VIEW_H } from './view.js';
 
 const FONT_STACK = "'Galmuri9', 'DungGeunMoFallback', 'Courier New', monospace";
 
+// Galmuri only renders pixel-crisp at its own em size, which is NOT the number
+// in its name: Galmuri9 is sharp at 10px, Galmuri11 at 12px. At any other size
+// the canvas anti-aliases the 1px strokes and the 4x upscale turns them to mush.
+export const FONT_BODY = `10px ${FONT_STACK}`;
+export const FONT_TITLE = `12px 'Galmuri11', ${FONT_STACK}`;
+export function fontFor(size) {
+  return size <= 9 ? FONT_BODY : FONT_TITLE;
+}
+
 export function drawPixelBox(ctx, x, y, w, h, bg = PALETTE.NAVY, borderOuter = PALETTE.VOID, borderInner = PALETTE.SILVER) {
   const rx = Math.round(x);
   const ry = Math.round(y);
@@ -26,7 +35,7 @@ export function drawPixelBox(ctx, x, y, w, h, bg = PALETTE.NAVY, borderOuter = P
 }
 
 export function drawPixelText(ctx, text, x, y, color = PALETTE.WHITE, align = 'left', size = 9, shadow = true) {
-  ctx.font = `${size}px ${FONT_STACK}`;
+  ctx.font = fontFor(size);
   ctx.textAlign = align;
   ctx.textBaseline = 'top';
   const rx = Math.round(x);
@@ -40,7 +49,7 @@ export function drawPixelText(ctx, text, x, y, color = PALETTE.WHITE, align = 'l
 }
 
 function wrapPixelText(ctx, text, maxWidth, size = 9) {
-  ctx.font = `${size}px ${FONT_STACK}`;
+  ctx.font = fontFor(size);
   const lines = [];
   let current = '';
   for (let i = 0; i < text.length; i++) {
@@ -201,7 +210,7 @@ export function renderHud(ctx, state) {
   // Area name card, slides down then fades out
   if (state.areaBanner && !state.inventoryOpen) {
     const b = state.areaBanner;
-    ctx.font = `9px ${FONT_STACK}`;
+    ctx.font = FONT_BODY;
     const w = Math.ceil(ctx.measureText(b.text).width) + 24;
     const slide = Math.min(1, (2.4 - b.timer) / 0.2);
     const y = Math.round(44 - (1 - slide) * 8);
@@ -217,7 +226,7 @@ export function renderHud(ctx, state) {
 
   // Toast banner (top-center below HUD) with translucent dark backdrop for crisp readability
   if (state.toast && !state.dialogue && !state.inventoryOpen) {
-    ctx.font = `9px ${FONT_STACK}`;
+    ctx.font = FONT_BODY;
     const textW = Math.min(VIEW_W - 16, Math.ceil(ctx.measureText(state.toast.text).width) + 18);
     const tx = Math.round((VIEW_W - textW) / 2);
     const ty = 24;
@@ -244,7 +253,7 @@ export function renderDialogue(ctx, state) {
   const boxH = 50;
 
   // Speaker nameplate tab
-  ctx.font = `9px ${FONT_STACK}`;
+  ctx.font = FONT_BODY;
   const spW = Math.max(46, Math.ceil(ctx.measureText(dlg.speaker).width) + 16);
   drawPixelBox(ctx, boxX + 4, boxY - 13, spW, 15, PALETTE.BLUE, PALETTE.VOID, PALETTE.GOLD);
   drawPixelText(ctx, dlg.speaker, boxX + 4 + spW / 2, boxY - 10, PALETTE.GOLD, 'center', 9);
@@ -380,7 +389,7 @@ export function renderInventory(ctx, state) {
     } else if (state.inventory.length > 0) {
       msg = '아이템 선택 후 머리/무기/신발 슬롯에 장착!';
     } else {
-      msg = '장착 슬롯을 다시 누르면 해제됩니다. (I / B 닫기)';
+      msg = '슬롯을 다시 누르면 해제 (I / B 닫기)';
     }
   }
   const lines = wrapPixelText(ctx, msg, 214, 8);
