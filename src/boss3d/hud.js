@@ -136,6 +136,7 @@ export class Hud {
     if (ui.rotate) return this._rotate(s);
     if (ui.mode === 'loading') return this._loading(ui, s);
     if (ui.mode === 'title') return this._title(ui, s);
+    if (ui.mode === 'view') return this._viewer(ui);
 
     if (ui.letterbox > 0.001) {
       const lb = h * 0.11 * ui.letterbox;
@@ -213,6 +214,36 @@ export class Hud {
     g.font = `${Math.round(Math.max(13, 15 * s))}px ${SERIF}`;
     g.fillStyle = C.textDim;
     g.fillText('마왕은 세로 화면을 기다려 주지 않는다', this.w / 2, this.h / 2 + 34);
+  }
+
+  // Model viewer panel (viewer.js owns the layout and the hit-testing).
+  _viewer(ui) {
+    const V = ui.viewer;
+    if (!V) return;
+    const g = this.g;
+    const s = V.s;
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = `${Math.round(20 * s)}px ${SERIF}`;
+    g.fillStyle = C.text;
+    g.fillText(V.title, 20 * s, 26 * s);
+    g.font = `${Math.round(12 * s)}px ${SERIF}`;
+    g.fillStyle = C.textDim;
+    g.fillText(V.hint, 20 * s, 50 * s);
+    g.textAlign = 'right';
+    g.fillText(V.info, this.w - 20 * s, 26 * s);
+    g.textAlign = 'center';
+    g.font = `${Math.round(13 * s)}px ${SERIF}`;
+    for (const b of V.buttons) {
+      g.fillStyle = b.active ? 'rgba(214,190,128,0.2)' : 'rgba(8,7,6,0.62)';
+      g.fillRect(b.x, b.y, b.w, b.h);
+      g.strokeStyle = b.active ? '#c9a24c' : C.frame;
+      g.lineWidth = 1;
+      g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+      g.fillStyle = b.active ? '#f0dcaa' : C.text;
+      g.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
+    }
+    g.textBaseline = 'alphabetic';
   }
 
   _playerBars(ui, s) {

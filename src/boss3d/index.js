@@ -18,6 +18,7 @@ import { Input3D } from './input3d.js';
 import { buildComposer } from './post.js';
 import { mergeRig } from './merge.js';
 import { Hud, loadHudFonts } from './hud.js';
+import { createViewer } from './viewer.js';
 import { sfx } from './audio3d.js';
 
 const STEP = 1 / 60;
@@ -343,6 +344,7 @@ async function boot(opts) {
   let banner = null;
   let endCard = null;
   let hooked = false;
+  let viewer = null;
 
   function showHint(text, dur) {
     ui.hintText = text;
@@ -545,6 +547,24 @@ async function boot(opts) {
     ui.showHud = 0;
   }
 
+  // ---------------------------------------------------------------- model viewer
+  // ?boss3d=1&view=1: orbit the king, pick a clip, nothing fights.
+  function applyViewMode() {
+    mode = 'view';
+    stageIntro();
+    setEyes(1);
+    boss.pos.set(0, 0, 0);
+    boss.y = 0;
+    boss.yaw = 0;
+    player.pos.set(-2.7, 0, 1.9);
+    player.yaw = Math.atan2(2.7, -1.9);
+    bossActor.play('Idle', { fade: 0 });
+    heroActor.play('Idle', { fade: 0 });
+    placeActors();
+    viewer = createViewer({ scene, cam, bossActor, heroActor, env, glCanvas });
+    ui.showHud = 0;
+  }
+
   // ---------------------------------------------------------------- frame
   let last = performance.now();
   let paused = false;
@@ -622,7 +642,7 @@ async function boot(opts) {
       if (time.slowT > 0) time.slowT -= rdt;
       simDt = rdt * s;
     }
-    if (mode === 'pose' || mode === 'title') simDt = rdt;
+    if (mode === 'pose' || mode === 'title' || mode === 'view') simDt = rdt;
     modeT += rdt;
 
     // ---- per-mode logic
@@ -723,12 +743,14 @@ async function boot(opts) {
     }
 
     // ---- simulation
-    simulate(simDt);
+    if (mode === 'view') {
+      viewer.update(rdt, ui, { w: cssW, h: cssH }, `${(1 / Math.max(1e-3, frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length)).toFixed(0)} fps · draw ${renderer.info.render.calls} · 해상도 ${pixelRatio.toFixed(2)}x`);
+    } else simulate(simDt);
     if (mode === 'title') {
       // Hold him kneeling; cloth and idle sway still breathe.
       bossActor.setTime(0);
       player.actor.root.visible = false;
-    } else player.actor.root.visible = true;
+    } else if (mode !== 'view') player.actor.root.visible = true;
     if (heroActor.cloth) heroActor.cloth.mesh.visible = player.actor.root.visible;
 
     // Blade trails follow the sockets once the poses are final for this frame.
@@ -805,7 +827,8 @@ async function boot(opts) {
   stageIntro();
   // Warm up shaders so the first parry flash doesn't hitch.
   renderer.compile(scene, camera);
-  if (poseParam) applyPoseMode();
+  if (params.get('view') === '1') applyViewMode();
+  else if (poseParam) applyPoseMode();
   else if (params.get('skip') === '1') {
     bossActor.setTime(4.19);
     placeActors();
@@ -821,6 +844,7 @@ async function boot(opts) {
   const api = {
     game, renderer, scene, camera, env, fx, sfx, stats, time, ui,
     get mode() { return mode; },
+    get viewer() { return viewer; },
     get pixelRatio() { return pixelRatio; },
     fps() {
       const s = frameTimes.reduce((a, b) => a + b, 0);

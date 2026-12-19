@@ -110,7 +110,9 @@
   material (`merge.js`): ~170 draw calls instead of ~420 (`merge=0` skips the character baking for comparison).
   Shadow type is `PCFShadowMap` (`PCFSoftShadowMap` is deprecated since r182 and PCF is soft now).
 - **Debug params:** `q=low|high`, `pr=<cap>`, `dyn=0` (no adaptive resolution), `skip=1` (straight to the fight),
-  `pose=boss:Combo@1.17;hero:Parry@0.1&cam=x,y,z,tx,ty,tz` (frozen pose shots). `window.__BOSS3D__` exposes
+  `pose=boss:Combo@1.17;hero:Parry@0.1&cam=x,y,z,tx,ty,tz` (frozen pose shots).
+  `view=1`: model viewer (`viewer.js`): orbit/zoom/pan, 6 view presets, boss clip picker, hero-for-scale, cape and
+  phase-2 light toggles, a flat "bright" light for inspecting the armour. No fight logic runs; panel drawn by `hud.js _viewer`. `window.__BOSS3D__` exposes
   `advance(sec)` (fixed-step sim, used by the Playwright checks), `setPaused`, `retry`, `skipToFight`, `killBoss`.
 
 ## Verified
