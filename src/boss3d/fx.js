@@ -730,6 +730,38 @@ export class FX {
     }
   }
 
+  // Viewer lab: the demon king's blade is never cold. Embers drift up off the edge and a dim
+  // heat halo hugs it; charge (0..1, rises into each strike) feeds both, and phase 2 (p2 0..1)
+  // turns it crimson, thicker, and adds the dark fire on top.
+  bladeAura(base, tip, charge, p2, dt) {
+    const rate = (10 + 40 * charge) * (1 + 1.6 * p2);
+    const n = Math.floor(rate * dt + Math.random());
+    for (let i = 0; i < n; i++) {
+      const u = 0.15 + Math.random() * 0.85;
+      _v.lerpVectors(base, tip, u);
+      const violet = p2 > 0.3 && Math.random() < 0.3 * p2;
+      this.glow.emit({
+        x: _v.x + (Math.random() - 0.5) * 0.05, y: _v.y + (Math.random() - 0.5) * 0.05, z: _v.z + (Math.random() - 0.5) * 0.05,
+        vx: (Math.random() - 0.5) * 0.4, vy: 0.5 + Math.random() * 0.9, vz: (Math.random() - 0.5) * 0.4,
+        life: 0.35 + Math.random() * 0.35, s0: 0.06 + 0.05 * p2 + 0.04 * charge, s1: 0.01,
+        r: violet ? 2.0 : 2.4 + 0.2 * p2, g: violet ? 0.15 : 0.7 - 0.4 * p2, b: violet ? 0.5 : 0.16, drag: 1.6,
+      });
+      if (Math.random() < 0.06 + 0.1 * charge) {
+        this.sparks.emit(_v.x, _v.y, _v.z, (Math.random() - 0.5) * 2.2, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 2.2, 0.2 + Math.random() * 0.2, 0.8 + 0.3 * p2);
+      }
+    }
+    const hn = Math.floor((6 + 10 * charge) * (1 + p2) * dt + Math.random());
+    for (let i = 0; i < hn; i++) {
+      _v.lerpVectors(base, tip, 0.1 + Math.random() * 0.9);
+      this.glow.emit({
+        x: _v.x, y: _v.y, z: _v.z, vx: 0, vy: 0.15, vz: 0,
+        life: 0.25 + Math.random() * 0.1, s0: 0.2 + 0.12 * p2, s1: 0.3 + 0.15 * p2,
+        r: 0.5 * (1 + 0.7 * charge), g: 0.11 * (1 + 0.4 * charge) * (1 - 0.4 * p2), b: 0.04 + 0.06 * p2, drag: 3,
+      });
+    }
+    if (p2 > 0.5) this.bladeFire(base, tip, (25 + 70 * charge) * p2, dt);
+  }
+
   // Embers & shadow flecks shed along the demon king's swinging blade.
   bossSwingSparks(base, tip, phase2 = false) {
     for (let i = 0; i < (phase2 ? 4 : 2); i++) {

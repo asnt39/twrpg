@@ -21,7 +21,7 @@ export const BOSS_CFG = {
 };
 
 // Clip-time based attack data. hold: [from, to, extraMin, extraMax].
-const ATTACKS = {
+export const ATTACKS = {
   combo: {
     clip: 'Combo', dur: 3.3, range: [0, 5.5], weight: 3,
     hold: [0.55, 1.05, 0.05, 0.6],

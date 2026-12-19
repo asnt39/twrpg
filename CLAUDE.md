@@ -36,5 +36,5 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `src/boss3d/` — Act 3 real-time 3D boss fight (see HANDOFF.md "Act 3"):
   `index.js` (boot, loop, time control, game wiring, `startBoss3D`), `player.js` / `boss.js` (state machines, attack data),
   `clips.js` + `anim.js` + `rig.js` (procedural skeleton, compile-time arm IK, leg IK, keyframe clips),
-  `characters.js` (fallback hero/demon king meshes), `portal.js` (victory portal), `merge.js` (draw-call baking), `models.js` (GLB override loader), `environment.js`, `textures.js` + `noise.js`
+  `characters.js` (fallback hero/demon king meshes), `lab.js` (viewer-only look switches, `view=1`), `portal.js` (victory portal), `merge.js` (draw-call baking), `models.js` (GLB override loader), `environment.js`, `textures.js` + `noise.js`
   (procedural PBR), `fx.js`, `cloth.js`, `camera.js`, `post.js`, `hud.js`, `input3d.js`, `audio3d.js`

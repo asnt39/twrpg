@@ -128,7 +128,14 @@
 - **Debug params:** `q=low|high`, `pr=<cap>`, `dyn=0` (no adaptive resolution), `skip=1` (straight to the fight),
   `pose=boss:Combo@1.17;hero:Parry@0.1&cam=x,y,z,tx,ty,tz` (frozen pose shots).
   `view=1`: model viewer (`viewer.js`): orbit/zoom/pan, 6 view presets, boss clip picker, hero-for-scale, cape and
-  phase-2 light toggles, a flat "bright" light for inspecting the armour. No fight logic runs; panel drawn by `hud.js _viewer`. `window.__BOSS3D__` exposes
+  phase-2 light toggles, a flat "bright" light for inspecting the armour. No fight logic runs; panel drawn by `hud.js _viewer`.
+  **Viewer lab (`lab.js`, `LAB` = `view=1`, `&lab=0` compares with the shipped look):** new looks are tried here before the fight
+  gets them. Heavier cape (`Cloth` `weight`/`ripple`/`rippleAmp`/`iterations`, deeper pleats, narrower, less torn cloth; on `q=high`
+  a denser grid, an extra solver pass and a dark wine lining drawn from the same sheet, pushed toward the body in the vertex shader);
+  glow order eyes (HDR slit + additive halo sprite on the head joint) > horn veins / seams > core, all swelling into each strike via
+  `attackPulse(ATTACKS[clip], t)` and more in phase 2 (the viewer's `2페이즈 조명` toggle drives it); slightly lighter, less mirror-like
+  plate and brighter bronze trim; `fx.bladeAura` (embers + heat halo along the blade, crimson/violet and `bladeFire` in phase 2);
+  one-shot clips crossfade back to Idle before replaying. The fight (`LAB` false) is unchanged. `window.__BOSS3D__` exposes
   `advance(sec)` (fixed-step sim, used by the Playwright checks), `setPaused`, `retry`, `skipToFight`, `killBoss`.
 
 ## Act 3.5 — road crossing (`src/crossy/`) → visual novel entry (`src/vn/`)

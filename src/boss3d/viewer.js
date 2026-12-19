@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { BOSS_CLIPS } from './clips.js';
 import { sfx } from './audio3d.js';
+import { LAB } from './lab.js';
 
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -41,6 +42,10 @@ export function createViewer(ctx) {
   };
   let hold = 0;
   let ph = 0;
+  // Lab: after a one-shot clip ends he settles back into Idle (crossfade) before it replays,
+  // instead of freezing on the last frame and snapping back to the first.
+  let resting = false;
+  const FADE_IN = LAB ? 0.32 : 0.2;
 
   // A light that rides on the camera plus a flat fill, so the armour can be inspected
   // without the arena's moonlight hiding half of it.
@@ -64,12 +69,13 @@ export function createViewer(ctx) {
   function playClip(name) {
     st.clip = name;
     hold = 0;
+    resting = false;
     clipFlags = {};
     if (fx) {
       fx.bossTrail.emitting = false;
       fx.bossTrailDark.emitting = false;
     }
-    bossActor.play(name, { fade: 0.2, restart: true });
+    bossActor.play(name, { fade: FADE_IN, restart: true });
   }
 
   function apply() {
@@ -243,7 +249,7 @@ export function createViewer(ctx) {
       bossActor.update(sdt);
       heroActor.update(sdt);
       // Preview combat VFX for the new lab motions so timing & weight read clearly.
-      if (fx) {
+      if (fx && !resting) {
         const ct = bossActor.time;
         const tip = bossActor.sockets.tip.getWorldPosition(_vb);
         const base = bossActor.sockets.base.getWorldPosition(_va);
@@ -304,7 +310,20 @@ export function createViewer(ctx) {
         if (trailOn) fx.bossSwingSparks(base, tip, st.clip === 'DragSweep' || st.phase2);
       }
       // One-shot clips replay after a short beat so there is always something to see.
-      if (!BOSS_CLIPS[st.clip].loop && bossActor.finished) {
+      if (LAB && !BOSS_CLIPS[st.clip].loop) {
+        if (!resting && bossActor.finished) {
+          resting = true;
+          hold = 0;
+          if (fx) {
+            fx.bossTrail.emitting = false;
+            fx.bossTrailDark.emitting = false;
+          }
+          bossActor.play('Idle', { fade: 0.45, restart: true });
+        } else if (resting) {
+          hold += sdt;
+          if (hold > 1.1) playClip(st.clip);
+        }
+      } else if (!BOSS_CLIPS[st.clip].loop && bossActor.finished) {
         hold += dt;
         if (hold > 0.8) playClip(st.clip);
       }
@@ -313,12 +332,12 @@ export function createViewer(ctx) {
     const { s } = layout(size.w, size.h);
     ui.viewer = {
       s, buttons, info,
-      title: '마왕 오로팜 · 모델 뷰어',
+      title: LAB ? '마왕 오로팜 · 모델 뷰어 (실험실: 새 외형)' : '마왕 오로팜 · 모델 뷰어',
       hint: '드래그 회전 · 휠/핀치 확대 · 오른쪽 드래그/두 손가락 이동 · 숫자 1~6 시점 · Space 정지',
     };
   }
 
   apply();
   setView(VIEWS[1][1]);
-  return { update, st, setView, playClip, press: (label) => buttons.find((b) => b.label === label && !b.deco)?.run(), get buttons() { return buttons; } };
+  return { update, st, setView, playClip, get phase() { return ph; }, get resting() { return resting; }, press: (label) => buttons.find((b) => b.label === label && !b.deco)?.run(), get buttons() { return buttons; } };
 }

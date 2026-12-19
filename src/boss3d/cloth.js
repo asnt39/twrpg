@@ -13,7 +13,17 @@ import * as THREE from 'three';
 
 export class Cloth {
   // anchors(i, out): writes the world position of top-row particle i into `out`.
-  constructor({ nx, ny, width, length, material, anchors, colliders, gravity = 9.8, drag = 0.985, stiffness = 1, wind = 1, billow = 0, backOnly = false }) {
+  // Optional tuning (defaults keep the original behaviour):
+  //   weight      extra gravity toward the hem (0.6 = the bottom row is 60 % heavier), so it
+  //               lags and swings like heavy wool instead of floating
+  //   ripple      time scale of the billow ripples / gust flutter (<1 = slower, broader folds)
+  //   rippleAmp   size of those ripples
+  //   iterations  constraint passes per step (more = less stretchy)
+  constructor({ nx, ny, width, length, material, anchors, colliders, gravity = 9.8, drag = 0.985, stiffness = 1, wind = 1, billow = 0, backOnly = false, weight = 0, ripple = 1, rippleAmp = 1, iterations = 3 }) {
+    this.weight = weight;
+    this.ripple = ripple;
+    this.rippleAmp = rippleAmp;
+    this.iterations = iterations;
     this.nx = nx;
     this.ny = ny;
     this.width = width;
@@ -124,11 +134,14 @@ export class Cloth {
       if (bk.lengthSq() < 1e-6) bk.set(-sd.z, 0, sd.x);
       bk.normalize();
       sd.normalize();
-      const gust = 0.62 + 0.28 * Math.sin(wt * 1.3) + 0.16 * Math.sin(wt * 3.7 + 0.6) + 0.1 * Math.sin(wt * 0.37);
+      const rw = wt * this.ripple;
+      const gust = 0.62 + 0.28 * Math.sin(rw * 1.3) + 0.16 * Math.sin(rw * 3.7 + 0.6) + 0.1 * Math.sin(rw * 0.37);
       B = this.billow * this.billowMul * gust;
     }
     // Integrate.
+    const rt = wt * this.ripple;
     for (let y = 1; y < ny; y++) {
+      const gy = g * (1 + this.weight * (y / (ny - 1)));
       for (let x = 0; x < nx; x++) {
         const i = (y * nx + x) * 3;
         const vx = (pos[i] - prev[i]) * this.drag;
@@ -137,19 +150,19 @@ export class Cloth {
         prev[i] = pos[i];
         prev[i + 1] = pos[i + 1];
         prev[i + 2] = pos[i + 2];
-        const flutter = Math.sin(wt * 3.1 + x * 0.9 + y * 0.5) * 0.35 + 0.65;
+        const flutter = Math.sin(rt * 3.1 + x * 0.9 + y * 0.5) * 0.35 * this.rippleAmp + (1 - 0.35 * this.rippleAmp);
         const k = (y / ny) * flutter * dt * dt;
         pos[i] += vx + (windX + ex.x) * k;
-        pos[i + 1] += vy - g + ex.y * k;
+        pos[i + 1] += vy - gy + ex.y * k;
         pos[i + 2] += vz + (windZ + ex.z) * k;
         if (B > 0) {
           const v = y / (ny - 1);
           // Ripples travelling down the cloth and across it; edges whip more than the middle.
           const edge = Math.abs(x / (nx - 1) - 0.5) * 2;
-          const wave = Math.sin(wt * 7.2 - y * 0.75 + x * 0.42) * (0.55 + 0.45 * edge) + 0.45 * Math.sin(wt * 11.3 - y * 1.3 - x * 0.8);
+          const wave = (Math.sin(rt * 7.2 - y * 0.75 + x * 0.42) * (0.55 + 0.45 * edge) + 0.45 * Math.sin(rt * 11.3 - y * 1.3 - x * 0.8)) * this.rippleAmp;
           const push = B * (0.35 + 0.65 * v) * dt * dt;
           const fb = 1 + 0.55 * wave;
-          const fs = 0.32 * Math.sin(wt * 0.83 + 0.4) + 0.25 * wave * edge;
+          const fs = 0.32 * Math.sin(rt * 0.83 + 0.4) + 0.25 * wave * edge;
           pos[i] += (bk.x * fb + sd.x * fs) * push;
           pos[i + 1] += (0.22 + 0.3 * wave * v) * push;
           pos[i + 2] += (bk.z * fb + sd.z * fs) * push;
@@ -169,7 +182,7 @@ export class Cloth {
       prev[i + 2] = a.z;
     }
     const cols = this.colliders ? this.colliders() : [];
-    const iters = settling ? 2 : 3;
+    const iters = settling ? 2 : this.iterations;
     for (let it = 0; it < iters; it++) {
       for (let y = 0; y < ny; y++) {
         for (let x = 0; x < nx; x++) {
