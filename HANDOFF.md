@@ -87,7 +87,7 @@
 ## Act 3 — 3D boss fight (`src/boss3d/`, genre break)
 - **Entry:** `index.html?boss3d=1` skips Acts 1–2 and boots `startBoss3D({ entry: 'url' })`. From the 2D game later:
   `import('./src/boss3d/index.js').then((m) => m.startBoss3D({ gameState, onGenreMismatch }))` — it hides `#game`
-  and draws into its own full-screen WebGL canvas + HUD canvas. Not wired into the Act 2 ending yet (2D code untouched).
+  and draws into its own full-screen WebGL canvas + HUD canvas. Wired into the Act 2 ending: the terminal's `▶ ACT 3 시작` (Z / tap) calls `game.launchAct3()` (scene `'act3'` parks the 2D loop; WebGL/CDN failure returns to the terminal). 다시하기 is ESC / its button.
 - **Flow:** loading → title (any key / tap unlocks audio) → ~6 s intro (three cut shots, eyes ignite, name card,
   skippable) → fight → `사망` + retry (skips the intro) or `마왕 토벌` → terminal card → hook.
 - **Hook:** on victory `opts.onGenreMismatch(result)` is called and `window` gets
@@ -124,8 +124,7 @@
 - No page errors; only the expected 404s for optional PNG overrides.
 
 ## Next Planned Tasks
-1. **Act 3 wiring:** the Act 2 ending terminal still ends the 2D game; launching `startBoss3D` from there (and the
-   Act 4 visual novel after `twrpg:genre-mismatch`) is the next step. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
+1. **Act 4 wiring:** the Act 2 ending now launches `startBoss3D`; the Act 4 visual novel after `twrpg:genre-mismatch` is the next step. `flags.ruleBreaks` / `act2Cleared` are ready to branch on.
 2. **Save/Load:** nothing persists across reloads yet (`getExportableGameState()` is the natural payload).
 3. **Graphics polish (left):** pond inner corners are still square, guard has one sleep pose, castle torches
    cast no light, farmer/elder have no walk frames (they don't move yet).
