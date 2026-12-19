@@ -63,11 +63,12 @@ function resizeCanvas() {
 
   const cw = displayCanvas.width;
   const ch = displayCanvas.height;
-  // Strict Integer Scaling priority (at least 1x). Touch devices only play in
-  // landscape, so there is no portrait control deck to leave room for.
-  const scale = Math.max(1, Math.floor(Math.min(cw / VIEW_W, ch / VIEW_H)));
-  const vw = VIEW_W * scale;
-  const vh = VIEW_H * scale;
+  // Biggest 16:9 fit for the device (the ratio never changes, the picture is
+  // never stretched). The scale is fractional, nearest-neighbour, no smoothing.
+  // Touch devices only play in landscape, so no control deck to leave room for.
+  const scale = Math.max(1, Math.min(cw / VIEW_W, ch / VIEW_H));
+  const vw = Math.floor(VIEW_W * scale);
+  const vh = Math.floor(VIEW_H * scale);
   const vx = Math.floor((cw - vw) / 2);
   const vy = Math.floor((ch - vh) / 2);
 
