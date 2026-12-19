@@ -84,7 +84,8 @@ export const UI_LAYOUT = {
     { x: 158, y: 85, w: 144, h: 26 },
     { x: 158, y: 115, w: 144, h: 26 },
   ],
-  endingReplayBtn: { x: 100, y: 150, w: 120, h: 20 },
+  endingAct3Btn: { x: 24, y: 150, w: 158, h: 20 },
+  endingReplayBtn: { x: 194, y: 150, w: 102, h: 20 },
 };
 
 // ---------------------------------------------------------------- title
@@ -782,18 +783,12 @@ export function renderEndingTerminal(ctx, state) {
   }
   drawPixelText(ctx, comment, VIEW_W / 2, 138, PALETTE.GOLD, 'center', 9, false);
 
-  // Replay button
-  const btn = UI_LAYOUT.endingReplayBtn;
+  // Act 3 launch (primary) + replay
   const blink = Math.floor(state.elapsed * 3.5) % 2 === 0;
-  drawPixelBox(
-    ctx,
-    btn.x,
-    btn.y,
-    btn.w,
-    btn.h,
-    blink ? PALETTE.TEAL : PALETTE.NAVY,
-    PALETTE.VOID,
-    PALETTE.LIME
-  );
-  drawPixelText(ctx, '↻ 다시하기 (Z / TAP)', VIEW_W / 2, btn.y + 6, PALETTE.WHITE, 'center', 9);
+  const a3 = UI_LAYOUT.endingAct3Btn;
+  drawPixelBox(ctx, a3.x, a3.y, a3.w, a3.h, blink ? PALETTE.CRIMSON : PALETTE.PURPLE, PALETTE.VOID, PALETTE.GOLD);
+  drawPixelText(ctx, '▶ ACT 3 시작 (Z / TAP)', a3.x + a3.w / 2, a3.y + 6, PALETTE.WHITE, 'center', 9);
+  const rp = UI_LAYOUT.endingReplayBtn;
+  drawPixelBox(ctx, rp.x, rp.y, rp.w, rp.h, PALETTE.NAVY, PALETTE.VOID, PALETTE.LIME);
+  drawPixelText(ctx, '↻ 다시하기 (ESC)', rp.x + rp.w / 2, rp.y + 6, PALETTE.WHITE, 'center', 9);
 }

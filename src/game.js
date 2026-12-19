@@ -1,5 +1,5 @@
 import { PALETTE } from './palette.js';
-import { ITEMS, EQUIP_SLOTS, createInitialState, isNormalItem } from './state.js';
+import { ITEMS, EQUIP_SLOTS, createInitialState, isNormalItem, getExportableGameState } from './state.js';
 import { audio } from './audio.js';
 import { getArea } from './areas.js';
 import {
@@ -747,8 +747,13 @@ export class Game {
     }
 
     // Ending retro terminal screen
+    if (s.scene === 'act3') return; // the 3D boss overlay owns input and the screen
     if (s.scene === 'ending') {
-      if (input.justPressed.action && !this.fade) {
+      if (this.fade) return;
+      if (input.justPressed.action) {
+        audio.playUiOpen();
+        this.launchAct3();
+      } else if (input.justPressed.cancel) {
         audio.playUiOpen();
         this.restart();
       }
@@ -2325,6 +2330,25 @@ export class Game {
     // Glitch cuts to black, then the castle fades in.
     this.fade = { phase: 'in', t: 0, duration: 0.5, onMidpoint: null };
     s.fadeLevel = 1;
+  }
+
+  // Act 3 is a separate WebGL overlay (src/boss3d/). It hides #game, so the 2D scene parks on
+  // 'act3' (update and render stop) and comes back to the terminal if WebGL/CDN is unavailable.
+  launchAct3() {
+    const s = this.state;
+    if (s.scene !== 'ending') return;
+    s.scene = 'act3';
+    import('./boss3d/index.js')
+      .then((m) => m.startBoss3D({ entry: 'game', gameState: getExportableGameState(s) }))
+      .catch((e) => {
+        console.error('[act3] could not start, back to the terminal', e);
+        document.getElementById('boss3d')?.remove();
+        const cv = document.getElementById('game');
+        if (cv) cv.style.display = '';
+        document.body.style.background = '';
+        s.scene = 'ending';
+        this.showToast('3D를 열 수 없어. 다시하기로 돌아가', PALETTE.CYAN, 2.5);
+      });
   }
 
   finishAct2() {

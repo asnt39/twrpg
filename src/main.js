@@ -119,10 +119,14 @@ function handleViewportTaps() {
     }
 
     if (s.scene === 'ending') {
+      const a3 = UI_LAYOUT.endingAct3Btn;
       const btn = UI_LAYOUT.endingReplayBtn;
-      if (rectOverlaps(tap.x, tap.y, 1, 1, btn.x - 10, btn.y - 6, btn.w + 20, btn.h + 12)) {
+      if (rectOverlaps(tap.x, tap.y, 1, 1, btn.x - 6, btn.y - 6, btn.w + 12, btn.h + 12)) {
         audio.playUiOpen();
         game.restart();
+      } else if (rectOverlaps(tap.x, tap.y, 1, 1, a3.x - 6, a3.y - 6, a3.w + 12, a3.h + 12)) {
+        audio.playUiOpen();
+        game.launchAct3();
       }
       continue;
     }
@@ -224,6 +228,13 @@ function renderFrame() {
 }
 
 function loop(now) {
+  if (game.state.scene === 'act3') {
+    // The 3D boss overlay is running; keep the 2D game parked.
+    lastTime = now;
+    accumulator = 0;
+    requestAnimationFrame(loop);
+    return;
+  }
   const frameDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
   accumulator += frameDt;
