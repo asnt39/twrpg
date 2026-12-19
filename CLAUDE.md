@@ -7,7 +7,7 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 ## Hard Rules (DO NOT BREAK)
 1. **No HTML/CSS UI:** Never use `<button>`, `<div>` modals, `border-radius`, CSS gradients, or system gothic fonts for game UI. Everything (title, HUD, dialogue, inventory, GBA touch pad, ending terminal) is rendered inside `<canvas id="game">`.
 2. **Resolution & Scaling:** Logical world resolution is fixed at `320x180` with integer scaling + `#1a1c2c` letterbox. Keep `ctx.imageSmoothingEnabled = false` and CSS `image-rendering: pixelated`.
-3. **Sweetie 16 Palette Only:** Only use colors defined in `src/palette.js` (`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`).
+3. **Sweetie 16 Base Palette, Sheet Tones Allowed:** Code-drawn UI and fallback art use only the colors in `src/palette.js` (`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`). World art drawn in code next to the PNG sheets (shadows, path edges, decor, scenery) may use the sheets' muted tones, but only through named constants and only when `assets.hasSheet('tiles')`; otherwise fall back to Sweetie 16. No alpha/`rgba` and no gradients; use dithering.
 4. **PNG Override Fallback:** `src/assets.js` loads PNGs from `assets/` if present and falls back to 16x16 pixel matrices without errors. Keep `ASSET_MANIFEST` and fallback matrices in sync when adding new sprites.
 5. **PC & Mobile:** Support keyboard/mouse + multitouch pixel GBA D-Pad & A/B buttons (`src/input.js`). Keep `touch-action: none` and `user-select: none`.
 

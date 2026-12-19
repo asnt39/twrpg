@@ -48,7 +48,7 @@
 - Layout: farmer house moved to (23,3), tree clusters, bush thicket de-gridded (chest still fully enclosed).
 - Scenery props (keg, crates, lamp, woodpile, veg_patch, bench): solid, not interactive, footprints in `map.js`.
 - Colors: new art uses the sheet's muted tones when `assets.hasSheet('tiles')`, Sweetie 16 otherwise.
-  The committed sheets themselves are not Sweetie 16, so CLAUDE.md rule 3 is out of date; decide before editing it.
+  The committed sheets themselves are not Sweetie 16, so CLAUDE.md rule 3 was updated to allow sheet tones via named constants.
 
 ## Verified
 - Playwright (1280x720), scripted with real key input where it matters: house doors in/out (no re-entry
