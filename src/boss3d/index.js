@@ -6,7 +6,7 @@
 //       -> dead (retry) | victory -> ERR_GENRE_MISMATCH hook.
 
 import * as THREE from 'three';
-import { setMaxAnisotropy, metalSet, clothSet, bladeRuneTex } from './textures.js';
+import { setMaxAnisotropy, metalSet, mailSet, clothSet, bladeRuneTex } from './textures.js';
 import { makeMaterials } from './characters.js';
 import { loadActor } from './models.js';
 import { buildEnvironment } from './environment.js';
@@ -102,7 +102,8 @@ async function boot(opts) {
   await say('돌바닥에 이끼를 심는 중');
   const tex = {
     metal: metalSet(quality === 'high' ? 512 : 256),
-    plate: metalSet(quality === 'high' ? 512 : 256, { dent: 0.025, cells: 5, rough: 0.26, scratches: 900 }),
+    forged: metalSet(quality === 'high' ? 512 : 256, { dent: 0.12, cells: 34, rough: 0.3, scratches: 700 }),
+    mail: mailSet(quality === 'high' ? 256 : 128, 24),
     clothHero: clothSet(quality === 'high' ? 512 : 256, 0.18, 81),
     clothBoss: clothSet(quality === 'high' ? 512 : 256, 0.3, 133),
     bladeRunes: bladeRuneTex(),

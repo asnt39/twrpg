@@ -351,6 +351,43 @@ export function metalSet(size = 512, { dent = 0.35, cells = 14, rough = 0.36, sc
   return finishSet(bake(w, h, alb, H, R, 2.2), [1, 1]);
 }
 
+// ---------------------------------------------------------------- chain mail
+
+// Interlocked rings, tiled: dark steel with bright ring rims, deep holes between them.
+export function mailSet(size = 256, rings = 24, repeat = [5, 5]) {
+  const w = size;
+  const h = size;
+  const alb = new Float32Array(w * h * 3);
+  const H = new Float32Array(w * h);
+  const R = new Float32Array(w * h);
+  const grime = makeFbm(6, 3, 91);
+  const cell = w / rings;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      // Two offset ring lattices (brick-like), each ring a torus profile.
+      let best = 0;
+      for (let k = 0; k < 2; k++) {
+        const ox = k ? cell * 0.5 : 0;
+        const oy = k ? cell * 0.5 : 0;
+        const fx = (((x + ox) % cell) + cell) % cell - cell / 2;
+        const fy = (((y + oy) % cell) + cell) % cell - cell / 2;
+        const d = Math.hypot(fx, fy) / (cell * 0.5);
+        const ring = Math.max(0, 1 - Math.abs(d - 0.72) / 0.26);
+        best = Math.max(best, ring * (k ? 0.85 : 1));
+      }
+      const g = grime(x / w, y / h);
+      H[i] = best;
+      const tone = (0.16 + best * 0.5) * (0.75 + g * 0.5);
+      alb[i * 3] = tone;
+      alb[i * 3 + 1] = tone * 1.02;
+      alb[i * 3 + 2] = tone * 1.08;
+      R[i] = clamp01(0.62 - best * 0.3 + g * 0.15);
+    }
+  }
+  return finishSet(bake(w, h, alb, H, R, 3.2), repeat);
+}
+
 // ---------------------------------------------------------------- cloth
 
 // Heavy wool weave with a burnt, torn hem (alpha cut, use alphaTest).
