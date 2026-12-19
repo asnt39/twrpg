@@ -15,7 +15,8 @@ Zero bundler, zero build step — runs directly via static hosting (GitHub Pages
 - `index.html` — Canvas host + pixel font CDN (`Galmuri9`, `DungGeunMo` fallback)
 - `src/main.js` — Integer-scaled render loop, glitch snapshot, touch/viewport routing, fade overlay
 - `src/game.js` — Core update: area switching (doors, fade), twisted equipment rules, projectiles, Act 2 hazards (falling rocks, spikes, noise → sleeping guard), demon king → ending
-- `src/render.js` — World rendering for the current area (tiles, y-sorted props/actors, rocks, effects)
+- `src/render.js` — World rendering for the current area (tiles, static dither shadows, path/cliff edges, y-sorted trees/props/actors, rocks, effects)
+- `src/decor.js` — Purely visual ground decoration (tufts, weeds, flowers, pebbles); deterministic hash placement, nothing collides, scratched grass drops its decor
 - `src/areas.js` — Area data: village `32x24`, two house interiors `12x8`, castle `20x28`; props, doors, hazard zones
 - `src/map.js` — Layout chars → tiles, per-area tile map, collision helpers (`collidesWorld`, `npcBody`)
 - `src/npcs.js` — NPC roster (per area), state-reactive dialogue, guard wake lines, demon king outfit verdict, shared wander movement

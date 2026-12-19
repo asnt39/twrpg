@@ -49,6 +49,12 @@ const PROP_FOOTPRINT = {
   bucket: { w: 1, h: 1 },
   anvil: { w: 1, h: 1 },
   rock: { w: 1, h: 1 },
+  keg: { w: 1, h: 1 },
+  crates: { w: 1, h: 1 },
+  lamp: { w: 1, h: 1 },
+  woodpile: { w: 2, h: 1 },
+  veg_patch: { w: 2, h: 1 },
+  bench: { w: 2, h: 1 },
 };
 
 export function createAreaMap(area) {

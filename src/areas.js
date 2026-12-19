@@ -39,7 +39,7 @@ function house(tileX, tileY, doorTo) {
 }
 
 const ELDER_HOUSE = house(3, 2, 'elder_house');
-const FARMER_HOUSE = house(22, 2, 'farmer_house');
+const FARMER_HOUSE = house(23, 3, 'farmer_house');
 
 function tileSpawn(tileX, tileY, facing) {
   // Feet land inside the tile row, clear of the row below (exit mats).
@@ -62,23 +62,23 @@ export const AREAS = Object.freeze({
     layout: [
       'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
       'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 1
-      'TTT........TTTTTTTT..........TTT', // 2  elder house 3..6, farmer house 22..25
+      'TTT........TTTTTTTT...TTTTTTTTTT', // 2  elder house 3..6, farmer house 23..26 (one row lower, so the two aren't mirrors)
       'TT.......BB..TTTT..f..........TT', // 3
-      'TT........................BB..TT', // 4
-      'TT..PPPPPPPPPPPPPPPPPPPP......TT', // 5
-      'TT.............PP..........f..TT', // 6  elder 6,6 · spawn 9,6 · pedestal 12,6
-      'TT.f...........PP...f.........TT', // 7
-      'TT........f..PPPPPP..HHHHHHHH.TT', // 8
+      'TT............................TT', // 4
+      'TT..PPPPPPPPPPPPPPPPPPP.......TT', // 5
+      'TT.............PP.....PPP..f..TT', // 6  elder 6,6 · spawn 9,6 · pedestal 12,6
+      'TT.fTT.........PP...f.........TT', // 7
+      'TT..T.....f..PPPPPP..HHHHHHHH.TT', // 8
       'TT..WWW......PPPPPP..V......V.TT', // 9  well 15..16 × 9..10, farmer 20,9
       'TTWWWWWPPPPPPPPPPPP..V......V.TT', // 10
       'TTWWWWW......PPPPPPPP.......V.TT', // 11 pasture opening at col 21
       'TT.WWWW........PP...S.......V.TT', // 12
       'TT..WW.f....f..PP....V......V.TT', // 13
-      'TT.BBB.....B...PP.f..V......V.TT', // 14
-      'TTBBBBB.S...B.SPP..B.HHHHHHHH.TT', // 15
-      'TTB.BBB........PP...B.....B...TT', // 16 chest 3,16 inside the thicket
-      'TTBBBBB.BBf....PP.......BB....TT', // 17
-      'TTT..f.........PP.......f...TTTT', // 18
+      'TT..BB.....B...PP.f..V......V.TT', // 14
+      'TT.BBBB.S...B.SPP..B.HHHHHHHH.TT', // 15
+      'TTB.BB.........PP...B.....B...TT', // 16 chest 3,16 inside the thicket
+      'TTBBBB..BBf....PP...TT..BB....TT', // 17
+      'TTT..f.........PP....T..f...TTTT', // 18
       'CCCCCCCCCCCCCCCGGCCCCCCCCCCCCCCC', // 19 stone gate 15..16 × 19..20
       'CCCCCCCCCCCCCCCGGCCCCCCCCCCCCCCC', // 20
       'CCCCCCCCCCCCCCDDDDCCCCCCCCCCCCCC', // 21 portal 15..16
@@ -96,6 +96,16 @@ export const AREAS = Object.freeze({
       { id: 'anvil', type: 'anvil', tileX: 10, tileY: 9 },
       { id: 'rock_west', type: 'rock', tileX: 6, tileY: 13 },
       { id: 'rock_east', type: 'rock', tileX: 27, tileY: 6 },
+      // Scenery: solid, not interactive.
+      { id: 'keg_elder', type: 'keg', tileX: 2, tileY: 6 },
+      { id: 'crates_elder', type: 'crates', tileX: 7, tileY: 4 },
+      { id: 'lamp_elder', type: 'lamp', tileX: 2, tileY: 5 },
+      { id: 'crates_smith', type: 'crates', tileX: 8, tileY: 8 },
+      { id: 'bench_smith', type: 'bench', tileX: 11, tileY: 11 },
+      { id: 'woodpile_farm', type: 'woodpile', tileX: 27, tileY: 4 },
+      { id: 'lamp_farm', type: 'lamp', tileX: 22, tileY: 7 },
+      { id: 'veg_farm', type: 'veg_patch', tileX: 25, tileY: 7 },
+      { id: 'lamp_gate', type: 'lamp', tileX: 17, tileY: 16 },
       {
         id: 'sign_gate', type: 'examine', speaker: '표지판', tileX: 14, tileY: 15,
         pages: ['[남쪽 돌문 → 마왕성]', '※ 경고: 돌문이 매우 단단함. 일반 철검 주의.'],
