@@ -404,23 +404,19 @@ function drawHpBar(ctx, state) {
   }
 }
 
-// Monster encounter: the screen strobes white, then a name card drops in.
+// Monster encounter: one soft dithered flash (no strobing, no full-white frames), then a name card drops in.
 export function renderEncounter(ctx, state) {
   const enc = state.encounter;
   if (!enc) return;
   const t = enc.t;
   if (t < 0.36) {
-    const phase = Math.floor(t * 22) % 3;
-    if (phase === 0) {
-      ctx.fillStyle = PALETTE.WHITE;
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    } else if (phase === 1) {
+    if (t < 0.1) {
       ctx.fillStyle = getLightPattern(ctx);
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
     return;
   }
-  const text = '슬라임 3마리가 나타났다!';
+  const text = '슬라임이 나타났다!';
   ctx.font = FONT_BODY;
   const w = Math.ceil(ctx.measureText(text).width) + 24;
   const slide = Math.min(1, (t - 0.36) / 0.12);
