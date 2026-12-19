@@ -762,7 +762,7 @@ async function boot(opts) {
     bossActor.play('Idle', { fade: 0 });
     heroActor.play('Idle', { fade: 0 });
     placeActors();
-    viewer = createViewer({ scene, cam, bossActor, heroActor, env, glCanvas });
+    viewer = createViewer({ scene, cam, bossActor, heroActor, env, fx, glCanvas });
     ui.showHud = 0;
   }
 
