@@ -175,7 +175,7 @@ async function boot(opts) {
     '좋다. 나도 장난을 거두겠다.',
   ];
   const COMBAT_SUBS = {
-    parry: ['...제법이군.', '쳐냈느냐.', '그 손끝, 무뎌지지 않았구나.'],
+    parry: ['...제법이군.', '쳐냈느냐.'],
     hit: ['느리다.', '고작 그 정도냐.'],
     far: ['도망만 쳐서는 아무것도 베지 못한다.', '앞으로 나와라.'],
   };
@@ -184,7 +184,7 @@ async function boot(opts) {
     text: '',
     until: 0,
     lastCombatAt: -99,
-    lastPick: {},
+    used: new Set(), // every line spoken this fight: never repeated, silence once a pool runs dry
     queue: [],
     farTime: 0,
     show(text, dur = 2.4, { force = false } = {}) {
@@ -201,13 +201,15 @@ async function boot(opts) {
       if (this.queue.length > 0) return;
       const list = COMBAT_SUBS[kind];
       if (!list || !list.length) return;
-      let idx = Math.floor(Math.random() * list.length);
-      if (list.length > 1 && idx === this.lastPick[kind]) idx = (idx + 1) % list.length;
-      this.lastPick[kind] = idx;
-      this.show(list[idx], 2.2);
+      const fresh = list.filter((l) => !this.used.has(l));
+      if (!fresh.length) return;
+      const line = fresh[Math.floor(Math.random() * fresh.length)];
+      if (this.show(line, 2.2)) this.used.add(line);
     },
-    playSeq(lines, stepDur = 1.85) {
+    playSeq(all, stepDur = 1.85) {
+      const lines = all.filter((l) => !this.used.has(l));
       if (!lines.length) return;
+      for (const l of lines) this.used.add(l);
       this.queue = lines.slice(1).map((line, i) => ({
         at: time.real + stepDur * (i + 1),
         text: line,
@@ -566,6 +568,7 @@ async function boot(opts) {
     player.t = 0;
     player.actor.play('Idle', { fade: 0.2 });
     boss.startFight();
+    sub.used.clear(); // a new attempt gets a fresh pool
     game.fighting = true;
     input.clearEdges();
     input.wantsPointerLock = !coarse;
@@ -630,7 +633,6 @@ async function boot(opts) {
     game.fighting = false;
     game._heroDissolved = false;
     sub.clear();
-    sub.show('쉽노ㅋㅋ', 999, { force: true });
     stats.deaths++;
     game.slowmo(0.35, 0.7);
     cam.addTrauma(0.4);
