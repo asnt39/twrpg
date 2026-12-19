@@ -45,6 +45,8 @@ export class InputManager {
 
     // Show touch controls automatically on touch devices or mobile/tablet aspect ratio
     this.touchDetected = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    this.needsRotate = false;
+    this.isPadHidden = () => false; // set by main: no pad on the title / intro
     this.showTouchPad = false;
 
     // Computed pixel-art controller layout in physical canvas pixel coordinates
@@ -59,11 +61,44 @@ export class InputManager {
 
   updateViewportAndPadLayout(canvasW, canvasH, viewportRect) {
     this.viewportRect = viewportRect;
-    const isPortraitOrTablet = (canvasW / Math.max(1, canvasH)) < 1.15;
-    this.showTouchPad = this.touchDetected || isPortraitOrTablet;
+    // Phones and tablets play in landscape only: held upright, the game
+    // pauses behind a "rotate" screen and no controls are drawn.
+    const portrait = canvasW < canvasH;
+    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    this.needsRotate = portrait && (coarse || this.touchDetected);
+    this.showTouchPad = this.touchDetected && !this.needsRotate;
 
     if (!this.showTouchPad) {
       this.padLayout = null;
+      return;
+    }
+
+    // Landscape with room either side of the game: D-pad in the left bar,
+    // A/B in the right bar, nothing over the picture.
+    const side = viewportRect.x;
+    const sideScale = Math.floor(Math.min(side * 0.8 / 42, canvasH * 0.4 / 42));
+    if (side > 0 && sideScale >= 2) {
+      const s = sideScale;
+      const dpadSize = 42 * s;
+      const btnSize = 20 * s;
+      const dpadX = Math.round((side - dpadSize) / 2);
+      const dpadY = Math.round(canvasH * 0.58 - dpadSize / 2);
+      const rightX = viewportRect.x + viewportRect.w;
+      const pairW = btnSize * 2 + 4 * s;
+      const bX = Math.round(rightX + (side - pairW) / 2);
+      const aX = bX + btnSize + 4 * s;
+      const aY = Math.round(dpadY + 2 * s);
+      const bY = Math.round(aY + 13 * s);
+      this.padLayout = {
+        inLetterbox: true,
+        sideBars: true,
+        scale: s,
+        deckTop: canvasH,
+        navClearance: 0,
+        dpad: { x: dpadX, y: dpadY, size: dpadSize, cx: dpadX + dpadSize / 2, cy: dpadY + dpadSize / 2 },
+        btnA: { x: aX, y: aY, w: btnSize, h: btnSize },
+        btnB: { x: bX, y: bY, w: btnSize, h: btnSize },
+      };
       return;
     }
 
@@ -238,8 +273,9 @@ export class InputManager {
 
   _handlePointerDown(id, clientX, clientY) {
     const pt = this._clientToCanvas(clientX, clientY);
+    if (this.needsRotate) return; // upright phone: nothing is playable
     const pad = this.padLayout;
-    const allowPadHit = pad && (pad.inLetterbox || !this.isOverlayModalOpen());
+    const allowPadHit = pad && !this.isPadHidden() && (pad.inLetterbox || !this.isOverlayModalOpen());
 
     if (allowPadHit) {
       const hitPad = pad.scale * 5;
@@ -339,7 +375,7 @@ export class InputManager {
   // Render crisp GameBoy/GBA-style pixel D-Pad and A/B buttons directly on main canvas
   renderTouchControls(ctx) {
     const pad = this.padLayout;
-    if (!this.showTouchPad || !pad) return;
+    if (!this.showTouchPad || !pad || this.isPadHidden()) return;
     if (!pad.inLetterbox && this.isOverlayModalOpen()) return;
 
     const s = pad.scale;
@@ -349,7 +385,7 @@ export class InputManager {
     };
 
     // Subtle pixel deck divider when rendered inside portrait letterbox
-    if (pad.inLetterbox) {
+    if (pad.inLetterbox && !pad.sideBars) {
       px(0, pad.deckTop, this.canvas.width, s, PALETTE.DARK_SLATE);
       px(0, pad.deckTop + s, this.canvas.width, s, PALETTE.VOID);
     }
