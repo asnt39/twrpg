@@ -172,6 +172,7 @@ export function createInitialState() {
       focusArea: 'inventory', // 'inventory' | 'slots'
       invIndex: 0,
       slotIndex: 0,
+      drag: null, // active drag-and-drop gesture inside the inventory
       selectedItemId: null, // item picked up from inventory waiting for slot tap/confirm
       statusMsg: '',
       statusTimer: 0,

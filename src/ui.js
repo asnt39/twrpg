@@ -243,6 +243,38 @@ export function renderHud(ctx, state) {
   }
 }
 
+const DIALOGUE_BOX = { x: 8, y: 124, w: VIEW_W - 16, h: 50 };
+const CHOICE_ROW_H = 14;
+
+// Rects (logical coords) of the choice rows of the open dialogue, or [].
+export function getChoiceRects(ctx, dlg) {
+  if (!dlg || !dlg.choices) return [];
+  ctx.font = FONT_BODY;
+  const widest = Math.max(...dlg.choices.map((c) => Math.ceil(ctx.measureText(c.label).width)));
+  const w = Math.max(64, widest + 28);
+  const h = dlg.choices.length * CHOICE_ROW_H + 6;
+  const x = DIALOGUE_BOX.x + DIALOGUE_BOX.w - w;
+  const top = DIALOGUE_BOX.y - h - 3;
+  return dlg.choices.map((_, i) => ({ x: x + 3, y: top + 3 + i * CHOICE_ROW_H, w: w - 6, h: CHOICE_ROW_H, box: { x, y: top, w, h } }));
+}
+
+function renderChoices(ctx, state) {
+  const dlg = state.dialogue;
+  const rects = getChoiceRects(ctx, dlg);
+  if (rects.length === 0) return;
+  const b = rects[0].box;
+  drawPixelBox(ctx, b.x, b.y, b.w, b.h, PALETTE.NAVY, PALETTE.VOID, PALETTE.GOLD);
+  rects.forEach((r, i) => {
+    const on = i === dlg.choiceIndex;
+    if (on) {
+      ctx.fillStyle = PALETTE.BLUE;
+      ctx.fillRect(r.x, r.y, r.w, r.h - 1);
+    }
+    drawPixelText(ctx, dlg.choices[i].label, r.x + 16, r.y + 2, on ? PALETTE.GOLD : PALETTE.WHITE, 'left', 9);
+    if (on) drawPixelText(ctx, '▶', r.x + 3, r.y + 2, PALETTE.GOLD, 'left', 9);
+  });
+}
+
 export function renderDialogue(ctx, state) {
   const dlg = state.dialogue;
   if (!dlg) return;
@@ -268,8 +300,11 @@ export function renderDialogue(ctx, state) {
     drawPixelText(ctx, lines[i], boxX + 10, boxY + 8 + i * 12, PALETTE.WHITE, 'left', 9);
   }
 
+  const choosing = dlg.choices && dlg.pageIndex === dlg.pages.length - 1 && dlg.charCount >= fullText.length;
+  if (choosing) renderChoices(ctx, state);
+
   // Blinking next indicator when page finished typing
-  if (dlg.charCount >= fullText.length) {
+  if (dlg.charCount >= fullText.length && !dlg.choices) {
     const blink = Math.floor(state.elapsed * 5) % 2 === 0;
     if (blink) {
       drawPixelText(ctx, '▼', boxX + boxW - 14, boxY + boxH - 14, PALETTE.GOLD, 'left', 9);
@@ -311,6 +346,7 @@ export function renderInventory(ctx, state) {
     const itemId = state.inventory[i];
     const isFocused = ui.focusArea === 'inventory' && ui.invIndex === i;
     const isSelected = itemId && ui.selectedItemId === itemId;
+    const beingDragged = !!(ui.drag && ui.drag.moved && ui.drag.from === 'bag' && ui.drag.itemId === itemId);
 
     drawPixelBox(
       ctx,
@@ -323,7 +359,7 @@ export function renderInventory(ctx, state) {
       isSelected ? PALETTE.GOLD : isFocused ? PALETTE.CYAN : PALETTE.SLATE
     );
 
-    if (itemId) {
+    if (itemId && !beingDragged) {
       const item = ITEMS[itemId];
       const fb = item.spriteKey === 'pig' ? 'pig_right_0' : item.spriteKey;
       assets.drawSprite(ctx, item.spriteKey, fb, r.x + 4, r.y + 1, 12, 12);
@@ -342,7 +378,7 @@ export function renderInventory(ctx, state) {
     const r = UI_LAYOUT.slotRects[i];
     const itemId = state.equipment[slot.id];
     const isFocused = ui.focusArea === 'slots' && ui.slotIndex === i;
-    const waitingDrop = !!ui.selectedItemId;
+    const waitingDrop = !!ui.selectedItemId || !!(ui.drag && ui.drag.moved);
 
     drawPixelBox(
       ctx,
@@ -362,7 +398,8 @@ export function renderInventory(ctx, state) {
     ctx.fillRect(r.x + 5, r.y + 6, 26, 14);
     drawPixelText(ctx, slot.label, r.x + 18, r.y + 8, isFocused ? PALETTE.VOID : PALETTE.WHITE, 'center', 9, !isFocused);
 
-    if (itemId) {
+    const slotDragged = !!(ui.drag && ui.drag.moved && ui.drag.from === 'slot' && ui.drag.fromSlot === slot.id);
+    if (itemId && !slotDragged) {
       const item = ITEMS[itemId];
       const fb = item.spriteKey === 'pig' ? 'pig_right_0' : item.spriteKey;
       assets.drawSprite(ctx, item.spriteKey, fb, r.x + 36, r.y + 5, 16, 16);
@@ -387,7 +424,7 @@ export function renderInventory(ctx, state) {
     if (ui.selectedItemId) {
       msg = `[${ITEMS[ui.selectedItemId].name}] 장착할 슬롯을 선택하세요!`;
     } else if (state.inventory.length > 0) {
-      msg = '아이템 선택 후 머리/무기/신발 슬롯에 장착!';
+      msg = '아이템을 슬롯으로 끌어다 놓자! (탭도 가능)';
     } else {
       msg = '슬롯을 다시 누르면 해제 (I / B 닫기)';
     }
@@ -401,6 +438,21 @@ export function renderInventory(ctx, state) {
   const cbtn = UI_LAYOUT.invCloseBtn;
   drawPixelBox(ctx, cbtn.x, cbtn.y, cbtn.w, cbtn.h, PALETTE.CRIMSON, PALETTE.VOID, PALETTE.WHITE);
   drawPixelText(ctx, 'X 닫기', cbtn.x + cbtn.w / 2, cbtn.y + 6, PALETTE.WHITE, 'center', 9);
+
+  // Item being dragged follows the pointer
+  if (ui.drag && ui.drag.moved) {
+    const item = ITEMS[ui.drag.itemId];
+    const fb = item.spriteKey === 'pig' ? 'pig_right_0' : item.spriteKey;
+    const gx = Math.round(ui.drag.x) - 8;
+    const gy = Math.round(ui.drag.y) - 8;
+    ctx.fillStyle = PALETTE.VOID;
+    ctx.fillRect(gx - 2, gy - 2, 20, 20);
+    ctx.fillStyle = PALETTE.GOLD;
+    ctx.fillRect(gx - 1, gy - 1, 18, 18);
+    ctx.fillStyle = PALETTE.NAVY;
+    ctx.fillRect(gx, gy, 16, 16);
+    assets.drawSprite(ctx, item.spriteKey, fb, gx, gy, 16, 16);
+  }
 }
 
 // 4x4 ordered-dither fade to void: chunky retro steps instead of alpha.
