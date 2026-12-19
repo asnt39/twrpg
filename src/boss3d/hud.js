@@ -297,7 +297,7 @@ export class Hud {
       g.fillStyle = C.text;
       g.fillText(String(b.dmgSum), x + bw, y - 10 * s);
     }
-    bar(g, x, y, bw, 6.5 * s, b.hp / b.maxHp, b.hpLag / b.maxHp, C.bossHp, '#a3291f', C.bossLag);
+    bar(g, x, y, bw, 6.5 * s, b.hp / b.maxHp, b.hpLag / b.maxHp, C.bossHp, '#a3291f', b.healing ? '#e6c35a' : C.bossLag);
     // Posture: grows from the centre outward, warms toward red, flares when full.
     const pf = b.posture / b.maxPosture;
     if (pf > 0.01 || b.staggered) {

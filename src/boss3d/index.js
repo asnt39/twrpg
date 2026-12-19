@@ -942,7 +942,7 @@ async function boot(opts) {
     };
     ui.boss = {
       name: BOSS_CFG.name, visible: mode !== 'intro' && mode !== 'title', hp: boss.hp, maxHp: BOSS_CFG.maxHp,
-      hpLag: boss.hpLag, posture: boss.posture, maxPosture: BOSS_CFG.maxPosture, staggered: boss.state === 'stagger', dmgSum: boss.dmgSum,
+      hpLag: boss.hpLag, healing: !!boss.healActive, posture: boss.posture, maxPosture: BOSS_CFG.maxPosture, staggered: boss.state === 'stagger', dmgSum: boss.dmgSum,
     };
     if (cam.locked && boss.alive && mode === 'fight' && !cam.script) {
       boss.lockPoint(_a).project(camera);
