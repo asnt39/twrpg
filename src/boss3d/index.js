@@ -1228,7 +1228,7 @@ async function boot(opts) {
     }
     fx.update(simDt);
     env.update(simDt, time.real);
-    portal.update(rdt);
+    portal.update(rdt, mode === 'warp' ? null : camera.position);
 
     // ---- camera
     const look = input.takeLook();

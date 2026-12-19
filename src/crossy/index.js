@@ -807,7 +807,7 @@ async function boot(opts) {
   requestAnimationFrame(frame);
 
   const api = {
-    scene, camera, renderer, hero, traffic, ui, stats,
+    scene, camera, renderer, hero, traffic, ui, stats, input,
     get phase() { return phase; },
     setPaused(v) {
       paused = !!v;

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 const DISC_FRAG = /* glsl */ `
-  uniform float uTime; uniform float uOpen; uniform float uSurge;
+  uniform float uTime; uniform float uOpen; uniform float uSurge; uniform float uFade;
   varying vec2 vUv;
   float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -26,7 +26,7 @@ const DISC_FRAG = /* glsl */ `
     col += vec3(0.9, 0.1, 0.7) * smoothstep(0.9, 0.97, r + (f - 0.5) * 0.08) * (1.0 - smoothstep(0.97, 1.0, r)) * 0.8;
     col += vec3(2.4, 2.8, 3.0) * smoothstep(0.35, 0.0, r) * (0.25 + uSurge * 1.5);
     float alpha = clamp((core * 0.75 + edge) * smoothstep(uOpen * 1.02, uOpen * 0.9, r), 0.0, 1.0);
-    gl_FragColor = vec4(col * alpha * (0.85 + uSurge), 1.0);
+    gl_FragColor = vec4(col * alpha * (0.85 + uSurge) * uFade, 1.0);
   }`;
 
 const PILLAR_FRAG = /* glsl */ `
@@ -75,9 +75,10 @@ export class Portal {
     root.add(ring2);
     this.ring = ring;
     this.ring2 = ring2;
+    this.ringBase = [ringMat.color.clone(), ring2.material.color.clone()];
 
     this.discMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uSurge: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uSurge: { value: 0 }, uFade: { value: 1 } },
       vertexShader: VERT,
       fragmentShader: DISC_FRAG,
       transparent: true,
@@ -128,7 +129,18 @@ export class Portal {
     this.moteV = new Float32Array(N);
     for (let i = 0; i < N; i++) this._resetMote(i, true);
     g.setAttribute('position', new THREE.BufferAttribute(this.mote, 3).setUsage(THREE.DynamicDrawUsage));
-    this.moteMat = new THREE.PointsMaterial({ color: new THREE.Color(1.2, 1.8, 2.6), size: 0.05, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    // Round soft dots instead of square points.
+    const dc = document.createElement('canvas');
+    dc.width = dc.height = 32;
+    const dg = dc.getContext('2d');
+    const grd = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    dg.fillStyle = grd;
+    dg.fillRect(0, 0, 32, 32);
+    this.moteTex = new THREE.CanvasTexture(dc);
+    this.moteMat = new THREE.PointsMaterial({ color: new THREE.Color(1.2, 1.8, 2.6), map: this.moteTex, size: 0.07, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     const pts = new THREE.Points(g, this.moteMat);
     pts.frustumCulled = false;
     root.add(pts);
@@ -156,8 +168,18 @@ export class Portal {
     return Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
   }
 
-  update(dt) {
+  // camPos (optional): the disc and pillar dim when the camera is right on top of them, so a
+  // follow camera that ends up inside the ring doesn't blow the whole frame out to white.
+  update(dt, camPos) {
     if (!this.root) return;
+    let fade = 1;
+    if (camPos) {
+      const d = Math.hypot(camPos.x - this.pos.x, camPos.y - (this.pos.y + this.radius), camPos.z - this.pos.z);
+      fade = Math.min(1, Math.max(0.12, (d - 0.8) / 2.6));
+    }
+    this.discMat.uniforms.uFade.value = fade;
+    this.ring.material.color.copy(this.ringBase[0]).multiplyScalar(fade);
+    this.ring2.material.color.copy(this.ringBase[1]).multiplyScalar(fade);
     this.t += dt;
     this.open = Math.min(1, this.open + dt / 1.6);
     const e = 1 - Math.pow(1 - this.open, 3);
@@ -169,10 +191,10 @@ export class Portal {
     this.ring2.scale.setScalar((0.2 + 0.8 * e) * (1 + 0.02 * Math.sin(this.t * 2)));
     this.ring2.rotation.z = this.t * 0.3;
     this.pillarMat.uniforms.uTime.value = this.t;
-    this.pillarMat.uniforms.uA.value = e * (0.55 + 0.1 * Math.sin(this.t * 1.3)) + this.surge * 0.6;
+    this.pillarMat.uniforms.uA.value = (e * (0.55 + 0.1 * Math.sin(this.t * 1.3)) + this.surge * 0.6) * fade;
     this.groundMat.opacity = e * (0.35 + 0.15 * Math.sin(this.t * 2.2));
-    this.light.intensity = e * (9 + 2 * Math.sin(this.t * 3.1)) + this.surge * 30;
-    this.moteMat.opacity = e * 0.9;
+    this.light.intensity = (e * (9 + 2 * Math.sin(this.t * 3.1)) + this.surge * 30) * fade;
+    this.moteMat.opacity = e * 0.9 * fade;
     for (let i = 0; i < this.moteV.length; i++) {
       this.mote[i * 3 + 1] += this.moteV[i] * dt;
       // Pull toward the disc plane as they rise.
@@ -186,6 +208,7 @@ export class Portal {
 
   dispose() {
     if (!this.root) return;
+    if (this.moteTex) this.moteTex.dispose();
     this.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) o.material.dispose();
