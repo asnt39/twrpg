@@ -548,6 +548,28 @@ const SCENERY_DRAWERS = {
 
 const PROP_DRAWERS = {
   ...SCENERY_DRAWERS,
+
+  // Castle hall column: drawn code-side in Sweetie 16 slate, like the castle tiles.
+  pillar(ctx, s, prop) {
+    const x = prop.tileX * TILE_SIZE;
+    const y = prop.tileY * TILE_SIZE;
+    drawShadow(ctx, x + 1, y + 13, 14, PALETTE.VOID);
+    ctx.fillStyle = PALETTE.VOID;
+    ctx.fillRect(x + 1, y - 18, 14, 33);
+    ctx.fillStyle = PALETTE.SLATE;
+    ctx.fillRect(x + 2, y - 17, 12, 4); // capital
+    ctx.fillRect(x + 2, y + 10, 12, 4); // base
+    ctx.fillStyle = PALETTE.DARK_SLATE;
+    ctx.fillRect(x + 3, y - 13, 10, 23); // shaft
+    ctx.fillStyle = PALETTE.SILVER;
+    ctx.fillRect(x + 2, y - 17, 12, 1);
+    ctx.fillRect(x + 4, y - 13, 1, 23); // lit edge
+    ctx.fillStyle = PALETTE.SLATE;
+    ctx.fillRect(x + 6, y - 13, 1, 23);
+    ctx.fillStyle = PALETTE.VOID;
+    ctx.fillRect(x + 11, y - 13, 1, 23); // shade
+    for (let k = 0; k < 3; k++) ctx.fillRect(x + 3, y - 6 + k * 6, 10, 1);
+  },
   well(ctx, s, prop) {
     const x = prop.tileX * TILE_SIZE;
     const y = prop.tileY * TILE_SIZE;

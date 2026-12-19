@@ -62,7 +62,7 @@ export const NPC_DEFS = Object.freeze([
     sprite: 'guard', // sheet: skeleton_guard
     area: 'castle',
     tileX: 10,
-    tileY: 13,
+    tileY: 30,
     pitch: 190,
     asleep: true,
     // Where it runs off to once woken: beside the throne.
@@ -325,7 +325,7 @@ function villageGuardLines(s) {
     return ['용사님! 머리에 벌집 쓰셨습니다! 당장 벗으세요!'];
   }
   if (eq.boots === 'haybale') {
-    return ['건초 더미를 신발에? 마왕성 가시밭이나 낙석엔 꽤 쓸만할지도요!'];
+    return ['건초 더미를 신발에? 마왕성 가시밭엔 꽤 쓸만할지도요!'];
   }
   if (eq.weapon === 'village_pig') {
     return ['잠깐, 살아있는 돼지를 무기로?! 돌문 쪽을 향해 쏘려는 건 아니죠...?'];
@@ -483,7 +483,7 @@ const KING_SLOT_LINES = Object.freeze({
     iron_pot: '냄비를 신었군. 땡그랑 소리, 위층까지 다 들렸다.',
     dentures: '틀니를 신고 가시밭을 씹어먹으며 건넜다고? 끔찍하군.',
     beehive: '벌집을 밟고 다니다니, 벌들도 질렸을 거다.',
-    haybale: '건초 더미를 신발에 묶어 낙석과 가시를 둘 다 무효화했군! 제법이야.',
+    haybale: '건초 더미를 신발에 묶어 가시밭을 푹신하게 건넜군! 제법이야.',
   },
 });
 

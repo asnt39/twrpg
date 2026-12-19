@@ -35,9 +35,18 @@ const FACING_CONE_COS = 0.35; // ~70° either side of the facing direction
 const FADE_TIME = 0.22;
 
 // Falling rocks: a shadow grows for ROCK_FALL_TIME, then the rock lands.
-const ROCK_FALL_TIME = 0.8;
-const ROCK_INTERVAL = 0.62;
-const ROCK_GRACE = 0.35; // quiet moment after stepping into the hall
+// Tuned so a bare head can't make it through: every volley lands one rock
+// where the player is heading, one on them and two at random, ~4.5 volleys/s.
+// Anything worn on the head blocks them, so with a helmet it's a walk.
+const ROCK_FALL_TIME = 0.5;
+const ROCK_INTERVAL = 0.22;
+const ROCK_RANDOM_PER_VOLLEY = 2;
+const ROCK_GRACE = 0.25; // quiet moment after stepping into the hall
+const ROCK_HIT_HALF_W = 10;
+const ROCK_HIT_HALF_H = 9;
+// Mercy frames after being sent back to a checkpoint. Kept short so they
+// can't be used to sprint across the rock hall or the spike floor.
+const RESPAWN_INVULN = 0.3;
 
 // How far each kind of racket carries (px). The guard sleeps through
 // sword swings; only properly obnoxious noise reaches him.
@@ -1806,17 +1815,18 @@ export class Game {
     if (s.rockSpawnTimer > 0) return;
     s.rockSpawnTimer = ROCK_INTERVAL;
 
-    // Aim where the player will be if they keep walking, so running in a
-    // straight line doesn't work, but a sidestep still can.
+    // Aim where the player will be if they keep walking, plus one on top of
+    // them for standing still, plus random cover so there's no safe lane.
     const lead = p.moving ? this.getFacingVector(p.facing) : { x: 0, y: 0 };
     const reach = PLAYER_SPEED * ROCK_FALL_TIME;
     this.dropRock(fx + lead.x * reach, fy + lead.y * reach, zone);
-    if (Math.random() < 0.5) {
-      this.dropRock(zone.x + 8 + Math.random() * (zone.w - 16), zone.y + 8 + Math.random() * (zone.h - 16), zone);
+    this.dropRock(fx + (Math.random() - 0.5) * 28, fy + (Math.random() - 0.5) * 20, zone, true);
+    for (let i = 0; i < ROCK_RANDOM_PER_VOLLEY; i++) {
+      this.dropRock(zone.x + 8 + Math.random() * (zone.w - 16), zone.y + 8 + Math.random() * (zone.h - 16), zone, true);
     }
   }
 
-  dropRock(x, y, zone) {
+  dropRock(x, y, zone, quiet = false) {
     const jx = (Math.random() - 0.5) * 10;
     const jy = (Math.random() - 0.5) * 8;
     this.state.rocks.push({
@@ -1825,19 +1835,20 @@ export class Game {
       t: 0,
       duration: ROCK_FALL_TIME,
     });
-    audio.playRockFall();
+    // One whistle per volley; four at once is just noise.
+    if (!quiet) audio.playRockFall();
   }
 
   landRock(r) {
     const p = this.state.player;
     const dx = p.x + 8 - r.x;
     const dy = p.y + 11 - r.y;
-    if (Math.abs(dx) < 9 && Math.abs(dy) < 8 && p.invulnTimer <= 0) {
+    if (Math.abs(dx) < ROCK_HIT_HALF_W && Math.abs(dy) < ROCK_HIT_HALF_H && p.invulnTimer <= 0) {
       this.rockHitsPlayer(r);
       return;
     }
     audio.playRockImpact();
-    this.triggerShake(1.2, 0.08);
+    this.triggerShake(1.0, 0.06);
     this.spawnParticles(r.x, r.y, 8, [PALETTE.SLATE, PALETTE.SILVER, PALETTE.DARK_SLATE], 20, 60, 0.35, 2);
   }
 
@@ -1849,24 +1860,12 @@ export class Game {
     const hx = p.x + 8;
     const hy = p.y - 12;
 
-    // Haybale in Boots absorbs falling rock impact completely even if bare-headed!
-    if (boots === 'haybale' && !head) {
-      s.flags.rockBlockedBy = 'haybale';
-      p.invulnTimer = 0.4;
-      audio.playHayCushion();
-      this.triggerHitStop(2);
-      this.triggerShake(1.4, 0.08);
-      this.spawnParticles(hx, p.y + 12, 12, [PALETTE.GOLD, PALETTE.ORANGE, PALETTE.WHITE], 22, 68, 0.35, 2);
-      this.spawnFloatingText(hx, hy - 8, '푹신! 무효!', PALETTE.LIME);
-      this.hintOnce('rock_haybale_boots', '건초 더미 신발이 낙석 충격을 완벽히 흡수했다!', PALETTE.LIME);
-      return;
-    }
-
+    // Only the head slot counts here: anything worn up there stops the rock.
     if (head) {
       s.flags.rockBlockedBy = head;
       p.invulnTimer = 0.35;
-      this.triggerHitStop(2);
-      this.triggerShake(1.8, 0.1);
+      this.triggerHitStop(1);
+      this.triggerShake(1.6, 0.08);
       this.spawnParticles(hx, hy, 10, [PALETTE.SLATE, PALETTE.SILVER, PALETTE.WHITE], 25, 75, 0.35, 2);
       if (head === 'iron_pot') {
         audio.playPotClang();
@@ -1897,9 +1896,9 @@ export class Game {
       return;
     }
 
-    // Bare-headed (and without haybale boots): bonk, back to the start of the hall.
+    // Bare-headed: knocked out, back to the checkpoint below the hall.
     s.flags.rockBonks++;
-    p.invulnTimer = 1.0;
+    p.invulnTimer = RESPAWN_INVULN;
     audio.playBonk();
     this.triggerHitStop(4);
     this.triggerShake(3.2, 0.2);
@@ -1907,8 +1906,8 @@ export class Game {
     this.spawnFloatingText(hx, hy - 8, '쿵!', PALETTE.CRIMSON);
     this.showToast(
       s.flags.rockBonks === 1
-        ? '아야! 맨머리로는 못 지나가겠다.'
-        : '[머리] 슬롯에 뭐라도 쓰거나 [신발]에 건초 더미를 신어보자.',
+        ? '쾅! 맨머리로는 절대 못 지나가겠다.'
+        : '[머리] 슬롯에 뭐라도 써보자. 진짜 뭐든.',
       PALETTE.CRIMSON,
       2.8
     );
@@ -1941,7 +1940,7 @@ export class Game {
 
     if (p.invulnTimer > 0) return;
     s.flags.spikeBonks++;
-    p.invulnTimer = 1.0;
+    p.invulnTimer = RESPAWN_INVULN;
     audio.playBonk();
     this.triggerHitStop(3);
     this.triggerShake(2.6, 0.16);

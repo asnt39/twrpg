@@ -55,6 +55,7 @@ const PROP_FOOTPRINT = {
   woodpile: { w: 2, h: 1 },
   veg_patch: { w: 2, h: 1 },
   bench: { w: 2, h: 1 },
+  pillar: { w: 1, h: 1 },
 };
 
 export function createAreaMap(area) {

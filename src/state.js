@@ -66,7 +66,7 @@ export const ITEMS = Object.freeze({
     slotHint: {
       head: '머리에 얹었다. 푹신해서 돌이 떨어져도 안 아플 듯.',
       weapon: '휘두르면 지푸라기가 사방으로 날린다.',
-      boots: '발에 묶었다! Act 2 낙석/가시 데미지를 무효화한다!',
+      boots: '발에 묶었다! 푹신해서 가시밭도 거뜬하다.',
     },
   },
 });
@@ -201,7 +201,7 @@ export function createInitialState() {
       bushesCut: 0,
       chestOpened: false,
       rockBonks: 0,
-      rockBlockedBy: null,     // item id worn on the head (or haybale boots) when a rock was stopped
+      rockBlockedBy: null,     // item id worn on the head when a rock was stopped
       guardWokenBy: null,      // noise source that woke the castle guard
       spikesCrossedWith: null, // item id worn on the feet over the spikes
       spikeBonks: 0,

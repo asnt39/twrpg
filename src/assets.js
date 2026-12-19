@@ -33,6 +33,16 @@ export const SPRITE_SHEETS = Object.freeze({
     cols: 9,
     rows: 1,
   },
+  // Act 2 battle enemy: 5x4 of 32x32. Rows down/left/right/up,
+  // cols idle/squash/jump/attack/hurt; (row 3, col 4) is the melted "dead" cut.
+  slime: {
+    src: './assets/enemies/twrpg_slime_sheet_160x128.png',
+    meta: './assets/enemies/meta.json',
+    cellW: 32,
+    cellH: 32,
+    cols: 5,
+    rows: 4,
+  },
 });
 
 // Kept for backward compatibility / inspection
@@ -41,6 +51,17 @@ export const ASSET_MANIFEST = Object.freeze({
   npcs: SPRITE_SHEETS.npcs.src,
   objects: SPRITE_SHEETS.objects.src,
   tiles: SPRITE_SHEETS.tiles.src,
+  slime: SPRITE_SHEETS.slime.src,
+});
+
+// Sheet coords of the camera-facing (row 0) slime cells, plus the dead cut.
+export const SLIME_CELLS = Object.freeze({
+  idle: [0, 0],
+  squash: [32, 0],
+  jump: [64, 0],
+  attack: [96, 0],
+  hurt: [128, 0],
+  dead: [128, 96],
 });
 
 // Hero 5x4 walk sheet: row 0=down, 1=left, 2=right, 3=up; col 0=idle, 1..4=walk loop
@@ -224,6 +245,43 @@ function rotateCanvas90(src, steps) {
 // 8:#29366f 9:#3b5dc9 a:#41a6f6 b:#73eff7 c:#f4f4f4 d:#94b0c2 e:#566c86 f:#333c57
 
 const MATRICES = {
+  // Fallback battle slime (front view) and its melted puddle.
+  slime_0: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '......0000......',
+    '....00555500....',
+    '...0556655550...',
+    '..055655556550..',
+    '..056560056550..',
+    '.05666600666650.',
+    '.05666666666650.',
+    '.06666622666660.',
+    '.06666666666660.',
+    '..066666666660..',
+    '...0000000000...',
+    '................',
+  ],
+  slime_dead_0: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..5.........5...',
+    '................',
+    '.......0000.....',
+    '..00005566000...',
+    '.0566666666650..',
+    '05666066066666.0',
+    '.000000000000000',
+    '................',
+  ],
   player_down_0: [
     '....00000000....',
     '...0000000000...',
@@ -1433,6 +1491,7 @@ class AssetStore {
       npcs: null,
       objects: null,
       tiles: null,
+      slime: null,
     };
     this.meta = {
       npcs: null,
@@ -1585,6 +1644,27 @@ class AssetStore {
 
   hasSheet(name) {
     return !!this.sheets[name];
+  }
+
+  // Front-view battle slime. `frame`: idle | squash | jump | attack | hurt | dead.
+  // Every cell's feet sit on row 30 of its 32x32 box, so (x, y) is the cell's
+  // top-left and `size` a multiple of 32 keeps the pixels square.
+  drawSlime(ctx, frame, x, y, size = 32) {
+    ctx.imageSmoothingEnabled = false;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const sheet = this.sheets.slime;
+    if (sheet) {
+      const [sx, sy] = SLIME_CELLS[frame] || SLIME_CELLS.idle;
+      ctx.drawImage(sheet, sx, sy, 32, 32, dx, dy, size, size);
+      return;
+    }
+    const fb = this.fallbacks[frame === 'dead' ? 'slime_dead_0' : 'slime_0'];
+    if (!fb) return;
+    // 16x16 matrix is drawn at half the cell, feet on the same baseline.
+    const half = size / 2;
+    const squash = frame === 'squash' ? 1 : 0;
+    ctx.drawImage(fb, dx + half / 2 - squash * 2, dy + half - 2 + squash * 2, half + squash * 4, half - squash * 2);
   }
 
   // Draw Hero from 160x128 5x4 walk sheet (32x32 cells).
