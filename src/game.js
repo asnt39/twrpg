@@ -2073,7 +2073,7 @@ export class Game {
     for (let tx = seal.fromX; tx <= seal.toX; tx++) {
       this.spawnParticles(tx * TILE_SIZE + 8, seal.row * TILE_SIZE + 8, 4, [PALETTE.SILVER, PALETTE.WHITE, PALETTE.SLATE], 15, 45, 0.35, 1);
     }
-    this.showToast('슬라임을 전부 해치웠다! 창살이 올라갔다. 위쪽은 낙석 구간.', PALETTE.LIME, 2.8);
+    this.showToast('슬라임을 전부 해치웠다! 창살이 올라갔다!', PALETTE.LIME, 2.8);
     s.slimes = [];
   }
 
