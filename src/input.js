@@ -73,35 +73,6 @@ export class InputManager {
       return;
     }
 
-    // Landscape with room either side of the game: D-pad in the left bar,
-    // A/B in the right bar, nothing over the picture.
-    const side = viewportRect.x;
-    const sideScale = Math.floor(Math.min(side * 0.8 / 42, canvasH * 0.4 / 42));
-    if (side > 0 && sideScale >= 2) {
-      const s = sideScale;
-      const dpadSize = 42 * s;
-      const btnSize = 20 * s;
-      const dpadX = Math.round((side - dpadSize) / 2);
-      const dpadY = Math.round(canvasH * 0.58 - dpadSize / 2);
-      const rightX = viewportRect.x + viewportRect.w;
-      const pairW = btnSize * 2 + 4 * s;
-      const bX = Math.round(rightX + (side - pairW) / 2);
-      const aX = bX + btnSize + 4 * s;
-      const aY = Math.round(dpadY + 2 * s);
-      const bY = Math.round(aY + 13 * s);
-      this.padLayout = {
-        inLetterbox: true,
-        sideBars: true,
-        scale: s,
-        deckTop: canvasH,
-        navClearance: 0,
-        dpad: { x: dpadX, y: dpadY, size: dpadSize, cx: dpadX + dpadSize / 2, cy: dpadY + dpadSize / 2 },
-        btnA: { x: aX, y: aY, w: btnSize, h: btnSize },
-        btnB: { x: bX, y: bY, w: btnSize, h: btnSize },
-      };
-      return;
-    }
-
     const bottomSpace = canvasH - (viewportRect.y + viewportRect.h);
     const inLetterbox = bottomSpace >= Math.floor(canvasH * 0.24);
 
@@ -385,7 +356,7 @@ export class InputManager {
     };
 
     // Subtle pixel deck divider when rendered inside portrait letterbox
-    if (pad.inLetterbox && !pad.sideBars) {
+    if (pad.inLetterbox) {
       px(0, pad.deckTop, this.canvas.width, s, PALETTE.DARK_SLATE);
       px(0, pad.deckTop + s, this.canvas.width, s, PALETTE.VOID);
     }
