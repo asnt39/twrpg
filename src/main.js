@@ -82,6 +82,10 @@ resizeCanvas();
 assets.loadExternalOverrides();
 
 // Ensure pixel font finishes loading cleanly if available
+if (document.fonts && document.fonts.load) {
+  document.fonts.load("10px 'Galmuri9'").catch(() => {});
+  document.fonts.load("12px 'Galmuri11'").catch(() => {});
+}
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.catch(() => {});
 }

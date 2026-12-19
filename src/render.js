@@ -42,6 +42,7 @@ function hash(x, y, salt) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 const FONT_STACK = "'Galmuri9', 'DungGeunMoFallback', 'Courier New', monospace";
+const FONT_BODY = `10px ${FONT_STACK}`; // Galmuri9 is only pixel-crisp at 10px (see ui.js)
 
 // NPC draw sizes calibrated against native 32x32 Hero (28px tall body)
 // so 48x48 NPC sprites (42-47px tall) match hero proportions naturally.
@@ -171,7 +172,7 @@ export function renderWorld(game, ctx, drawPixelText) {
 }
 
 function drawFloatingNotification(ctx, ft, drawPixelText) {
-  ctx.font = `9px ${FONT_STACK}`;
+  ctx.font = FONT_BODY;
   const tw = Math.ceil(ctx.measureText(ft.text).width);
   const padX = 4;
   const padY = 2;
