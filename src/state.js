@@ -5,12 +5,13 @@ import { AREAS } from './areas.js';
 export const ITEMS = Object.freeze({
   iron_sword: {
     id: 'iron_sword',
-    name: '철검',
+    normal: true,
+    name: '평범한 검',
     spriteKey: 'iron_sword',
-    shortDesc: '평범한 용사의 철검.',
+    shortDesc: '어디서나 파는 평범한 검. 정말 평범하다.',
     slotHint: {
       head: '머리에 꽂았다. 왠지 뾰족하다.',
-      weapon: '정통 RPG처럼 휘둘러 풀을 벤다.',
+      weapon: '정통 RPG처럼 휘둘러 풀을 벤다. 그게 다다.',
       boots: '발밑에 묶었다! 걸을 때마다 바닥을 가른다.',
     },
   },
@@ -58,6 +59,30 @@ export const ITEMS = Object.freeze({
       boots: '발밑에서 꿀이 찍찍, 벌들이 윙윙!',
     },
   },
+  normal_hat: {
+    id: 'normal_hat',
+    name: '평범한 모자',
+    spriteKey: 'normal_hat',
+    normal: true,
+    shortDesc: '갈색 챙 모자. 특별한 점이 하나도 없다.',
+    slotHint: {
+      head: '머리에 썼다. 평범하다. 그냥 모자다.',
+      weapon: '모자를 손에 쥐었다. 휘두르면 바람 정도는 분다.',
+      boots: '발에 끼웠다. 모자도 신발도 아닌 무언가가 됐다.',
+    },
+  },
+  normal_shoes: {
+    id: 'normal_shoes',
+    name: '평범한 신발',
+    spriteKey: 'normal_shoes',
+    normal: true,
+    shortDesc: '가죽 장화 한 켤레. 어디서나 볼 법한 물건.',
+    slotHint: {
+      head: '머리에 얹었다. 냄새가 조금 난다.',
+      weapon: '신발 한 짝을 쥐었다. 때리면 철썩 소리 정도는 난다.',
+      boots: '신었다. 발에 딱 맞는다. 그게 전부다.',
+    },
+  },
   haybale: {
     id: 'haybale',
     name: '건초 더미',
@@ -70,6 +95,12 @@ export const ITEMS = Object.freeze({
     },
   },
 });
+
+// The plain set: does exactly what a normal item does, which in this game
+// is nothing. Rocks, spikes and slimes go straight through it, whatever slot.
+export function isNormalItem(itemId) {
+  return !!(itemId && ITEMS[itemId] && ITEMS[itemId].normal);
+}
 
 export const EQUIP_SLOTS = Object.freeze([
   { id: 'head', label: '머리' },
@@ -93,6 +124,14 @@ function createPropState() {
     }
   }
   return props;
+}
+
+// The normal hat starts on the bench by the smithy; the normal shoes are in
+// the thicket chest (handed out by game.openChest).
+function createGroundItems() {
+  return [
+    { uid: 1, itemId: 'normal_hat', areaId: 'village', x: 13 * 16 + 10, y: 11 * 16 + 11, seeded: true },
+  ];
 }
 
 export function createInitialState() {
@@ -140,6 +179,10 @@ export function createInitialState() {
     },
 
     inventory: [], // array of unequipped item ids
+
+    // Items lying on the ground: dropped from the bag, or left out in Act 1.
+    // { uid, itemId, areaId, x, y, seeded, dropAt?, fromX?, fromY? }; (x, y) is the ground point.
+    groundItems: createGroundItems(),
 
     npcs: createNpcs(),
     props: createPropState(),

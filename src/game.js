@@ -1,5 +1,5 @@
 import { PALETTE } from './palette.js';
-import { ITEMS, EQUIP_SLOTS, createInitialState } from './state.js';
+import { ITEMS, EQUIP_SLOTS, createInitialState, isNormalItem } from './state.js';
 import { audio } from './audio.js';
 import { getArea } from './areas.js';
 import {
@@ -63,6 +63,31 @@ const ROCK_HIT_HALF_H = 9;
 // Mercy frames after being sent back to a checkpoint. Kept short so they
 // can't be used to sprint across the rock hall or the spike floor.
 const RESPAWN_INVULN = 0.3;
+
+// Ground items: how far apart dropped items sit, and how far from the
+// player's front the search for a free spot may wander.
+const GROUND_ITEM_SPACING = 16;
+const GROUND_ITEM_SEARCH = 40;
+const GROUND_ITEM_REACH = 20;
+const DROP_FORBIDDEN_TILES = new Set(['spikes', 'portal']);
+
+// What the plain set says when it fails. Head = rocks, boots = spikes,
+// weapon = slimes. Keyed by item id.
+const NORMAL_ROCK_DEATH = Object.freeze({
+  normal_hat: '평범한 모자라 돌을 못 버티고 찌그러졌다.',
+  normal_shoes: '머리에 얹은 평범한 신발은 그냥 신발이었다. 돌이 그대로 내리꽂혔다.',
+  iron_sword: '평범한 검은 머리 위에서도 평범했다. 돌이 그대로 내리꽂혔다.',
+});
+const NORMAL_SPIKE_DEATH = Object.freeze({
+  normal_shoes: '평범한 신발 밑창이 바로 뚫렸다.',
+  normal_hat: '발에 끼운 평범한 모자가 가시에 바로 뚫렸다.',
+  iron_sword: '발밑의 평범한 검은 가시 앞에서 그냥 쇳조각이었다.',
+});
+const NORMAL_SLIME_LOG = Object.freeze({
+  sword: '평범한 검으로는 전혀 안 먹힌다.',
+  normal_hat: '평범한 모자로는 전혀 안 먹힌다.',
+  normal_shoes: '평범한 신발로는 전혀 안 먹힌다.',
+});
 
 // Slime corridor
 const ENCOUNTER_TIME = 0.75;   // world freezes while the encounter flash plays
@@ -482,6 +507,12 @@ export class Game {
       return true;
     }
 
+    // Drop button: throws the chosen item on the ground in front of the hero
+    if (layout.dropBtn && rectOverlaps(lx, ly, 1, 1, layout.dropBtn.x, layout.dropBtn.y, layout.dropBtn.w, layout.dropBtn.h)) {
+      this.dropFocusedItem();
+      return true;
+    }
+
     // Tap on inventory item row
     for (let i = 0; i < layout.invRects.length; i++) {
       const r = layout.invRects[i];
@@ -576,6 +607,11 @@ export class Game {
       return;
     }
 
+    if (layout.dropBtn && inRect(layout.dropBtn)) {
+      this.dropItem(drag.itemId, drag.from === 'slot' ? drag.fromSlot : null);
+      return;
+    }
+
     const slotIdx = layout.slotRects.findIndex(inRect);
     if (slotIdx !== -1) {
       const slotId = EQUIP_SLOTS[slotIdx].id;
@@ -620,6 +656,11 @@ export class Game {
       } else {
         this.toggleInventory();
       }
+      return;
+    }
+
+    if (input.justPressed.drop) {
+      this.dropFocusedItem();
       return;
     }
 
@@ -1140,6 +1181,11 @@ export class Game {
       }
     }
 
+    for (const gi of s.groundItems) {
+      if (gi.areaId !== this.area.id) continue;
+      consider('ground', gi, gi.x, gi.y - 4, GROUND_ITEM_REACH, gi.y - 20, '!');
+    }
+
     if (this.area.pasture && s.fieldPig.present) {
       const pig = s.fieldPig;
       consider('pig', null, pig.x + 8, pig.y + 8, 24, pig.y - 4, '!');
@@ -1163,6 +1209,7 @@ export class Game {
     switch (near && near.kind) {
       case 'npc': this.talkToNpc(near.ref); return;
       case 'prop': this.useProp(near.ref); return;
+      case 'ground': this.useGroundItem(near.ref); return;
       case 'pig':
         this.openPickupChoice('순돌이', '귀여운 돼지다. 듣던 대로 엄청 무거워 보인다. 어떻게 할까?', 300,
           '쓰다듬는다', ['순돌이가 꿀꿀거리며 손에 코를 비벼댄다.', '따뜻하고 묵직하다. 진짜 묵직하다.'],
@@ -1178,6 +1225,8 @@ export class Game {
       case 'dentures': this.performDentureBite(); return;
       case 'beehive': this.swingBeehive(); return;
       case 'haybale': this.swingHaybale(); return;
+      case 'normal_hat':
+      case 'normal_shoes': this.swingPlainItem(s.equipment.weapon); return;
       default: break;
     }
 
@@ -1219,7 +1268,7 @@ export class Game {
     switch (prop.type) {
       case 'well': this.lookIntoWell(); break;
       case 'pedestal':
-        this.openPickupChoice('철검', '제단에 꽂힌 철검이다. 평범해 보이는데 날이 제법 서 있다. 어떻게 할까?', 520,
+        this.openPickupChoice('평범한 검', '제단에 평범한 검이 꽂혀 있다. 어디서나 파는 그 검이다. 어떻게 할까?', 520,
           '살펴본다', ['검날에 비친 얼굴이 평범하다. 용사다운 구석이 하나도 없다.'],
           () => this.pickupSword(prop));
         break;
@@ -1277,7 +1326,11 @@ export class Game {
     if (head === 'village_pig') {
       reflection = '머리에 돼지를 얹은 용사가 비친다. 돼지가 먼저 눈을 피했다.';
     } else if (head === 'iron_sword') {
-      reflection = '정수리에 철검이 꽂힌 용사가 비친다. 의외로 멀쩡해 보인다.';
+      reflection = '정수리에 평범한 검이 꽂힌 용사가 비친다. 의외로 멀쩡해 보인다.';
+    } else if (head === 'normal_hat') {
+      reflection = '평범한 모자를 쓴 평범한 용사가 비친다. 우물도 할 말이 없어 보인다.';
+    } else if (head === 'normal_shoes') {
+      reflection = '머리에 신발을 얹은 용사가 비친다. 신발 끈이 귀 옆에서 달랑거린다.';
     } else if (head === 'iron_pot') {
       reflection = '냄비를 뒤집어쓴 무언가가 비친다. 앞이 안 보여서 하마터면 빠질 뻔했다.';
     } else if (head === 'dentures') {
@@ -1303,10 +1356,14 @@ export class Game {
     this.spawnParticles(cx, cy, 12, [PALETTE.GOLD, PALETTE.WHITE, PALETTE.ORANGE], 20, 60, 0.4, 2);
     this.spawnFloatingText(cx, cy - 8, '상자를 열었다!', PALETTE.GOLD);
     this.openDialogue('낡은 상자', [
-      '상자 안에 꼬깃꼬깃한 쪽지 한 장이 들어 있다.',
+      '상자 안에 꼬깃꼬깃한 쪽지 한 장과 가죽 신발 한 켤레가 들어 있다.',
       '[촌장의 메모] 돌문 봉인은 아주 묵직하고 단단한 것을 세 번 던져 맞히면 풀린다.',
       '추신. 순돌이 체중 재보니 백이십 근. 다이어트 시킬 것.',
-    ], 460);
+    ], 460, () => {
+      s.inventory.push('normal_shoes');
+      audio.playItemGet();
+      this.announcePickup('normal_shoes');
+    });
   }
 
   pickupSword(prop) {
@@ -1491,7 +1548,7 @@ export class Game {
         this.triggerShake(2.2, 0.12);
         this.spawnParticles(hitX + 9, hitY + 9, 10, [PALETTE.WHITE, PALETTE.GOLD, PALETTE.CYAN], 35, 85, 0.3, 2);
         this.spawnFloatingText(gx + 16, gy - 8, '팅! 소용없다!', PALETTE.SILVER);
-        this.showToast('철검이 튕겨 나갔다! 돌문이 너무 단단하다.', PALETTE.SILVER, 2.2);
+        this.showToast('평범한 검이 튕겨 나갔다! 돌문이 너무 단단하다.', PALETTE.SILVER, 2.2);
       }
     }
   }
@@ -1597,7 +1654,182 @@ export class Game {
     this.hitEntitiesInBox(hx - 10, hy - 10, 20, 20, 'haybale');
   }
 
-  // The pot as a weapon does no damage at all. It is just very, very loud.
+  // The plain hat or shoes as a weapon: a limp swat. Hits like anything
+  // else (NPCs flinch), damages nothing.
+  swingPlainItem(itemId) {
+    const s = this.state;
+    const p = s.player;
+    if (p.attackCooldown > 0) return;
+
+    p.attackTimer = 0.16;
+    p.attackCooldown = ATTACK_COOLDOWN;
+    p.attackDir = p.facing;
+    audio.playSwordSwing();
+
+    const dir = this.getFacingVector(p.facing);
+    const hx = p.x + 8 + dir.x * 12;
+    const hy = p.y + 8 + dir.y * 12;
+    this.spawnParticles(hx, hy, 4, [PALETTE.SILVER, PALETTE.WHITE], 15, 40, 0.2, 1);
+    this.spawnFloatingText(hx, hy - 12, '휙', PALETTE.SILVER);
+    this.hitEntitiesInBox(hx - 9, hy - 9, 18, 18, itemId);
+
+    const gate = this.area.gate;
+    if (gate && !s.gate.destroyed) {
+      const gx = gate.tileX * TILE_SIZE;
+      const gy = gate.tileY * TILE_SIZE;
+      if (rectOverlaps(hx - 8, hy - 8, 16, 16, gx - 2, gy - 2, 36, 36)) {
+        this.showToast(`${ITEMS[itemId].name}로 돌문을 쳤다. 아무 일도 없었다.`, PALETTE.SILVER, 2.2);
+      }
+    }
+  }
+
+  // ------------------------------------------------------- ground items
+
+  useGroundItem(gi) {
+    if (gi.seeded && gi.itemId === 'normal_hat') {
+      this.openPickupChoice('평범한 모자', '대장간 벤치 옆에 갈색 모자가 떨어져 있다. 아무리 봐도 평범하다. 어떻게 할까?', 440,
+        '살펴본다', ['안쪽에 "평범"이라고 수가 놓여 있다. 정직한 모자다.'],
+        () => this.pickupGroundItem(gi));
+      return;
+    }
+    this.pickupGroundItem(gi);
+  }
+
+  pickupGroundItem(gi) {
+    const s = this.state;
+    const idx = s.groundItems.indexOf(gi);
+    if (idx === -1) return;
+    s.groundItems.splice(idx, 1);
+    s.inventory.push(gi.itemId);
+    if (gi.itemId === 'village_pig') audio.playPigPickup();
+    else audio.playItemGet();
+    this.spawnParticles(gi.x, gi.y - 6, 10, [PALETTE.GOLD, PALETTE.WHITE, PALETTE.CYAN], 18, 50, 0.35, 2);
+    this.announcePickup(gi.itemId);
+  }
+
+  // Finds where a dropped item lands: right in front of the player if that's
+  // free, otherwise the nearest open ground around that spot that doesn't
+  // touch another dropped item and can be reached without crossing a wall.
+  findDropSpot() {
+    const s = this.state;
+    const p = s.player;
+    const dir = this.getFacingVector(p.facing);
+    const ox = p.x + 8;
+    const oy = p.y + 12;
+    const fx = ox + dir.x * 16;
+    const fy = oy + dir.y * 14;
+    const others = s.groundItems.filter((g) => g.areaId === this.area.id);
+
+    const blockedAt = (x, y) => collidesWorld(this.map, s, x - 5, y - 6, 10, 7, { ignoreEntities: true });
+    const free = (x, y) => {
+      if (blockedAt(x, y)) return false;
+      const tile = getTile(this.map, Math.floor(x / TILE_SIZE), Math.floor((y - 2) / TILE_SIZE));
+      if (DROP_FORBIDDEN_TILES.has(tile)) return false;
+      for (const door of this.getDoors()) {
+        const t = door.trigger;
+        if (rectOverlaps(x - 6, y - 8, 12, 10, t.x, t.y, t.w, t.h)) return false;
+      }
+      if (others.some((g) => Math.hypot(g.x - x, g.y - y) < GROUND_ITEM_SPACING)) return false;
+      // Line of sight from the player's feet: no dropping through a wall.
+      const steps = Math.ceil(Math.hypot(x - ox, y - oy) / 3);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        if (collidesWorld(this.map, s, ox + (x - ox) * t - 1, oy + (y - oy) * t - 1, 2, 2, { ignoreEntities: true })) return false;
+      }
+      return true;
+    };
+
+    const candidates = [];
+    const step = 4;
+    for (let dy = -GROUND_ITEM_SEARCH; dy <= GROUND_ITEM_SEARCH; dy += step) {
+      for (let dx = -GROUND_ITEM_SEARCH; dx <= GROUND_ITEM_SEARCH; dx += step) {
+        const d = Math.hypot(dx, dy);
+        if (d > GROUND_ITEM_SEARCH) continue;
+        // Prefer spots on the player's front side when two are equally close,
+        // and never right under their feet.
+        const cx = fx + dx;
+        const cy = fy + dy;
+        const back = (cx - ox) * dir.x + (cy - oy) * dir.y < 0 ? 6 : 0;
+        const under = Math.hypot(cx - ox, cy - oy) < 10 ? 20 : 0;
+        candidates.push({ x: cx, y: cy, score: d + back + under });
+      }
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    for (const c of candidates) {
+      if (free(c.x, c.y)) return { x: Math.round(c.x), y: Math.round(c.y) };
+    }
+    return { x: Math.round(ox), y: Math.round(oy) };
+  }
+
+  // Throws an item out of the bag (or off a slot) onto the ground in front.
+  dropItem(itemId, fromSlot = null) {
+    const s = this.state;
+    if (!itemId) return false;
+    if (fromSlot) {
+      if (s.equipment[fromSlot] !== itemId) return false;
+      s.equipment[fromSlot] = null;
+    } else {
+      const idx = s.inventory.indexOf(itemId);
+      if (idx === -1) return false;
+      s.inventory.splice(idx, 1);
+    }
+    const spot = this.findDropSpot();
+    s.nextGroundUid = (s.nextGroundUid || 100) + 1;
+    s.groundItems.push({
+      uid: s.nextGroundUid,
+      itemId,
+      areaId: this.area.id,
+      x: spot.x,
+      y: spot.y,
+      dropAt: s.elapsed,
+      fromX: s.player.x + 8,
+      fromY: s.player.y + 4,
+      seeded: false,
+    });
+
+    const ui = s.ui;
+    ui.selectedItemId = null;
+    ui.drag = null;
+    ui.invIndex = Math.min(ui.invIndex, Math.max(0, s.inventory.length - 1));
+    if (s.inventory.length === 0) ui.focusArea = 'slots';
+    const name = ITEMS[itemId].name;
+    const last = name.charCodeAt(name.length - 1);
+    const batchim = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
+    ui.statusMsg = `${name}${batchim ? "을" : "를"} 버렸다.`;
+    ui.statusTimer = 2.4;
+    if (itemId === 'village_pig') audio.playPigBounce();
+    else audio.playUnequip();
+    return true;
+  }
+
+  // The item the drop button acts on: the one picked up, else whatever the
+  // cursor is on (a bag row or a worn slot).
+  dropTarget() {
+    const s = this.state;
+    const ui = s.ui;
+    if (ui.selectedItemId && s.inventory.includes(ui.selectedItemId)) return { itemId: ui.selectedItemId, slot: null };
+    if (ui.focusArea === 'slots') {
+      const slotId = EQUIP_SLOTS[ui.slotIndex].id;
+      if (s.equipment[slotId]) return { itemId: s.equipment[slotId], slot: slotId };
+      return null;
+    }
+    const itemId = s.inventory[ui.invIndex];
+    return itemId ? { itemId, slot: null } : null;
+  }
+
+  dropFocusedItem() {
+    const target = this.dropTarget();
+    if (!target) {
+      this.state.ui.statusMsg = '버릴 아이템을 먼저 고르세요.';
+      this.state.ui.statusTimer = 2.0;
+      audio.playUiMove();
+      return false;
+    }
+    return this.dropItem(target.itemId, target.slot);
+  }
+
+  // The pot as a weapon: a dull 1-damage bonk, and loud enough to stun
+  // every slime close by.
   bangPot() {
     const s = this.state;
     const p = s.player;
@@ -1910,12 +2142,15 @@ export class Game {
     const py = p.y + 12;
     const top = sl.y - 24 - sl.z;
 
-    // No-damage weapons: the pot only stuns (see bangPot), hay only shoves.
-    if (source === 'pot') return;
-    if (source === 'haybale') {
-      knockSlime(sl, px, py, 160);
-      this.spawnFloatingText(sl.x, top, '밀려남', PALETTE.SILVER);
-      this.hintOnce('slime_hay_weapon', '건초로는 밀어내기만 된다. 데미지는 없다!', PALETTE.SILVER, 2.4);
+    // The plain set bounces off: no damage, the slime barely notices.
+    if (NORMAL_SLIME_LOG[source]) {
+      sl.shake = 0.12;
+      audio.playGateClang();
+      this.triggerShake(0.8, 0.05);
+      this.spawnParticles(sl.x, sl.y - 10, 5, [PALETTE.WHITE, PALETTE.SILVER], 20, 50, 0.2, 1);
+      this.spawnFloatingText(sl.x, top, '팅! 0', PALETTE.SILVER);
+      knockSlime(sl, px, py, 30);
+      this.showToast(NORMAL_SLIME_LOG[source], PALETTE.SILVER, 2.0);
       return;
     }
 
@@ -1926,7 +2161,8 @@ export class Game {
     this.triggerHitStop(2);
     this.triggerShake(1.4, 0.08);
     this.spawnParticles(sl.x, sl.y - 8, 8, [PALETTE.LIME, PALETTE.GREEN, PALETTE.WHITE], 20, 60, 0.3, 2);
-    knockSlime(sl, px, py, 95);
+    // Hay hits and shoves hard; everything else knocks back a little.
+    knockSlime(sl, px, py, source === 'haybale' ? 160 : 95);
 
     if (sl.hp <= 0) {
       this.killSlime(sl);
@@ -1944,6 +2180,8 @@ export class Game {
     } else if (source === 'beehive') {
       this.spawnBeeParticles(sl.x, sl.y - 12, 10);
       this.spawnFloatingText(sl.x, top, '윙윙!', PALETTE.GOLD);
+    } else if (source === 'haybale') {
+      this.spawnFloatingText(sl.x, top, '-1 밀려남', PALETTE.GOLD);
     } else if (source === 'pig') {
       if (Math.random() < PIG_STUN_CHANCE) {
         setSlimeState(sl, 'stun');
@@ -1979,7 +2217,7 @@ export class Game {
       this.spawnFloatingText(sl.x, sl.y - 24, label, PALETTE.SILVER);
       n++;
     }
-    if (n > 0) this.hintOnce('slime_pot_weapon', '냄비 소리에 슬라임이 멍해졌다! 데미지는 없다.', PALETTE.SILVER, 2.4);
+    if (n > 0) this.hintOnce('slime_pot_weapon', '냄비 소리에 슬라임이 멍해졌다!', PALETTE.SILVER, 2.4);
     return n;
   }
 
@@ -2201,8 +2439,9 @@ export class Game {
     const hx = p.x + 8;
     const hy = p.y - 12;
 
-    // Only the head slot counts here: anything worn up there stops the rock.
-    if (head) {
+    // Only the head slot counts here: anything worn up there stops the rock,
+    // unless it's from the plain set, which is as good as a bare head.
+    if (head && !isNormalItem(head)) {
       s.flags.rockBlockedBy = head;
       p.invulnTimer = 0.35;
       this.triggerHitStop(1);
@@ -2229,26 +2468,24 @@ export class Game {
         audio.playHayCushion();
         this.spawnFloatingText(hx, hy - 8, '푹신!', PALETTE.GOLD);
         this.hintOnce('rock_haybale', '건초 모자가 낙석을 푹신하게 받아냈다!', PALETTE.LIME);
-      } else {
-        audio.playGateClang();
-        this.spawnFloatingText(hx, hy - 8, '쩍!', PALETTE.CYAN);
-        this.hintOnce('rock_sword', '정수리의 칼날이 낙석을 반으로 갈랐다!', PALETTE.LIME);
       }
       return;
     }
 
-    // Bare-headed: knocked out, back to the checkpoint below the hall.
+    // Bare-headed (or plain-headed): knocked out, back to the checkpoint below the hall.
     s.flags.rockBonks++;
     p.invulnTimer = RESPAWN_INVULN;
     audio.playBonk();
     this.triggerHitStop(4);
     this.triggerShake(3.2, 0.2);
     this.spawnParticles(hx, hy, 12, [PALETTE.SLATE, PALETTE.SILVER, PALETTE.GOLD], 25, 80, 0.4, 2);
-    this.spawnFloatingText(hx, hy - 8, '쿵!', PALETTE.CRIMSON);
+    this.spawnFloatingText(hx, hy - 8, head ? '찌그럭!' : '쿵!', PALETTE.CRIMSON);
     this.showToast(
-      s.flags.rockBonks === 1
-        ? '쾅! 맨머리로는 절대 못 지나가겠다.'
-        : '[머리] 슬롯에 뭐라도 써보자. 진짜 뭐든.',
+      head
+        ? NORMAL_ROCK_DEATH[head]
+        : s.flags.rockBonks === 1
+          ? '쾅! 맨머리로는 절대 못 지나가겠다.'
+          : '[머리] 슬롯에 뭐라도 써보자. 진짜 뭐든.',
       PALETTE.CRIMSON,
       2.8
     );
@@ -2265,10 +2502,9 @@ export class Game {
     if (getTile(this.map, tx, ty) !== 'spikes') return;
 
     const boots = s.equipment.boots;
-    if (boots) {
+    if (boots && !isNormalItem(boots)) {
       s.flags.spikesCrossedWith = boots;
       const msg = {
-        iron_sword: '칼날 신발이 가시를 싹둑싹둑 잘라낸다!',
         village_pig: '순돌이가 가시를 밟고 꿀꿀... 괜찮아 보인다. 아마도.',
         iron_pot: '냄비 바닥은 가시 따위 안 뚫린다! 땡그랑!',
         dentures: '틀니가 가시를 아작아작 씹으며 지나간다!',
@@ -2285,11 +2521,13 @@ export class Game {
     audio.playBonk();
     this.triggerHitStop(3);
     this.triggerShake(2.6, 0.16);
-    this.spawnFloatingText(p.x + 8, p.y - 16, '따끔!', PALETTE.CRIMSON);
+    this.spawnFloatingText(p.x + 8, p.y - 16, boots ? '푹!' : '따끔!', PALETTE.CRIMSON);
     this.showToast(
-      s.flags.spikeBonks === 1
-        ? '아야야! 맨발로는 못 건너겠다.'
-        : '[신발] 슬롯에 뭐라도 신어보자. 진짜 뭐든.',
+      boots
+        ? NORMAL_SPIKE_DEATH[boots]
+        : s.flags.spikeBonks === 1
+          ? '아야야! 맨발로는 못 건너겠다.'
+          : '[신발] 슬롯에 뭐라도 신어보자. 진짜 뭐든.',
       PALETTE.CRIMSON,
       2.8
     );

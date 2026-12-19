@@ -33,6 +33,16 @@ export const SPRITE_SHEETS = Object.freeze({
     cols: 9,
     rows: 1,
   },
+  // The plain gear set (normal hat, normal shoes): 2x1 of 40x40, same scale
+  // and outline as the Act 1 objects sheet.
+  gear: {
+    src: './assets/objects/twrpg_normal_gear_80x40.png',
+    meta: null,
+    cellW: 40,
+    cellH: 40,
+    cols: 2,
+    rows: 1,
+  },
   // Act 2 battle enemy: 5x4 of 32x32. Rows down/left/right/up,
   // cols idle/squash/jump/attack/hurt; (row 3, col 4) is the melted "dead" cut.
   slime: {
@@ -52,6 +62,13 @@ export const ASSET_MANIFEST = Object.freeze({
   objects: SPRITE_SHEETS.objects.src,
   tiles: SPRITE_SHEETS.tiles.src,
   slime: SPRITE_SHEETS.slime.src,
+  gear: SPRITE_SHEETS.gear.src,
+});
+
+// Tight crops inside the 80x40 gear sheet. Fallback matrices: normal_hat, normal_shoes.
+export const GEAR_CROPS = Object.freeze({
+  normal_hat: [3, 15, 34, 22],
+  normal_shoes: [43, 11, 33, 26],
 });
 
 // Sheet coords of the camera-facing (row 0) slime cells, plus the dead cut.
@@ -428,6 +445,44 @@ const MATRICES = {
     '.0301111111100..',
     '.03000ffff0000..',
     '.000..0000......',
+    '................',
+  ],
+
+  // Plain gear set (fallbacks for the gear sheet).
+  normal_hat: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '.....000000.....',
+    '....03433330....',
+    '....03333330....',
+    '...0333233330...',
+    '...0333333330...',
+    '..002222242200..',
+    '.03322222422330.',
+    '0333333333333330',
+    '0233333333333320',
+    '.02222222222220.',
+    '..000000000000..',
+    '................',
+  ],
+  normal_shoes: [
+    '................',
+    '................',
+    '...00000........',
+    '...02222000000..',
+    '...033330222220.',
+    '...033330333330.',
+    '...033330333330.',
+    '...033330333330.',
+    '..0333330333330.',
+    '.03433330333330.',
+    '0333333303333330',
+    '0333333300333330',
+    '0222222200222220',
+    '.0000000..000000',
+    '................',
     '................',
   ],
 
@@ -1495,6 +1550,7 @@ class AssetStore {
       objects: null,
       tiles: null,
       slime: null,
+      gear: null,
     };
     this.meta = {
       npcs: null,
@@ -1830,6 +1886,21 @@ class AssetStore {
     // 1. Objects sheet (pig, sword, cauldron, signpost, bucket, anvil, dentures, beehive, haybale)
     if (baseKey in OBJECT_KEY_TO_SHEET_ID && this.sheets.objects) {
       if (this.drawObject(ctx, baseKey, dx, dy, dw, dh, { flipX, rotateSteps })) return;
+    }
+
+    // 1b. Plain gear sheet (normal hat, normal shoes)
+    if (baseKey in GEAR_CROPS && this.sheets.gear) {
+      const [sx, sy, sw, sh] = GEAR_CROPS[baseKey];
+      if (flipX) {
+        ctx.save();
+        ctx.translate(dx + dw, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(this.sheets.gear, sx, sy, sw, sh, 0, 0, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(this.sheets.gear, sx, sy, sw, sh, dx, dy, dw, dh);
+      }
+      return;
     }
 
     // 2. Tiles/structures sheet (house, well, rock, stone_gate, tree, fence)

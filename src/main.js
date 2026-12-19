@@ -99,7 +99,7 @@ function handleInventoryPointers() {
     s.ui.drag = null;
     return;
   }
-  const layout = { closeBtn: UI_LAYOUT.invCloseBtn, invRects: UI_LAYOUT.invRects, slotRects: UI_LAYOUT.slotRects };
+  const layout = { closeBtn: UI_LAYOUT.invCloseBtn, dropBtn: UI_LAYOUT.invDropBtn, invRects: UI_LAYOUT.invRects, slotRects: UI_LAYOUT.slotRects };
   for (const ev of events) game.handleInventoryPointer(ev, layout);
 }
 

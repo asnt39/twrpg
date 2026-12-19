@@ -19,24 +19,34 @@
   - head: helmet (blocks falling rocks, "깡!")
   - weapon: no damage, just a huge clang that carries ~120px
   - boots: clanky steps, 10% slower, protects from spikes
+- **Plain set ("평범한 장비 = 함정")**: `iron_sword` is now shown as **평범한 검** (id unchanged), plus
+  **평범한 모자** (`normal_hat`, on the ground next to the smithy bench) and **평범한 신발** (`normal_shoes`, in the
+  thicket chest with the note). `ITEMS[id].normal` / `isNormalItem()` mark them. In ANY slot they do nothing in Act 2:
+  on the head they don't stop rocks, on the feet they don't stop spikes (both = knockout with a per-item line), and
+  as a weapon they deal 0 to slimes ("평범한 X로는 전혀 안 먹힌다."). Sprites: `assets/objects/twrpg_normal_gear_80x40.png`
+  (`GEAR_CROPS`) with 16x16 fallbacks. The demon king counts hat/sword/shoes in their own slot as "textbook".
+- **Ground items + drop:** `state.groundItems` (`{uid, itemId, areaId, x, y, seeded, dropAt, fromX, fromY}`).
+  Inventory has a **버리기** button (also Q / Delete / Backspace, or drag an item onto it): drops the chosen bag item or
+  worn slot in front of the hero, else the nearest free spot (no walls, spikes, portal, door triggers; 16px apart; line of
+  sight from the hero). Walk up and press action to pick it back up. The bag now has 8 rows (every item fits).
 - **Act 2 — 마왕성 1층** (`20x49`), reached through the portal glitch. Equipment, inventory and flags carry over
   because it is the same state object. Order from the arrival room (return portal → village) upward:
   0. Slime room (`src/slimes.js`, sheet `assets/enemies/`): real-time field fight, triggered once by walking in
      (white strobe + name card, world frozen 0.75s). Hero 10 HP (HUD bar, castle only), slime 2 HP, 1 damage
      each way. Slimes hop toward you, tremble (wind-up), lunge. Hit = white flash + jitter; death = melted frame
      then ordered-dither dissolve. Iron bars seal the north exit until all three are dead (`isSealTile`).
-     Weapon rules: sword 1; dentures 1 + slime panics and flees; beehive 1 + bees; pig shot 1 + 50% "꿀꿀" freeze;
-     pot 0 dmg but stuns everything within 44px; haybale 0 dmg, big shove. Head pot + standing still = guard
+     Weapon rules: plain set (sword, hat, shoes) 0, bounces off; dentures 1 + slime panics and flees; beehive 1 + bees;
+     pig shot 1 + 50% "꿀꿀" freeze; pot 1 + stuns everything within 44px; haybale 1 + big shove. Head pot + standing still = guard
      (0 dmg, "깡"). Haybale boots halve damage (0.5). Pig boots +40% speed during the fight.
      HP 0 → fade back to the arrival room, HP refilled, slimes reset. Leaving mid-fight also resets.
      `flags.slimeBattleDone` stops it retriggering (runtime only, not in `getExportableGameState`).
   1. Falling-rock hall (7 rows): every 0.22s a volley of 4 rocks (one led, one near you, two random), 0.5s fall.
-     Bare-headed is effectively impassable (bot runs: 0/20); anything on the head blocks them. Bare-headed →
+     Bare-headed is effectively impassable (bot runs: 0/20); anything on the head blocks them except the plain set. Bare/plain-headed →
      bonk, fade back to the slime room, hint toast.
   2. Sleeping skeleton guard blocking a one-tile doorway. Sword pokes don't wake him; **noise** does
      (`Game.makeNoise`): pot bang, pot/sword/pig boots footsteps, or a thrown pig bouncing nearby. He reacts to
      what woke him, then runs off next to the throne.
-  3. Spike floor, 7 rows (was 2): any boots item gets you across (per-item line); bare feet → bonk back to the
+  3. Spike floor, 7 rows (was 2): any boots item except the plain set gets you across (per-item line); bare/plain feet → bonk back to the
      edge. Respawn invulnerability is 0.3s now, so it can't be used to coast across.
   3b. Long torch-lit hall (12 rows, 4 pillars) up to the throne room.
   4. Demon king critiques each slot, counts rule breaks (`countRuleBreaks`), then the ending terminal shows the

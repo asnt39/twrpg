@@ -19,18 +19,21 @@ const KEY_BINDINGS = Object.freeze({
   Tab: 'inventory',
   KeyX: 'inventory',
   Escape: 'cancel',
+  KeyQ: 'drop',
+  Delete: 'drop',
+  Backspace: 'drop',
 });
 
 export class InputManager {
   constructor(canvas) {
     this.canvas = canvas;
 
-    this.keyHeld = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false };
+    this.keyHeld = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false, drop: false };
     this.touchHeld = { up: false, down: false, left: false, right: false, action: false, inventory: false };
 
-    this.held = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false };
+    this.held = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false, drop: false };
     this.prevHeld = { ...this.held };
-    this.justPressed = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false };
+    this.justPressed = { up: false, down: false, left: false, right: false, action: false, inventory: false, cancel: false, drop: false };
     // Press edges seen since the last poll. A tap that goes down and up
     // between two frames would otherwise never show up in justPressed.
     this.pressLatch = {};
@@ -324,7 +327,7 @@ export class InputManager {
   }
 
   pollFrame() {
-    const keys = ['up', 'down', 'left', 'right', 'action', 'inventory', 'cancel'];
+    const keys = ['up', 'down', 'left', 'right', 'action', 'inventory', 'cancel', 'drop'];
     for (const k of keys) {
       const now = !!(this.keyHeld[k] || this.touchHeld[k]);
       this.justPressed[k] = (now && !this.prevHeld[k]) || !!this.pressLatch[k];
