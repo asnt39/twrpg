@@ -13,7 +13,7 @@ import * as THREE from 'three';
 
 export class Cloth {
   // anchors(i, out): writes the world position of top-row particle i into `out`.
-  constructor({ nx, ny, width, length, material, anchors, colliders, gravity = 9.8, drag = 0.985, stiffness = 1, wind = 1 }) {
+  constructor({ nx, ny, width, length, material, anchors, colliders, gravity = 9.8, drag = 0.985, stiffness = 1, wind = 1, billow = 0 }) {
     this.nx = nx;
     this.ny = ny;
     this.width = width;
@@ -24,6 +24,12 @@ export class Cloth {
     this.drag = drag;
     this.stiffness = stiffness;
     this.windAmt = wind;
+    // billow: a strong gusting wind from in front of the wearer that throws the cloth
+    // out behind and to the side, with ripples running down it (m/s^2 at the hem).
+    this.billow = billow;
+    this.billowMul = 1;
+    this._back = new THREE.Vector3();
+    this._side = new THREE.Vector3();
     this.n = nx * ny;
     this.pos = new Float32Array(this.n * 3);
     this.prev = new Float32Array(this.n * 3);
@@ -98,6 +104,26 @@ export class Cloth {
     const windX = (Math.sin(wt * 0.7) * 0.6 + Math.sin(wt * 1.9 + 1.3) * 0.3) * this.windAmt;
     const windZ = (Math.cos(wt * 0.5) * 0.4 + 0.25) * this.windAmt;
     const ex = this.extraForce;
+    // Billow frame: "back" points from the ends of the pin line to its middle (behind the
+    // wearer), "side" along the pin line.
+    let B = 0;
+    const bk = this._back;
+    const sd = this._side;
+    if (this.billow > 0) {
+      const a = this._a;
+      const b = this._b;
+      this.anchors(0, a);
+      this.anchors(nx - 1, b);
+      sd.subVectors(b, a).setY(0);
+      const mid = this._l;
+      this.anchors(Math.floor(nx / 2), mid);
+      bk.copy(mid).sub(a.add(b).multiplyScalar(0.5)).setY(0);
+      if (bk.lengthSq() < 1e-6) bk.set(-sd.z, 0, sd.x);
+      bk.normalize();
+      sd.normalize();
+      const gust = 0.62 + 0.28 * Math.sin(wt * 1.3) + 0.16 * Math.sin(wt * 3.7 + 0.6) + 0.1 * Math.sin(wt * 0.37);
+      B = this.billow * this.billowMul * gust;
+    }
     // Integrate.
     for (let y = 1; y < ny; y++) {
       for (let x = 0; x < nx; x++) {
@@ -113,6 +139,18 @@ export class Cloth {
         pos[i] += vx + (windX + ex.x) * k;
         pos[i + 1] += vy - g + ex.y * k;
         pos[i + 2] += vz + (windZ + ex.z) * k;
+        if (B > 0) {
+          const v = y / (ny - 1);
+          // Ripples travelling down the cloth and across it; edges whip more than the middle.
+          const edge = Math.abs(x / (nx - 1) - 0.5) * 2;
+          const wave = Math.sin(wt * 7.2 - y * 0.75 + x * 0.42) * (0.55 + 0.45 * edge) + 0.45 * Math.sin(wt * 11.3 - y * 1.3 - x * 0.8);
+          const push = B * (0.35 + 0.65 * v) * dt * dt;
+          const fb = 1 + 0.55 * wave;
+          const fs = 0.32 * Math.sin(wt * 0.83 + 0.4) + 0.25 * wave * edge;
+          pos[i] += (bk.x * fb + sd.x * fs) * push;
+          pos[i + 1] += (0.22 + 0.3 * wave * v) * push;
+          pos[i + 2] += (bk.z * fb + sd.z * fs) * push;
+        }
       }
     }
     // Pin top row.

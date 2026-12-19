@@ -35,6 +35,15 @@ const MODEL_URLS = {
 
 // ------------------------------------------------------------------ fallback actor
 
+const _gp = new THREE.Vector3();
+const _gt = new THREE.Vector3();
+const _gd = new THREE.Vector3();
+const _ga = new THREE.Vector3();
+const _gu = new THREE.Vector3(0, 1, 0);
+const _gq = new THREE.Quaternion();
+const _gq2 = new THREE.Quaternion();
+const _gpq = new THREE.Quaternion();
+
 class RigActor {
   constructor(built) {
     this.kind = 'fallback';
@@ -44,6 +53,7 @@ class RigActor {
     this.sockets = built.sockets;
     this.eyes = built.eyes || [];
     this.seams = built.seams || [];
+    this.groundBlade = !!built.groundBlade;
     this.height = built.height;
     this.radius = built.radius;
     this.root = this.rig.root;
@@ -106,12 +116,40 @@ class RigActor {
   update(dt) {
     this.flinchV *= Math.exp(-dt * 9);
     this.anim.update(dt);
+    if (this.groundBlade) this._groundBlade();
     if (this.cloth) {
       // Pins and colliders read joint world matrices: bring them up to this frame's
       // pose first, or the cloth lags a frame behind and fast swings cut through it.
       this.root.updateMatrixWorld(true);
       this.cloth.update(dt);
     }
+  }
+
+  // The poses are authored on flat ground in the actor's frame; when the torso bends or
+  // he kneels, a 2.3 m blade can still dip through the floor. Swing it up about the grip
+  // just enough that the point rests on the floor instead.
+  _groundBlade() {
+    const w = this.rig.weapon;
+    const tipO = this.sockets && this.sockets.tip;
+    if (!w || !tipO) return;
+    if (!this._wq0) this._wq0 = w.quaternion.clone();
+    w.quaternion.copy(this._wq0);
+    this.root.updateMatrixWorld(true);
+    const floor = 0.035;
+    const pivot = w.getWorldPosition(_gp);
+    const tip = tipO.getWorldPosition(_gt);
+    if (tip.y >= floor || pivot.y < floor + 0.08) return;
+    const d = _gd.subVectors(tip, pivot);
+    const L = d.length();
+    const a0 = Math.asin(Math.max(-1, Math.min(1, d.y / L)));
+    const a1 = Math.asin(Math.max(-1, Math.min(1, (floor - pivot.y) / L)));
+    const axis = _ga.crossVectors(d, _gu).normalize();
+    if (axis.lengthSq() < 1e-6) return;
+    const qW = _gq.setFromAxisAngle(axis, a1 - a0);
+    const pq = w.parent.getWorldQuaternion(_gpq);
+    const local = _gq2.copy(pq).invert().multiply(qW).multiply(pq);
+    w.quaternion.premultiply(local);
+    w.updateMatrixWorld(true);
   }
 
   addTo(scene) {
